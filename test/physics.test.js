@@ -87,6 +87,31 @@ test('full throttle loops out, and the rear brake saves it', () => {
   assert.ok(Math.abs(bike.pitch) < 0.1);
 });
 
+/** Rolls at walking pace, pops the clutch and circles on the rear wheel with 200 ms reactions; after 5 s `then` may change what the hands do. */
+function circle(side, then = () => ({})) {
+  const look = delayed(0.2), clamp = (v, lo = -1) => Math.max(lo, Math.min(1, v)), out = { up: 0, turned: 0, way: 0 };
+  let up = false, circling = false;
+  const { bike } = ride(12, (b, t) => {
+    const seen = look(b), fast = Math.hypot(b.vel.x, b.vel.z) - 2.2, e = 1.2 + 0.07 * clamp(fast) - seen.pitch - 0.45 * seen.pitchRate;
+    up ||= seen.pitch > 0.45; circling ||= t > 2;
+    if (!up) return { throttle: 0.6, weight: -1, clutch: t < 0.35 ? 1 : 0 };
+    const hands = { throttle: Math.min(0.6, Math.max(0, 0.9 * (e - 0.1) - 0.12 * fast)), rearBrake: fast > 0.6 && e < 0.05 ? 1 : 0, weight: clamp(-1.1 * e), steer: circling ? side : 0, sway: clamp(2 * ((circling ? 0.45 * side : 0) - seen.lean) - 0.9 * seen.leanRate) };
+    return t > 5 ? { ...hands, ...then(side) } : hands;
+  }, { speed: 1.5, at: { x: 30, z: -122, yaw: 0 }, each: (b, t) => {
+    if (b.wheelie) out.up += DT;
+    if (t > 3) { out.turned += b.rates.turn * DT * side; out.way += Math.hypot(b.vel.x, b.vel.z) * DT; }
+  } });
+  return { ...out, pace: out.way / 9, crashed: bike.crashed };
+}
+
+test('a slow wheelie goes round in small circles; too much body, no steering or too slow, and it falls', () => {
+  for (const side of [1, -1]) {
+    const held = circle(side);
+    assert.ok(!held.crashed && held.up > 11 && held.turned > 4 * Math.PI && held.turned < 9 * 3.5 && held.pace < 4, JSON.stringify(held));
+    for (const [name, then] of Object.entries({ body: () => ({ sway: side }), hands: () => ({ steer: 0, sway: 0 }), slow: () => ({ throttle: 0, rearBrake: 1, weight: -1 }) })) assert.equal(circle(side, then).crashed, 'tipped over', `${name}, ${side}`);
+  }
+});
+
 test('tail scrape: the rear fender catches a wheelie that went too far, and there is time to save it', () => {
   const scrape = (way, late, speed = 7) => {
     let touch = null, scraped = 0;
@@ -501,7 +526,7 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
       [-13.711181392, 0.56821408, -30.870484524, -0.14764995, -0.604550388, 0.196281458, 0.757754518, 7.567809903, 0.233725186]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
-      [23.425036229, 0.470997656, 10.232146505, -0.824845659, -0.541824192, -0.130900151, 0.094452813, 4.440030123, 0.305499444]],
+      [23.425034536, 0.470994582, 10.232109212, -0.824842599, -0.541828917, -0.130899689, 0.094453071, 4.440045124, 0.305499444]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
       [30.849608916, 0.303698978, 37.829153117, 0.036778941, 0.200662659, 0.678603615, 0.705605372, 0.003938682, 0.00076214]],
   ];

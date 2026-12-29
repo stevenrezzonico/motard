@@ -22,6 +22,8 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 
 The rider's body matters as much as the bars: weight back lifts the front, weight forward saves a wheelie or starts a stoppie, and moving to the side holds a slide or a crooked wheelie. Hanging fully into a turn at full lean, the throttle sets the slide: it starts at about 40 %, and beyond about 80 % the bike goes down.
 
+A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean, or too little speed while leaned, and it falls over.
+
 The settings change the colours of bike and rider, the number, the name on them, and whether the camera swings to the side in wheelies and stoppies. The browser remembers them.
 
 ## The lot
