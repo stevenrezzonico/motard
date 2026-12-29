@@ -1,4 +1,5 @@
 // How things look, as data: the light, and what each surface is made of. Colours come from the vertices, not from here.
+import { LIVERY } from './livery.js';
 import { Vector3 } from './math.js';
 
 export const SUN = new Vector3(-0.52, 0.62, -0.5).normalize(); // towards the sun
@@ -50,8 +51,9 @@ export function surfaceData() {
   }));
 }
 
-/** What Builder.set() takes: a surface and a colour, both by what they are called everywhere else. */
+/** What Builder.set() takes: a surface and a colour. A colour named in LIVERY is looked up each time, because the player may change it. */
 export const mat = (surface, color = 0xffffff) => {
   if (!(surface in SURFACE)) throw new Error(`no surface called ${surface}`);
-  return { surface: SURFACE[surface], color };
+  if (typeof color === 'string' && !(color in LIVERY)) throw new Error(`no colour called ${color}`);
+  return { surface: SURFACE[surface], get color() { return typeof color === 'string' ? LIVERY[color] : color; } };
 };

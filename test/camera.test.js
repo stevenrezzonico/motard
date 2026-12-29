@@ -102,6 +102,22 @@ test('the picture is centred on what the camera looks at, straight down too', ()
   }
 });
 
+test('wheelies and stoppies swing the camera to the side, unless the player does not want that', () => {
+  const aside = (on) => { // how far round the bike it stands from straight behind, at the end of the wheelie and of the stoppie
+    const view = createCamera(), seen = [];
+    let frame = 0;
+    view.setSwing(on);
+    ride(5.4, (bike, head, dt) => {
+      view.update(bike, head, dt);
+      const { x, z } = view.camera.position, turn = Math.atan2(bike.pos.x - x, bike.pos.z - z) - Math.atan2(bike.vel.x, bike.vel.z);
+      if (++frame === 144 || frame === 323) seen.push(Math.abs(turn));
+    });
+    return seen;
+  };
+  const on = aside(true), off = aside(false);
+  assert.ok(on.length === 2 && on.every((a) => a > 0.25) && off.every((a) => a < 0.12), `${on} against ${off}`);
+});
+
 test('the custom camera is saved when let go, limited, and survives damaged storage', () => {
   const push = { x: 1, y: 0, zoom: 0 }, still = { x: 0, y: 0, zoom: 0 }, load = (value) => {
     store.value = value; store.saved = null;

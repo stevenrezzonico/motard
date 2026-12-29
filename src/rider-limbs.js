@@ -2,13 +2,12 @@
 // Limbs run from their joint at the origin along +Y; +Z is the front (kneecap, point of the elbow). A leg's outer side is -X on the left and +X on the right.
 import { curve, rpoly, sstep, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
 import { BONE } from './bones.js';
-import { LIVERY } from './livery.js';
 import { mat } from './look.js';
 import { LEATHER, PANEL, STRETCH, ARMOUR, PIPING, RUBBER, BUCKLE, FRONT, BACK, around, loft, seam, skin, hump, near, zone } from './rider-skin.js';
 
 const { sin, cos, PI, min, max, abs, atan2 } = Math;
 export const THIGH = 0.43, SHIN = 0.43, UPPER_ARM = 0.29, FOREARM = 0.25;
-const SLIDER = mat('cone', LIVERY.slider), BOOT = mat('leather', LIVERY.boot), PLASTIC = mat('paint', LIVERY.panel), WELT = mat('rubber', LIVERY.piping);
+const SLIDER = mat('cone', 'slider'), BOOT = mat('leather', 'boot'), PLASTIC = mat('paint', 'panel'), WELT = mat('rubber', 'piping');
 
 // ---- tools ----
 const steps = (from, to, n) => Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n);

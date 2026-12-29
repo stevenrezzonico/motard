@@ -3,7 +3,7 @@
 import { TAU, rad, mix, sstep, add, sub, mul, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { FIT, SPEC } from './fit.js';
-import { LIVERY, bodyUV } from './livery.js';
+import { bodyUV } from './livery.js';
 import { mat } from './look.js';
 import { TAIL } from './physics.js';
 
@@ -12,9 +12,9 @@ const HEAD = [1.0711, 0.9631], PIVOT = [0.585, 0.415], CRANK = [0.835, 0.405], S
 const STEER = mm(Tr(...HEAD), Rz(rad(SPEC.rake))), CYLINDER = mm(Tr(...CRANK), Rz(rad(-4))); // the steering axis and the cylinder run up their y
 const BORE = SPEC.bore / 2000, WALL = BORE + 0.017, FOOT = 0.074, DECK = SPEC.stroke / 2000 + 0.130, CAMS = DECK + 0.088; // half widths, then heights above the crank
 
-const BODY = mat('paint', LIVERY.body), GRAPHICS = mat('livery'), FRAME = mat('paint', LIVERY.frame), CARBON = mat('paint', 0x141517), BLADE = mat('paint', 0x101113), TANK = mat('paint', LIVERY.tank);
-const BLACK = mat('rubber', 0x131415), SEAT = mat('rubber', LIVERY.seat), HOSE = mat('rubber', 0x111112), ANO = mat('anod', LIVERY.ano), DARK = mat('anod', 0x1d1e21);
-const CAST = mat('cast', LIVERY.engine), COVER = mat('cast', LIVERY.cover), TRIM = mat('bright', LIVERY.trim), STEEL = mat('bright', 0xa3a6a9), CAN = mat('metal', LIVERY.pipe), BRASS = mat('bright', 0x7d6a45), CORE = mat('metal', 0x222427);
+const BODY = mat('paint', 'body'), GRAPHICS = mat('livery'), FRAME = mat('paint', 'frame'), CARBON = mat('paint', 0x141517), BLADE = mat('paint', 0x101113), TANK = mat('paint', 'tank');
+const BLACK = mat('rubber', 0x131415), SEAT = mat('rubber', 'seat'), HOSE = mat('rubber', 0x111112), ANO = mat('anod', 'ano'), DARK = mat('anod', 0x1d1e21);
+const CAST = mat('cast', 'engine'), COVER = mat('cast', 'cover'), TRIM = mat('bright', 'trim'), STEEL = mat('bright', 0xa3a6a9), CAN = mat('metal', 'pipe'), BRASS = mat('bright', 0x7d6a45), CORE = mat('metal', 0x222427);
 
 /** A screw head of 18 triangles, or 30 with a flange. */
 const bolt = (g, p, d, r = 0.005, flange = false, h = r * 1.1) => g.in(aim(p, d), () => g.lathe(flange ? [[r * 1.5, 0], [r, r * 0.4], [r, h], [0, h]] : [[r, 0], [r, h], [0, h]], 6));

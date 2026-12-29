@@ -3,7 +3,7 @@
 import { TAU, rad, mix, sstep, add, sub, mul, norm, mm, Tr, Rx, Ry, Rz, ID, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { FIT, SCALE, SPEC, TEETH } from './fit.js';
-import { LIVERY, plateUV, tyreUV } from './livery.js';
+import { plateUV, tyreUV } from './livery.js';
 import { mat } from './look.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 
@@ -17,9 +17,9 @@ const REAR = add([...PIVOT, 0], mul(ARM, LENGTH)), FRONT = xf(STEER, [...AXLE, 0
 /** `d` along the swingarm from its pivot, `up` square to it. */
 const along = (d, up, z) => [PIVOT[0] + ARM[0] * d + ARM[1] * up, PIVOT[1] + ARM[1] * d - ARM[0] * up, z];
 
-const BODY = mat('paint', LIVERY.body), BLACK = mat('rubber', 0x131415), PAD = mat('rubber', 0x18191a), GRIP = mat('rubber', 0x141415), HOSE = mat('rubber', 0x111112);
-const CAST = mat('cast', LIVERY.arm), TRIM = mat('bright', LIVERY.trim), STEEL = mat('bright', 0xa3a6a9), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0x7d8184), BRASS = mat('bright', 0x7d6a45), CHROME = mat('chrome', 0xc4c6c9);
-const ANO = mat('anod', LIVERY.ano), OUTER = mat('anod', LIVERY.outer), RIMS = mat('anod', LIVERY.rim), DARK = mat('anod', 0x1d1e21), SPRING = mat('paint', LIVERY.spring), PLATE = mat('livery'), TYRE = mat('tyre');
+const BODY = mat('paint', 'body'), BLACK = mat('rubber', 0x131415), PAD = mat('rubber', 0x18191a), GRIP = mat('rubber', 0x141415), HOSE = mat('rubber', 0x111112);
+const CAST = mat('cast', 'arm'), TRIM = mat('bright', 'trim'), STEEL = mat('bright', 0xa3a6a9), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0x7d8184), BRASS = mat('bright', 0x7d6a45), CHROME = mat('chrome', 0xc4c6c9);
+const ANO = mat('anod', 'ano'), OUTER = mat('anod', 'outer'), RIMS = mat('anod', 'rim'), DARK = mat('anod', 0x1d1e21), SPRING = mat('paint', 'spring'), PLATE = mat('livery'), TYRE = mat('tyre');
 
 /** A small screw head: 18 triangles, for the many nobody sees up close. */
 const stud = (g, p, d, r = 0.005, h = r * 1.1) => g.in(aim(p, d), () => g.lathe([[r, 0], [r, h], [0, h]], 6));

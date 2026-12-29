@@ -17,7 +17,8 @@ function shape(...parts) {
 
 /** model: from createBikeModel(). */
 export function createScene(canvas, cones, model) {
-  const renderer = createRenderer(canvas, { world: shape(addPlayground, addProps), movers: shape(model.add, (g) => addCones(g, cones)), detail: createDetail(), art: createArt() });
+  const movers = () => shape(model.add, (g) => addCones(g, cones));
+  const renderer = createRenderer(canvas, { world: shape(addPlayground, addProps), movers: movers(), detail: createDetail(), art: createArt() });
   const sparks = createSparks(renderer.gl), view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
 
   let ratio = Math.min(devicePixelRatio || 1, 2);
@@ -29,7 +30,9 @@ export function createScene(canvas, cones, model) {
   addEventListener('resize', resize);
 
   return {
-    gl: renderer.gl, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, snapCamera: view.snap,
+    gl: renderer.gl, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, snapCamera: view.snap, setSwing: view.setSwing,
+    /** After LIVERY changed. */
+    repaint() { renderer.repaint(movers(), createArt()); },
     /** Lowers the resolution one step; returns false at the lower limit. */
     lowerResolution() {
       if (ratio <= 0.7) return false;
@@ -46,6 +49,13 @@ export function createScene(canvas, cones, model) {
       bikeAt.copy(bike.pos);
       const { x, z } = camera.forward;
       renderer.draw(camera, focus.set(x, 0, z).setLength(12).add(bikeAt), sparks); // the shadows reach further ahead than behind
+    },
+    /** Shows the bike from all sides, for the settings. angle: rad; covers: the part of the width on the left that something else needs. */
+    showcase(bike, head, angle, covers) {
+      const far = 3.4, fov = 40, s = Math.sin(angle), c = Math.cos(angle), aside = Math.min(covers, 0.5) * far * Math.tan(fov * Math.PI / 360) * camera.aspect, { x, y, z } = bike.pos;
+      if (!head.visible) { head.visible = true; model.update(bike, 0); }
+      bikeAt.copy(bike.pos);
+      this.shot([x + s * far - c * aside, y + 0.55, z + c * far + s * aside], [x - c * aside, y + 0.12, z + s * aside], fov);
     },
     /** One picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {

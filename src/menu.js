@@ -1,0 +1,80 @@
+// The pause menu and its settings page: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
+import { LIVERY } from './livery.js';
+import { PARTS, clean, cleanName, cleanNumber } from './settings.js';
+
+const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
+const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
+const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
+
+/** settings: from load(). change(settings): called after every choice, once LIVERY is due. */
+export function createMenu(settings, change) {
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), swatches = [];
+  let held = '', wait = 0;
+
+  for (const [group, parts] of Object.entries(PARTS)) for (const [label, [key]] of Object.entries(parts)) {
+    const row = document.createElement('label'), input = Object.assign(document.createElement('input'), { type: 'color' });
+    row.append(label[0].toUpperCase() + label.slice(1), input);
+    $(`${group}Colors`).append(row);
+    input.addEventListener('input', () => choose(key, parseInt(input.value.slice(1), 16)));
+    swatches.push({ key, input });
+  }
+
+  const stops = () => [...box.querySelectorAll('button, input')].filter((el) => el.offsetParent);
+  function show(page) {
+    pages.forEach((p) => { p.hidden = p !== page; });
+    if (!box.open) box.showModal();
+    (page === pages[0] ? $('resume') : swatches[0].input).focus();
+  }
+  function back() { if (pages[1].hidden) box.close(); else { show(pages[0]); $('toSettings').focus(); } }
+  function fill() {
+    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing;
+    for (const { key, input } of swatches) input.value = css(LIVERY[key]);
+  }
+  function apply(next) { settings = next; change(settings); }
+  function choose(key, color) { apply({ ...settings, colors: { ...settings.colors, [key]: color } }); }
+  /** One step to the side: the next colour of the palette, or the next number. */
+  function step(el, by) {
+    const swatch = swatches.find((s) => s.input === el);
+    if (swatch) {
+      const at = PALETTE.indexOf(LIVERY[swatch.key]);
+      choose(swatch.key, PALETTE[at < 0 ? (by > 0 ? 0 : PALETTE.length - 1) : (at + by + PALETTE.length) % PALETTE.length]);
+      fill();
+    } else if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); }
+  }
+  function move(by) {
+    const all = stops(), at = all.indexOf(document.activeElement);
+    all[(at + by + all.length) % all.length].focus();
+  }
+
+  for (const [field, key, tidy] of [[name, 'name', cleanName], [number, 'number', cleanNumber]]) field.addEventListener('input', () => {
+    const text = tidy(field.value);
+    if (field.value.toUpperCase() !== text) field.value = text; // leaves the caret alone unless something was not allowed
+    apply({ ...settings, [key]: text });
+  });
+  swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
+  $('resume').addEventListener('click', () => box.close());
+  $('toSettings').addEventListener('click', () => show(pages[1]));
+  $('back').addEventListener('click', back);
+  $('defaults').addEventListener('click', () => { apply(clean()); fill(); });
+  box.addEventListener('keydown', (e) => {
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && e.target.type === 'color') step(e.target, side); else return;
+    e.preventDefault();
+  });
+
+  return {
+    get shown() { return box.open; },
+    /** The part of the window's width the page covers while it shows the settings, else 0. */
+    get covers() { return pages[1].hidden ? 0 : box.offsetWidth / innerWidth; },
+    open() { fill(); show(pages[0]); },
+    /** The gamepad's share, once per frame. */
+    update({ nav, ok, reset, pause }, dt) {
+      if (pause) return box.close();
+      if (reset) return back();
+      const el = document.activeElement, way = `${nav.x},${nav.y}`;
+      if (ok) { if (el.type === 'color') step(el, 1); else if (el.type !== 'text') el.click(); }
+      if (way !== held) { held = way; wait = FIRST_REPEAT; } else if ((wait -= dt) > 0) return; else wait = REPEAT;
+      if (nav.y) move(-nav.y); else if (nav.x) step(el, nav.x);
+    },
+  };
+}

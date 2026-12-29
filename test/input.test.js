@@ -118,6 +118,24 @@ test('reset and camera fire once per press', () => {
   assert.equal(once(p, [], memory).reset, true);
 });
 
+test('the menu: Menu or Esc once per press, D-pad or left stick to move, A when it is let go', () => {
+  const memory = createInputState(), press = pad({ 9: 1 });
+  assert.deepEqual([once(press, [], memory).pause, once(press, [], memory).pause, once(null, ['Escape']).pause], [true, false, true]);
+  assert.equal(once(toStandard(raw({ 11: 1 }))).pause, true); // without a browser mapping
+  for (const p of [pad({ 13: 1, 15: 1 }), pad({ axes: [0.8, 0.8, 0, 0] })]) assert.deepEqual(once(p).nav, { x: 1, y: -1 });
+  assert.deepEqual(Object.values(once(pad({ axes: [0.3, -0.3, 0, 0] })).nav).map(Math.abs), [0, 0]);
+  assert.deepEqual([pad({ 0: 1 }), pad({ 0: 1 }), pad(), pad()].map((p) => once(p, [], memory).ok), [false, false, true, false]);
+});
+
+test('while the menu is open the keys belong to it', () => {
+  const listeners = {};
+  globalThis.addEventListener = (type, listener) => { listeners[type] = listener; };
+  const read = createInput(() => true);
+  delete globalThis.addEventListener;
+  listeners.keydown({ code: 'KeyW', preventDefault: () => assert.fail('the letter must reach the name field') });
+  assert.equal(read(0.5).throttle, 0);
+});
+
 test('a one-frame clutch tap is held long enough to kick', () => {
   for (const button of [0, 5]) { // A, RB
     const memory = createInputState();

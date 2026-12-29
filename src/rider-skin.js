@@ -1,12 +1,12 @@
 // What every part of the rider is made with: skins over rings of points, seams, and the materials more than one part uses.
 import { add, sub, mul, dot, cross, norm, len, curve, mix, sstep, TAU } from './builder.js';
-import { LIVERY, strokes } from './livery.js';
+import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 
 const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, hypot } = Math;
 
-export const LEATHER = mat('leather', LIVERY.suit), PANEL = mat('leather', LIVERY.panel), STRETCH = mat('cloth', LIVERY.stretch), ARMOUR = mat('paint', LIVERY.armour), PIPING = mat('cloth', LIVERY.piping);
-export const NUMBER = mat('cloth', LIVERY.light), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
+export const LEATHER = mat('leather', 'suit'), PANEL = mat('leather', 'panel'), STRETCH = mat('cloth', 'stretch'), ARMOUR = mat('paint', 'armour'), PIPING = mat('cloth', 'piping');
+export const NUMBER = mat('cloth', 'light'), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
 
 /** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
  *  share(i): how much of the second bone ring i follows. */
@@ -67,11 +67,11 @@ export const FRONT = PI / 2, BACK = PI * 1.5;
 const unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = sqrt(x * x + y * y); return [x / l, y / l]; };
 /** Text as flat strokes, in the material that is set. at(u, v): the point and the normal for u metres right of the text's middle and v above its baseline, as it is read. */
 export function letters(g, text, height, weight, at) {
-  const size = height - weight, gap = weight * 1.7 / size, glyphs = [...text].map(strokes), wide = glyphs.map((lines) => max(...lines.flat().map((p) => p[0])));
+  const size = height - weight, gap = weight * 1.7 / size, glyphs = [...text].map(strokes), wide = widths(text);
   const total = wide.reduce((sum, w) => sum + w + gap, -gap);
   let left = 0;
   glyphs.forEach((lines, k) => {
-    for (const line of lines) {
+    for (const line of lines) if (line.length > 1) {
       const p = line.map(([x, y]) => [x + left, y]), half = weight / size / 2, edge = [];
       p.forEach((q, i) => { // mitred corners
         const u = i ? unit(p[i - 1], q) : unit(q, p[1]), v = i < p.length - 1 ? unit(q, p[i + 1]) : u, m = [-(u[1] + v[1]), u[0] + v[0]], l = half / max(0.5, (m[0] * -u[1] + m[1] * u[0]) || 1);

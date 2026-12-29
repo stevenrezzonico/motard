@@ -4,6 +4,8 @@ import { createCones, heightAt, walls, SPAWN } from './world.js';
 import { createInput } from './input.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { createScene } from './scene.js';
+import { createMenu } from './menu.js';
+import { load, save, wear } from './settings.js';
 import { createBikeModel } from './bike.js';
 import { createSound } from './sound.js';
 
@@ -81,10 +83,19 @@ function createRespawn() {
 }
 
 function start() {
-  const bike = createBike(), cones = createCones(), input = createInput(), hud = createHud(), respawn = createRespawn();
+  const settings = load();
+  wear(settings);
+  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const showCamera = createCameraLabel(), sound = createSound();
-  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0;
+  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0, turned = 0, repaint = 0;
+  const menu = createMenu(settings, (chosen) => {
+    wear(chosen); save(chosen); scene.setSwing(chosen.swing);
+    clearTimeout(repaint);
+    repaint = setTimeout(scene.repaint, 60); // takes about 0.1 s: once for a drag across the colour picker, not for every step of it
+  });
+
+  scene.setSwing(settings.swing);
 
   function reset(at) {
     resetBike(bike, at);
@@ -101,6 +112,7 @@ function start() {
     stepCones(cones, bike, dt);
     respawn.update(bike, dt);
     if (controls.mute) sound.toggle();
+    if (controls.pause) menu.open();
     const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
     sound.update(bike, cones, events, dt);
     if (Math.abs(bike.speed) > 4) $('help').classList.add('off');
@@ -113,8 +125,12 @@ function start() {
     const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
     last = time;
     if (game.paused) return sound.rest();
-    if (dt > 0) tick(dt);
-    scene.render(bike, model.head, dt);
+    if (menu.shown) {
+      sound.rest();
+      menu.update(input(dt), dt);
+      if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
+    } else if (dt > 0) tick(dt);
+    scene.render(bike, model.head, menu.shown ? 0 : dt);
     // Keep it fluid on slow graphics: after two seconds below about 45 fps, draw fewer pixels.
     if (++frames > 90 && real < 0.2) slow = Math.max(0, slow + (real > 0.022 ? real : -real));
     if (slow > 2) { slow = 0; scene.lowerResolution(); }

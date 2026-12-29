@@ -2,13 +2,13 @@
 // Origin at the centre of the skull, +Z the front, +X the rider's left. The shell is drawn as its side view, in [depth, height], and given its width by a table.
 // Its own coordinates are [turn, height]: 0 is the front, and turning goes to the rider's left.
 import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } from './builder.js';
+import { LIVERY, fit } from './livery.js';
 import { BONE } from './bones.js';
-import { LIVERY } from './livery.js';
 import { mat } from './look.js';
 import { STRETCH, PIPING, NUMBER, RUBBER, BUCKLE, panel, skin, letters, power } from './rider-skin.js';
 
 const { sin, cos, acos, atan2, PI, min, max, abs, exp, floor, hypot } = Math;
-const SHELL = mat('satin', LIVERY.helmet), FIELD = mat('satin', LIVERY.piping), DARK = mat('satin', LIVERY.armour), LENS = mat('chrome', LIVERY.lens), HOLLOW = mat('rubber', 0x08090a);
+const SHELL = mat('satin', 'helmet'), FIELD = mat('satin', 'piping'), DARK = mat('satin', 'armour'), LENS = mat('chrome', 'lens'), HOLLOW = mat('rubber', 0x08090a);
 
 /** A table of rows, straight from one to the next, as a function of its first column. */
 const straight = (rows) => (x) => {
@@ -190,10 +190,11 @@ function goggles(g, lay) {
   g.surf(28, 6, (u, v) => { const a = mix(-1.115, 1.115, u), y = mix(at(low, abs(a)), at(top, abs(a)), v); return bow(a, Y + y, R); });
   // the frame, from the lens outwards and back to the face
   rings([DARK, DARK, SHELL, SHELL, STRETCH], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0125, R - 0.016), grown(0.01, R - 0.034)]);
+  const small = fit(LIVERY.name, 'MOTARD');
   for (const s of [-1, 1]) {
     const arm = [bow(s * 1.12, Y, R - 0.004), add(onShell(seen(s, 0.062, 0))[0], [s * 0.004, 0, 0]), add(onShell(seen(s, 0.045, 0))[0], [s * 0.005, 0, 0]), add(onShell(seen(s, 0.026, 0.001))[0], [s * 0.004, 0, 0])];
     g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: 3, up: [0, 1, 0] });
-    g.set(NUMBER); letters(g, 'MOTARD', 0.022, 0.0045, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
+    g.set(NUMBER); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
   }
   const from = turn(0.032, 0), web = (a, b) => Array.from({ length: 17 }, (_, i) => { const d = mix(from, TAU - from, i / 16), y = mix(0, 0.034, sstep(0.4, -1, cos(d))); return [[d, y + a], [d, y + b]]; });
   lay(STRETCH, web(-0.0225, 0.0225), 2, 40, 0.004, { bevel: 0.0012 });

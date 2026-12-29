@@ -59,6 +59,7 @@ export function createCamera() {
   // Cameras look down -Z and the bike faces +Z; the tilt brings the handlebar into view.
   const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
   const custom = loadCustom();
+  let swings = true;
   let mode = 'chase', snap = true, time = 0, yaw = 0, spun = 0, pull = 0, swing = 0, air = 0, pace = 0, focusY = 0, lift = 0, crash = 0, fov = 60, near = 1, unsaved = false;
   /** How far to go towards a goal in this frame; all the way after a change of camera. */
   const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
@@ -101,7 +102,7 @@ export function createCamera() {
     }
     // Hard acceleration leaves the camera behind, braking brings it close. Wheelies and stoppies swing it to the side.
     pull += (clamp(bike.accel * 0.085, -0.75, 1.1) - pull) * k(2.6);
-    const tilt = bike.grounded && !bike.crashed && (bike.wheelie || bike.stoppie) ? smoothstep(abs(bike.pitch), 0.2, 1) * (bike.stoppie ? -0.75 : 0.6) : 0;
+    const tilt = swings && bike.grounded && !bike.crashed && (bike.wheelie || bike.stoppie) ? smoothstep(abs(bike.pitch), 0.2, 1) * (bike.stoppie ? -0.75 : 0.6) : 0;
     swing += (tilt - swing) * k(1.7);
     air += ((bike.grounded ? 0 : 1) - air) * k(2.4);
     pace += (min(flat, 35) - pace) * k(2);
@@ -176,5 +177,5 @@ export function createCamera() {
     return mode;
   }
 
-  return { camera, update, adjust, cycle() { mode = CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]; snap = true; return mode; }, snap() { snap = true; } };
+  return { camera, update, adjust, /** Whether wheelies and stoppies swing it to the side. */ setSwing(on) { swings = on; }, cycle() { mode = CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]; snap = true; return mode; }, snap() { snap = true; } };
 }

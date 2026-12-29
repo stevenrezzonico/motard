@@ -1,12 +1,12 @@
 // The rider's trunk: a leather suit with a back protector, on two bones. +Z is the front, +X the rider's left.
 import { add, sub, mul, cross, norm, mix, sstep, TAU } from './builder.js';
 import { BONE } from './bones.js';
-import { LIVERY } from './livery.js';
 import { mat } from './look.js';
+import { LIVERY, fit } from './livery.js';
 import { LEATHER, PANEL, STRETCH, ARMOUR, PIPING, NUMBER, RUBBER, BUCKLE, FRONT, BACK, profile, panel, skin, letters, loft, around, power, hump, near, zone } from './rider-skin.js';
 
 const { sin, cos, PI, abs, acos } = Math;
-const MATT = mat('matt', LIVERY.armour);
+const MATT = mat('matt', 'armour');
 
 // ---- trunk: one skin over two bones, in the pelvis' space, straight up from the hip joints to the neck ----
 const TRUNK = [ // y, half width, half depth, depth centre
@@ -70,5 +70,6 @@ export function addTrunk(g) {
   panel(g, ([a, y]) => [[0.084 * cos(a), y - 0.012 * sin(a), 0.001 + 0.08 * sin(a)], [cos(a), 0, sin(a)]], [[[FRONT - 0.3, 0.533], [FRONT + 0.3, 0.533]], [[FRONT - 0.3, 0.553], [FRONT + 0.3, 0.553]]], 4, 1, 0.003); // collar tab
   g.set(NUMBER);
   const mark = (text, x, y0, height, weight, up, behind) => letters(g, text, height, weight, (u, v) => { const [p, n] = onTrunk([angle(behind ? x - u : x + u, y0 + v, behind), y0 + v]); return [add(p, mul(n, up)), n]; });
-  mark('45', 0, 0.296, 0.128, 0.0225, 0.0078, true); mark('MOTARD', 0, 0.255, 0.027, 0.0052, 0.0072, true); mark('MOTARD', 0.085, 0.395, 0.013, 0.0027, 0.0052);
+  const { name, number } = LIVERY, wide = fit(number, '45', 1.25), small = fit(name, 'MOTARD', 1.4), tiny = fit(name, 'MOTARD');
+  mark(number, 0, 0.296, 0.128 * wide, 0.0225 * wide, 0.0078, true); mark(name, 0, 0.255, 0.027 * small, 0.0052 * small, 0.0072, true); mark(name, 0.085, 0.395, 0.013 * tiny, 0.0027 * tiny, 0.0052);
 }

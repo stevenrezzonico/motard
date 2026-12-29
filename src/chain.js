@@ -1,6 +1,5 @@
 // The drive chain. Every link is a rigid body on its own bone, laid round both sprockets each frame with a roller in every gullet.
 import { Sc, Tr, circle } from './builder.js';
-import { LIVERY } from './livery.js';
 import { mat } from './look.js';
 import { clamp } from './math.js';
 import { bones, FIRST_LINK } from './bones.js';
@@ -85,7 +84,7 @@ function plate(g, pts, z0, z1) {
 }
 
 export function addChain(g) {
-  const sides = mat('chain', LIVERY.chain), steel = mat('chain', 0x8b8e91);
+  const sides = mat('chain', 'chain'), steel = mat('chain', 0x8b8e91);
   g.in(AXES, () => {
     for (let i = 0; i < LINKS; i++) {
       g.bone(FIRST_LINK + i);

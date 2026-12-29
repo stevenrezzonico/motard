@@ -18,12 +18,11 @@ export function createRenderer(canvas, { world, movers, detail, art }) {
   canvas.addEventListener('webglcontextrestored', () => location.reload());
 
   // ---- meshes ----
-  function upload({ vertices, indices, casters }) {
-    const vao = gl.createVertexArray();
+  function upload({ vertices, indices, casters }, { vao, points, corners } = { vao: gl.createVertexArray(), points: gl.createBuffer(), corners: gl.createBuffer() }) {
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, points);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     // the normal is read as four bytes: Direct3D has no three-byte format and would keep a converted copy
     [[3, gl.FLOAT, 0], [4, gl.BYTE, 12], [2, gl.UNSIGNED_SHORT, 16], [4, gl.UNSIGNED_BYTE, 20]].forEach(([size, type, offset], i) => {
@@ -32,9 +31,10 @@ export function createRenderer(canvas, { world, movers, detail, art }) {
     });
     gl.enableVertexAttribArray(4);
     gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, VERTEX_SIZE, 24);
-    return { vao, casters, count: indices.length };
+    return { vao, points, corners, casters, count: indices.length };
   }
-  const still = upload(world), moving = upload(movers);
+  const still = upload(world);
+  let moving = upload(movers);
   gl.bindVertexArray(null);
 
   // ---- uniform blocks ----
@@ -71,8 +71,8 @@ export function createRenderer(canvas, { world, movers, detail, art }) {
   smooth(gl.TEXTURE_2D_ARRAY);
   texture(UNIT.uArt, gl.TEXTURE_2D);
   gl.texStorage2D(gl.TEXTURE_2D, levels(art.width), gl.RGBA8, art.width, art.height);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, art);
-  smooth(gl.TEXTURE_2D);
+  const paint = (picture) => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture); smooth(gl.TEXTURE_2D); };
+  paint(art);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
   // ---- shadow map ----
@@ -96,6 +96,13 @@ export function createRenderer(canvas, { world, movers, detail, art }) {
 
   return {
     gl,
+    /** The moving parts in other colours: the same as movers and art above. */
+    repaint(mesh, picture) {
+      moving = upload(mesh, moving);
+      gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE0 + UNIT.uArt);
+      paint(picture);
+    },
     /** Sets the drawing buffer from the canvas' size on the page; ratio: its pixels per CSS pixel. */
     resize(ratio) {
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
