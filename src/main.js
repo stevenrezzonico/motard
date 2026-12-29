@@ -1,13 +1,15 @@
-// Ties it together: input -> physics -> stunts -> HUD and picture, once per frame.
+// Ties it together: input -> physics -> stunts -> HUD, sound and picture, once per frame.
 import { createBike, resetBike, stepBike, stepCones } from './physics.js';
 import { createCones, heightAt, walls, SPAWN } from './world.js';
 import { createInput } from './input.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { createScene } from './scene.js';
 import { createBikeModel } from './bike.js';
+import { createSound } from './sound.js';
 
 const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
 const BALANCE = [52, 68]; // degrees, the marked part of the pitch gauge
+const SOUND = { on: '', muted: 'Muted (M or View)', blocked: 'Press a key or click for sound' };
 
 function createHud() {
   const cache = new Map();
@@ -22,7 +24,7 @@ function createHud() {
   $('pitchTrack').setAttribute('d', arc(-90, 90, 31));
   $('pitchSweet').setAttribute('d', arc(...BALANCE, 31) + arc(-BALANCE[1], -BALANCE[0], 31));
   const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push');
-  return (bike, now, connected) => {
+  return (bike, now, connected, sound) => {
     const lean = Math.round(bike.lean * DEG), pitch = Math.round(bike.pitch * DEG);
     set(speed, 'text', String(Math.round(Math.hypot(bike.vel.x, bike.vel.z) * 3.6)));
     set($('gear'), 'text', String(bike.gear));
@@ -38,6 +40,7 @@ function createHud() {
     if (now) { set(stuntName, 'text', now.name); set(stuntDetail, 'text', now.detail); }
     set(stunt, 'class', now ? `hud on ${now.kind}` : 'hud');
     set($('pad'), 'class', connected ? 'hud on' : 'hud');
+    set($('sound'), 'text', SOUND[sound]);
   };
 }
 
@@ -80,7 +83,7 @@ function createRespawn() {
 function start() {
   const bike = createBike(), cones = createCones(), input = createInput(), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const showCamera = createCameraLabel();
+  const showCamera = createCameraLabel(), sound = createSound();
   let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0;
 
   function reset(at) {
@@ -97,9 +100,11 @@ function start() {
     stepBike(bike, controls, dt);
     stepCones(cones, bike, dt);
     respawn.update(bike, dt);
-    const now = updateStunts(stunts, bike, bike.events.splice(0), dt);
+    if (controls.mute) sound.toggle();
+    const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
+    sound.update(bike, cones, events, dt);
     if (Math.abs(bike.speed) > 4) $('help').classList.add('off');
-    hud(bike, now, controls.connected);
+    hud(bike, now, controls.connected, sound.state);
     model.update(bike, dt);
   }
 
@@ -107,7 +112,7 @@ function start() {
     requestAnimationFrame(frame);
     const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
     last = time;
-    if (game.paused) return;
+    if (game.paused) return sound.rest();
     if (dt > 0) tick(dt);
     scene.render(bike, model.head, dt);
     // Keep it fluid on slow graphics: after two seconds below about 45 fps, draw fewer pixels.

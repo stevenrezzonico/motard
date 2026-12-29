@@ -38,6 +38,7 @@
   #pad { right: 22px; top: 20px; width: 30px; opacity: .28; transition: opacity .3s; }
   #pad.on { opacity: 1; }
   #pad svg { display: block; width: 100%; }
+  #sound { right: 24px; top: 48px; font-size: 14px; color: var(--dim); }
   #camera { left: 24px; top: 20px; opacity: 0; transition: opacity .3s; }
   #camera.on { opacity: 1; }
   #camera b { display: block; font-size: 20px; font-weight: 600; }
@@ -70,6 +71,7 @@
 </div>
 <div class="hud" id="camera" role="status"><b></b><span></span></div>
 <div class="hud" id="pad"><svg viewBox="0 0 30 20" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h12c4 0 7 6 7 11.5 0 4-4 4.500-6 1.500L20 13H10l-2 2.500C6 18.500 2 18 2 14 2 8.500 5 2.500 9 2.500z"/><path d="M8.500 6v4M6.500 8h4"/><circle cx="21" cy="6.700" r=".7"/><circle cx="22.800" cy="8.800" r=".7"/></svg></div>
+<div class="hud" id="sound" role="status"></div>
 <table class="hud" id="help">
   <tr><td>Throttle</td><td>RT</td><td>W</td></tr>
   <tr><td>Front brake</td><td>LT</td><td>S</td></tr>
@@ -80,6 +82,7 @@
   <tr><td>Reset (twice: start)</td><td>B</td><td>R</td></tr>
   <tr><td>Next camera</td><td>Y</td><td>C</td></tr>
   <tr><td>Custom camera</td><td>D-pad, RB + D-pad</td><td>I J K L, U O</td></tr>
+  <tr><td>Sound on or off</td><td>View</td><td>M</td></tr>
 </table>
 <div class="hud" id="error"></div>
 <script><!--GAME--></script>

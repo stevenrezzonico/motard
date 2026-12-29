@@ -4,8 +4,8 @@ const BODY_DEADZONE = 0.15, BODY_CURVE = 1.3; // right stick: the rider's body
 const BODY_GUARD = 0.27; // tan 15°: a thumb pushing straight drifts sideways by up to this much
 const TRIGGER_DEADZONE = 0.04, THROTTLE_CURVE = 1.5, BRAKE_CURVE = 1.4;
 const CLUTCH_TAP = 0.14; // s; a quick tap still builds some revs
-const PAD = { clutch: 0, reset: 1, camera: 3, rearBrake: 4, clutchOrZoom: 5, frontBrake: 6, throttle: 7, up: 12, down: 13, left: 14, right: 15 };
-const KEYS = { throttle: 'KeyW', frontBrake: 'KeyS', rearBrake: 'Space', clutch: 'ShiftLeft', reset: 'KeyR', camera: 'KeyC', up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' };
+const PAD = { clutch: 0, reset: 1, camera: 3, rearBrake: 4, clutchOrZoom: 5, frontBrake: 6, throttle: 7, mute: 8, up: 12, down: 13, left: 14, right: 15 };
+const KEYS = { throttle: 'KeyW', frontBrake: 'KeyS', rearBrake: 'Space', clutch: 'ShiftLeft', reset: 'KeyR', camera: 'KeyC', mute: 'KeyM', up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' };
 // Units per second [press, release]. Buttons and keys are on/off, so ramps make them progressive.
 const RAMP = { steer: [3.5, 7], weight: [5, 7], sway: [5, 7], throttle: [2.2, 7], frontBrake: [1.5, 8], rearBrake: [3, 10] };
 
@@ -30,7 +30,7 @@ function bodyStick(x, y) {
 
 export const createInputState = () => ({ ramp: { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0 }, held: {}, tap: 0 });
 
-/** Pure: pressed key codes + gamepad (or null) + memory -> InputState. `reset` and `camera` are true for one call per press. */
+/** Pure: pressed key codes + gamepad (or null) + memory -> InputState. `reset`, `camera` and `mute` are true for one call per press. */
 export function mapInput(keys, pad, memory, dt) {
   const { ramp, held } = memory, on = (name) => keys.has(KEYS[name]) || !!pad?.buttons[PAD[name]]?.pressed;
   const digital = {
@@ -52,11 +52,11 @@ export function mapInput(keys, pad, memory, dt) {
     frontBrake: Math.max(ramp.frontBrake, trigger('frontBrake', BRAKE_CURVE)),
     rearBrake: ramp.rearBrake,
     clutch: clutch || memory.tap > 0 ? 1 : 0,
-    reset: on('reset') && !held.reset, camera: on('camera') && !held.camera,
+    reset: on('reset') && !held.reset, camera: on('camera') && !held.camera, mute: on('mute') && !held.mute,
     view: { x: on('right') - on('left'), y: zooming ? 0 : vertical, zoom: (zooming ? vertical : 0) + keys.has('KeyU') - keys.has('KeyO') }, // moves the custom camera
     connected: !!pad,
   };
-  Object.assign(held, { clutch, zooming, reset: on('reset'), camera: on('camera') });
+  Object.assign(held, { clutch, zooming, reset: on('reset'), camera: on('camera'), mute: on('mute') });
   return state;
 }
 
@@ -70,7 +70,7 @@ export function toStandard(pad) {
   if (pad.buttons.length < 15 || !/xbox|045e/i.test(pad.id)) return { axes: pad.axes.slice(0, 2), buttons: pad.buttons };
   const { axes, buttons: raw } = pad, buttons = [];
   const trigger = (v = 0) => ({ value: v === 0 ? 0 : (v + 1) / 2 }); // exactly 0 means nothing reported yet
-  for (const [standard, hid] of [[PAD.clutch, 0], [PAD.reset, 1], [PAD.camera, 4], [PAD.rearBrake, 6], [PAD.clutchOrZoom, 7]]) buttons[standard] = raw[hid];
+  for (const [standard, hid] of [[PAD.clutch, 0], [PAD.reset, 1], [PAD.camera, 4], [PAD.rearBrake, 6], [PAD.clutchOrZoom, 7], [PAD.mute, 10]]) buttons[standard] = raw[hid];
   buttons[PAD.frontBrake] = trigger(axes[3]);
   buttons[PAD.throttle] = trigger(axes[4]);
   // The D-pad axis turns clockwise from -1 (up) in eight steps; released it lies outside -1..1.

@@ -68,7 +68,7 @@ test('the whole mover: within budget, every bone used', () => {
   for (let o = 24; o < ids.length; o += 28) { used.add(ids[o + 1]); if (ids[o + 3]) used.add(ids[o + 2]); }
   for (const name of ['chassis', ...BIKE, 'pelvis', 'torso', 'head', 'handL', 'handR', 'footL', 'footR']) assert.ok(used.has(BONE[name]), `nothing on ${name}`);
   assert.ok(!used.has(BONE.world) && Math.max(...used) === FIRST_LINK + LINKS - 1);
-  assert.ok(indices.length / 3 < 117000 + LINKS * 40 && casters / 3 < 45000 + LINKS * 24, `${indices.length / 3} triangles, ${casters / 3} cast`);
+  assert.ok(indices.length / 3 < 117000 + LINKS * 40 && casters / 3 < 59000 + LINKS * 24, `${indices.length / 3} triangles, ${casters / 3} cast`);
 });
 
 test('the hands go with the bars', () => {

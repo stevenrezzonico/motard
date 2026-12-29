@@ -20,8 +20,9 @@ const of = (surface) => triangles.filter((t) => t.surface === SURFACE[surface]),
 test('the ramps are where the physics feels them, and closed', () => {
   assert.ok(ramps.length > 300);
   for (const { points, n, middle: [x, y, z] } of ramps) {
-    if (n[1] > 0.1) for (const p of points) assert.ok(Math.abs(contact(...p, {}).d) < 1e-4, `${p} is off the surface`);
+    if (n[1] > 0.1) for (const p of points.map((p) => p.map((v, k) => v + ([x, y, z][k] - v) * 1e-4))) assert.ok(Math.abs(contact(...p, {}).d) < 1e-4, `${p} is off the surface`);
     if (n[1] > 0.1) assert.ok(Math.abs(contact(x, y, z, {}).d) < 2e-3, `the face at ${x}, ${z} is too coarse`);
+    if (contact(x + 0.02 * n[0], y + 0.02 * n[1], z + 0.02 * n[2], {}).d < 0 && n[1] < 0.1) continue; // a side of the funbox, inside its other half
     const above = (s) => y + s * n[1] - heightAt(x + s * n[0], z + s * n[2]); // 2 cm behind and in front of the triangle
     assert.ok(above(-0.02) < 1e-3 && above(0.02) > 0, `inside out at ${[x, y, z]}`);
   }
@@ -30,7 +31,7 @@ test('the ramps are where the physics feels them, and closed', () => {
 test('the ground is whole, level and faces up; its stains tell the lot from the land around it', () => {
   const ground = of('asphalt');
   assert.ok(ground.every((t) => t.n[1] > 0.9999 && t.points.every((p) => p[1] === 0)));
-  assert.ok(Math.abs(ground.reduce((sum, t) => sum + t.area, 0) - 720 ** 2) < 1); // no holes, no overlaps
+  assert.ok(Math.abs(ground.reduce((sum, t) => sum + t.area, 0) - 1560 ** 2) < 1); // no holes, no overlaps
   const mean = (ids) => ids.reduce((sum, i) => sum + info(i, 20), 0) / ids.length, corners = [...new Set(ground.flatMap((t) => t.ids))];
   const outside = (i) => Math.max(Math.abs(at(i)[0]), Math.abs(at(i)[2])) > LOT + 1;
   assert.ok(mean(corners.filter(outside)) - mean(corners.filter((i) => !outside(i))) > 15);
@@ -45,6 +46,6 @@ test('paint lies on the ground or a ramp, face up', () => {
 });
 
 test('only the ramps throw shadows, within the budget', () => {
-  assert.ok(triangles.length < 25000 && casters / 3 < 1000, `${triangles.length} triangles, ${casters / 3} casting`);
+  assert.ok(triangles.length < 45000 && casters / 3 < 2500, `${triangles.length} triangles, ${casters / 3} casting`);
   for (const t of triangles) if (t.casts) assert.ok([SURFACE.concrete, SURFACE.steel].includes(t.surface) && t.points.every((p) => Math.abs(p[0]) < LOT && Math.abs(p[2]) < LOT));
 });

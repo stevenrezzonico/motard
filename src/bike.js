@@ -6,7 +6,8 @@ import { HEAD, PIVOT, ARM, HUB_FRONT, HUB_REAR, SHOCK_TOP, SHOCK_LOW, SPRING_TOP
 import { BONE, setBone } from './bones.js';
 import { addBody } from './motard-body.js';
 import { addRolling } from './motard-rolling.js';
-import { addRider, createRider } from './rider.js';
+import { createRider } from './rider.js';
+import { addRider } from './rider-shape.js';
 import { addChain, createChain } from './chain.js';
 
 const { sin, cos, asin, atan2, hypot } = Math;

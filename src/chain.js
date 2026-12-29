@@ -1,5 +1,6 @@
 // The drive chain. Every link is a rigid body on its own bone, laid round both sprockets each frame with a roller in every gullet.
 import { Sc, Tr, circle } from './builder.js';
+import { LIVERY } from './livery.js';
 import { mat } from './look.js';
 import { clamp } from './math.js';
 import { bones, FIRST_LINK } from './bones.js';
@@ -84,7 +85,7 @@ function plate(g, pts, z0, z1) {
 }
 
 export function addChain(g) {
-  const gold = mat('chain', 0xd0a552), steel = mat('chain', 0xc6c8ca);
+  const sides = mat('chain', LIVERY.chain), steel = mat('chain', 0x8b8e91);
   g.in(AXES, () => {
     for (let i = 0; i < LINKS; i++) {
       g.bone(FIRST_LINK + i);
@@ -93,7 +94,7 @@ export function addChain(g) {
         g.both(() => plate(g, INNER, 0.0035, 0.0053));
         for (const x of [-HALF, HALF]) g.in(Tr(x, 0), () => g.lathe([[0.0053, -0.0035], [0.0053, 0.0035]], 5));
       } else {
-        g.set(gold).casts(true);
+        g.set(sides).casts(true);
         g.in(LEFT, () => plate(g, OUTER, 0.0057, 0.0075)); plate(g, PLAIN, 0.0057, 0.0075);
         g.set(steel).casts(false); // pin heads, on the side that shows
         g.in(LEFT, () => { for (const x of [-HALF, HALF]) { const c = circle(x, 0, 0.0028, 6); g.emit(c.map(([a, b]) => [a, b, 0.0082]), c.map(() => [0, 0, 1]), c, fan(6)); } });

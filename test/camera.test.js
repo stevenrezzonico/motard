@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMERAS, createCamera } from '../src/camera.js';
 import { Quaternion, Vector3 } from '../src/math.js';
-import { heightAt } from '../src/world.js';
+import { createBike } from '../src/physics.js';
+import { CONTAINERS, heightAt, hidden } from '../src/world.js';
 
 const store = { value: null, saved: null };
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => store.value, setItem: (key, value) => { store.saved = [key, value]; } } });
@@ -114,4 +115,12 @@ test('the custom camera is saved when let go, limited, and survives damaged stor
   };
   for (const bad of [null, '{', '{"orbit":1,"tilt":"x","dist":3}']) assert.deepEqual(load(bad), { orbit: 0.94, tilt: 0.22, dist: 4.2 });
   assert.deepEqual(load('{"orbit":0,"tilt":9,"dist":99}'), { orbit: 0.34, tilt: 1.45, dist: 18 });
+});
+
+test('among the containers the camera comes closer instead of looking through steel', () => {
+  const c = CONTAINERS.find((o) => o.x === 127), bike = createBike(), camera = createCamera();
+  bike.pos.set(c.x, 0.65, c.z + c.halfU + 2); // just past its end, coming from it
+  for (let i = 0; i < 120; i++) camera.update(bike, { visible: true, position: bike.pos }, 1 / 60);
+  const { x, y, z } = camera.camera.position;
+  assert.ok(!hidden(x, y, z) && z < bike.pos.z - 0.5, `${[x, y, z]}`);
 });

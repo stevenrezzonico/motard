@@ -5,8 +5,8 @@ const NAMES = [
   'pelvis', 'torso', 'head', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', // the rider
 ];
 export const BONE = Object.fromEntries(NAMES.map((name, i) => [name, i]));
-export const FIRST_CONE = 26, MAX_CONES = 30, FIRST_LINK = 56, MAX_LINKS = 124; // one bone per cone and per chain link
-export const BONE_COUNT = FIRST_LINK + MAX_LINKS; // 180: a uniform block of 8640 bytes
+export const FIRST_CONE = 26, MAX_CONES = 44, FIRST_LINK = 70, MAX_LINKS = 124; // one bone per cone and per chain link
+export const BONE_COUNT = FIRST_LINK + MAX_LINKS; // 194: a uniform block of 9312 bytes; a vertex can name 256
 
 /** Three rows of four per bone: world = row . (position, 1). The renderer uploads it as it is once per frame. */
 export const bones = new Float32Array(BONE_COUNT * 12);

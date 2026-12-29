@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { BONE } from '../src/bones.js';
-import { HUB_FRONT, HUB_REAR, SHOCK_LOW, SHOCK_TOP } from '../src/fit.js';
+import { HEAD, HUB_FRONT, HUB_REAR, SCALE, SHOCK_LOW, SHOCK_TOP } from '../src/fit.js';
 import { SURFACE } from '../src/look.js';
-import { RAKE } from '../src/physics.js';
+import { CROWN, RAKE, TUNING, WHEEL_RADIUS } from '../src/physics.js';
+import { addBody } from '../src/motard-body.js';
 import { addRolling } from '../src/motard-rolling.js';
 
 const g = Builder(); addRolling(g);
@@ -27,6 +28,26 @@ test('both wheels sit on their hubs and touch the ground', () => {
     ['x', 'y', 'z'].forEach((k, axis) => { const [a, b] = range(tyre, (p) => p[axis]); near((a + b) / 2, hub[k], 0.002, `${bone} ${k}`); });
     near(range(tyre, (p) => p[1])[0], -0.65, 0.01, `${bone} tyre's lowest point`);
   }
+});
+
+test('a leaned tyre neither sinks into the ground nor floats above it', () => {
+  for (const [bone, hub] of [['front', HUB_FRONT], ['rear', HUB_REAR]]) for (let lean = 0; lean < 0.95; lean += 0.05) {
+    const low = Math.max(...on(bone, 'tyre').map(({ p: [x, y, z] }) => Math.hypot(y - hub.y, z - hub.z) * Math.cos(lean) + x * Math.sin(lean)));
+    near(low, (WHEEL_RADIUS - CROWN) * Math.cos(lean) + CROWN, 0.002, `${bone} tyre at ${lean.toFixed(2)} rad`);
+  }
+});
+
+test('the fork legs turn from lock to lock without touching the bodywork', () => {
+  const body = Builder(); addBody(body);
+  const data = new Float32Array(body.mesh().vertices), up = [Math.cos(RAKE), -Math.sin(RAKE)];
+  let gap = Infinity;
+  for (const turn of [-TUNING.steerLock, TUNING.steerLock]) for (const side of [-1, 1]) for (let i = 0; i < data.length; i += 7) {
+    const y = data[i + 1] - HEAD.y, z = data[i + 2] - HEAD.z, along = (y * up[0] + z * up[1]) / SCALE, ahead = z * up[0] - y * up[1];
+    if (along > 0.12 || along < -0.76) continue;
+    const x = data[i] * Math.cos(turn) - ahead * Math.sin(turn), forward = data[i] * Math.sin(turn) + ahead * Math.cos(turn);
+    gap = Math.min(gap, Math.hypot(x - side * 0.098 * SCALE, forward - 0.018 * SCALE) - (along < -0.26 ? 0.04 : 0.0295) * SCALE); // the guard on the lower leg is wider and slides up
+  }
+  assert.ok(gap > 0.004, `${(gap * 1000).toFixed(1)} mm`);
 });
 
 test('fork and shock stay joined over the whole stroke', () => {

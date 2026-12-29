@@ -71,7 +71,8 @@ export const TUNING = {
   airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s
 };
 
-const HALF = WHEELBASE / 2, DROP = COM_HEIGHT - WHEEL_RADIUS, CROWN = 0.07; // CROWN: tire profile radius
+export const CROWN = 0.07; // tire profile radius
+const HALF = WHEELBASE / 2, DROP = COM_HEIGHT - WHEEL_RADIUS;
 const PITCH_INERTIA = 0.3, YAW_INERTIA = 0.25; // radii of gyration squared, m²
 const SUBSTEP = 1 / 480, ROLLING = 0.2;
 const GEAR_TOP = [0.3, 0.47, 0.64, 0.82, 1], OVERREV = 1.08; // redline speed per gear as a share of the 5th gear redline

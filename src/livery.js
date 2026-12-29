@@ -1,9 +1,11 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
 
-/** "Petrol on marigold". Everything on the bike takes its colour from here. */
+/** Black on black. Everything on the bike and the rider takes its colour from here; gloss, grain and a few shades of grey keep the shapes apart. */
 export const LIVERY = {
-  body: 0x0c5560, accent: 0xf1eee4, dark: 0x101418, light: 0xf7f5ee,
-  frame: 0xd6d8da, ano: 0xc4c8cc, rim: 0x15161a, spring: 0xf0a818, outer: 0x24262b, seat: 0x17191c,
+  body: 0x0c0d0f, accent: 0x2c2f34, dark: 0x050506, light: 0xf2f1ec, // paint, its graphics, and the numbers
+  tank: 0x141518, frame: 0x17181b, arm: 0x26282b, ano: 0x2a2c30, rim: 0x0d0e10, spring: 0x1c1d20, outer: 0x131417, seat: 0x0d0e0f,
+  engine: 0x6d6f72, cover: 0x34353a, trim: 0x54575b, pipe: 0x3a3c40, chain: 0x3b3d40,
+  suit: 0x191a1d, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x0c0d0f, slider: 0x6a6d72, boot: 0x1b1c1f, // the rider
 };
 
 // Each glyph is a few polylines, cap height 1, baseline at 0, about 0.65 wide.
@@ -69,21 +71,20 @@ export function createArt() {
     c.transform(K, 0, 0, K, x - BODY.x * K, y + BODY.y * K); // now in the drawing's metres
     // shroud: accent fold along the lower lip, then two slashes into a dark tail
     area(LIVERY.accent, [1.2, 0.79], [1.15, 0.789], [1.002, 0.794], [0.832, 0.818], [0.692, 0.84], [0.5, 0.86], [0.5, 0.55], [1.2, 0.55]);
-    area(LIVERY.light, [0.842, 0.97], [0.79, 0.74], [0.772, 0.74], [0.824, 0.97]);
+    area(LIVERY.accent, [0.842, 0.97], [0.79, 0.74], [0.772, 0.74], [0.824, 0.97]);
     area(LIVERY.dark, [0.812, 0.97], [0.76, 0.74], [0.5, 0.74], [0.5, 0.97]);
-    // side panel: accent slash behind a light race-number field, body-colour tail
+    // side panel: the race number on black, an accent slash and a thin light line behind it
     area(LIVERY.dark, [0.665, 0.6], [0.665, 0.845], [0.4, 0.845], [0.4, 0.6]);
-    area(LIVERY.accent, [0.3, 0.97], [0.37, 0.6], [0.316, 0.6], [0.244, 0.97]);
-    area(LIVERY.light, [0.634, 0.6], [0.606, 0.97], [0.268, 0.97], [0.34, 0.6]);
-    c.strokeStyle = css(LIVERY.dark); text(RACE, 0.492, 0.762, 0.076, 0.23, 0.18);
-    c.strokeStyle = css(LIVERY.light); text('MOTARD', 0.958, 0.812, 0.044, 0.21, side > 0 ? 0.3 : 0.1);
+    area(LIVERY.accent, [0.3, 0.97], [0.37, 0.6], [0.334, 0.6], [0.262, 0.97]);
+    area(LIVERY.light, [0.2505, 0.97], [0.3225, 0.6], [0.3185, 0.6], [0.2465, 0.97]);
+    c.strokeStyle = css(LIVERY.light); text(RACE, 0.492, 0.762, 0.076, 0.23, 0.18); text('MOTARD', 0.958, 0.812, 0.044, 0.21, side > 0 ? 0.3 : 0.1);
     c.restore();
   }
 
   const [x, y, w, h] = CELL.plate;
-  c.fillStyle = css(LIVERY.light); c.fillRect(x - PAD, 0, SIZE, h + 2 * PAD);
+  c.fillStyle = css(LIVERY.dark); c.fillRect(x - PAD, 0, SIZE, h + 2 * PAD);
   c.fillStyle = css(LIVERY.accent); c.fillRect(x - PAD, y + (PLATE.y + 0.0727) * K, SIZE, (PLATE.h - PLATE.y - 0.0727) * K + PAD);
-  c.strokeStyle = css(LIVERY.dark); lettering(c, RACE, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * K, 0.23, 0.12);
+  c.strokeStyle = css(LIVERY.light); lettering(c, RACE, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * K, 0.23, 0.12);
 
   // Paints a shape in a colour and lifts (or sinks) it to a height.
   const emboss = (color, height, draw) => {
@@ -104,10 +105,10 @@ export function createArt() {
       if (grooves === 14) c.rect(0, row(-0.018), SIZE, 0.018 * high); // only the front one has a groove round the crown
       c.fill();
     });
-    emboss(TYRE, 0.6, () => { for (const out of [-0.953, -0.655, 0.635, 0.937]) c.fillRect(0, row(out), SIZE, 0.009 * high); }); // ribs round the sidewall
+    emboss(TYRE, 0.6, () => { for (const out of [-0.868, -0.632, 0.612, 0.848]) c.fillRect(0, row(out), SIZE, 0.009 * high); }); // ribs round the sidewall
     for (const side of [1, -1]) {
       // the drawing's own pixels, 1500 x 92 for half a turn; the letters stand on the tread side, so each sidewall is mirrored its own way
-      c.setTransform(side * SIZE / 1500, 0, 0, -side * 0.135 * high / 92, side > 0 ? 0 : SIZE, row(side * 0.93));
+      c.setTransform(side * SIZE / 1500, 0, 0, -side * 0.105 * high / 92, side > 0 ? 0 : SIZE, row(side * 0.85));
       emboss(MARK, 0.6, () => { lettering(c, 'MOTARD', 220, 82, 70, 0.19, 0.2); for (let i = 0; i < 6; i++) c.fillRect(440 + i * 24, 32, 10, 30); lettering(c, size, 756, 70, 44, 0.17, 0); });
     }
     c.resetTransform();

@@ -7,14 +7,14 @@ import { LIVERY, bodyUV } from './livery.js';
 import { mat } from './look.js';
 import { TAIL } from './physics.js';
 
-const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round, asin } = Math;
+const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round } = Math;
 const HEAD = [1.0711, 0.9631], PIVOT = [0.585, 0.415], CRANK = [0.835, 0.405], SPROCKET = [0.662, 0.410], CLUTCH = [0.735, 0.424];
 const STEER = mm(Tr(...HEAD), Rz(rad(SPEC.rake))), CYLINDER = mm(Tr(...CRANK), Rz(rad(-4))); // the steering axis and the cylinder run up their y
 const BORE = SPEC.bore / 2000, WALL = BORE + 0.017, FOOT = 0.074, DECK = SPEC.stroke / 2000 + 0.130, CAMS = DECK + 0.088; // half widths, then heights above the crank
 
-const BODY = mat('paint', LIVERY.body), GRAPHICS = mat('livery'), FRAME = mat('paint', LIVERY.frame), CARBON = mat('paint', 0x1b1c1e), BLADE = mat('paint', 0x17181a), PLASTIC = mat('paint', 0xddd6c2), FUEL = mat('paint', 0xceb88f);
-const BLACK = mat('rubber', 0x17181a), SEAT = mat('rubber', LIVERY.seat), HOSE = mat('rubber', 0x141415), ANO = mat('anod', LIVERY.ano), DARK = mat('anod', 0x2a2b2e);
-const CAST = mat('cast', 0xc4c6c6), COVER = mat('cast', 0x8d8578), BRIGHT = mat('bright', 0xd4d6d8), STEEL = mat('bright', 0xc6c8ca), CAN = mat('metal', 0xcfcdc8), BRASS = mat('bright', 0xc8a25a), CORE = mat('metal', 0x33363a);
+const BODY = mat('paint', LIVERY.body), GRAPHICS = mat('livery'), FRAME = mat('paint', LIVERY.frame), CARBON = mat('paint', 0x141517), BLADE = mat('paint', 0x101113), TANK = mat('paint', LIVERY.tank);
+const BLACK = mat('rubber', 0x131415), SEAT = mat('rubber', LIVERY.seat), HOSE = mat('rubber', 0x111112), ANO = mat('anod', LIVERY.ano), DARK = mat('anod', 0x1d1e21);
+const CAST = mat('cast', LIVERY.engine), COVER = mat('cast', LIVERY.cover), TRIM = mat('bright', LIVERY.trim), STEEL = mat('bright', 0xa3a6a9), CAN = mat('metal', LIVERY.pipe), BRASS = mat('bright', 0x7d6a45), CORE = mat('metal', 0x222427);
 
 /** A screw head of 18 triangles, or 30 with a flange. */
 const bolt = (g, p, d, r = 0.005, flange = false, h = r * 1.1) => g.in(aim(p, d), () => g.lathe(flange ? [[r * 1.5, 0], [r, r * 0.4], [r, h], [0, h]] : [[r, 0], [r, h], [0, h]], 6));
@@ -48,7 +48,7 @@ function frame(g) {
 }
 
 function subframe(g) {
-  g.casts(false).set(BRIGHT).both(() => {
+  g.casts(false).set(TRIM).both(() => {
     g.tube([[0.742, 0.795, 0.082], [0.560, 0.830, 0.082], [0.360, 0.852, 0.080], [0.130, 0.892, 0.066]], 0.0095, { n: 3, seg: 8 });
     g.tube([[0.628, 0.600, 0.106], [0.560, 0.652, 0.1065], [0.480, 0.715, 0.1035], [0.330, 0.846, 0.082]], 0.0085, { n: 3, seg: 8, caps: false });
     bolt(g, [0.742, 0.795, 0.094], [0, 0, 1], 0.005, true); bolt(g, [0.628, 0.600, 0.110], [0, 0, 1], 0.005, true);
@@ -65,34 +65,14 @@ function seat(g) { // x, top height, half width, thickness
 }
 
 // x, top height, half width, depth: a saddle over the frame rails, widest where the knees grip it
-const TANK = [[1.022, 0.950, 0.030, 0.060], [1.012, 0.972, 0.056, 0.120], [0.978, 0.993, 0.080, 0.180], [0.930, 0.999, 0.095, 0.212], [0.870, 0.985, 0.099, 0.208], [0.810, 0.956, 0.092, 0.180], [0.750, 0.928, 0.078, 0.130], [0.705, 0.908, 0.056, 0.080]], FUEL_LEVEL = 0.960;
-function tankAt([x, y, w, h], a, open) { // a point at angle `a` round one station; both ends are pulled shut
-  const c = cos(a), s = sin(a), k = open ? 1 : 0.001, t = sign(s) * pow(abs(s), s > 0 ? 0.62 : 0.45);
-  return [x, y - h / 2 + t * h / 2 * k, sign(c) * pow(abs(c), 0.62) * w * k * (s > 0 ? 1 - 0.10 * s * s : 1)];
-}
-/** The angle at which the fuel shows through the plastic; straight up where all of it lies below. */
-function fuelLine([, y, , h]) {
-  const t = min(1, (FUEL_LEVEL - y) / (h / 2) + 1);
-  return asin(t > 0 ? pow(t, 1 / 0.62) : -pow(-t, 1 / 0.45));
-}
-/** The strip of tank between two angles, both given the fuel line's. Its normals come from the shape itself, so two strips meet without a crease. */
-function tankStrip(g, n, from, to) {
-  const long = 28, ps = [], ns = [], faces = [], at = (u) => [curve(TANK, u), u > 0 && u < 1];
-  for (let i = 0; i <= long; i++) {
-    const u = i / long, [here, open] = at(u), [before, a0] = at(u - 0.01), [after, a1] = at(u + 0.01), e = fuelLine(here);
-    for (let j = 0; j <= n; j++) {
-      const a = mix(from(e), to(e), j / n), k = i * (n + 1) + j;
-      ps.push(tankAt(here, a, open)); ns.push(norm(cross(sub(tankAt(here, a + 0.03, open), tankAt(here, a - 0.03, open)), sub(tankAt(after, a, a1), tankAt(before, a, a0)))));
-      if (i < long && j < n) faces.push(k, k + 1, k + n + 2, k, k + n + 2, k + n + 1);
-    }
-  }
-  g.emit(ps, ns, ps, faces);
-}
+const SADDLE = [[1.022, 0.950, 0.030, 0.060], [1.012, 0.972, 0.056, 0.120], [0.978, 0.993, 0.080, 0.180], [0.930, 0.999, 0.095, 0.212], [0.870, 0.985, 0.099, 0.208], [0.810, 0.956, 0.092, 0.180], [0.750, 0.928, 0.078, 0.130], [0.705, 0.908, 0.056, 0.080]];
 function tank(g) {
-  g.casts(true).set(PLASTIC); tankStrip(g, 14, (e) => e, (e) => PI - e);
-  g.set(FUEL); tankStrip(g, 18, (e) => PI - e, (e) => TAU + e);
+  g.casts(true).set(TANK).surf(26, 30, (u, v) => { // both ends are pulled shut
+    const [x, y, w, h] = curve(SADDLE, u), c = cos(v * TAU), s = sin(v * TAU), k = u > 0 && u < 1 ? 1 : 0.001;
+    return [x, y - h / 2 + sign(s) * pow(abs(s), s > 0 ? 0.62 : 0.45) * h / 2 * k, sign(c) * pow(abs(c), 0.62) * w * k * (s > 0 ? 1 - 0.10 * s * s : 1)];
+  }, { wrapV: true, solid: true });
   // moulding seam, filler neck, ribbed cap, breather hose up to the steering stem
-  g.casts(false).set(PLASTIC).tube(Array.from({ length: 15 }, (_, i) => { const [x, y] = curve(TANK, mix(0.02, 0.80, i / 14)); return [x, y + 0.0006, 0]; }), 0.0022, { n: 1, seg: 6, caps: false });
+  g.casts(false).tube(Array.from({ length: 15 }, (_, i) => { const [x, y] = curve(SADDLE, mix(0.02, 0.80, i / 14)); return [x, y + 0.0006, 0]; }), 0.0022, { n: 1, seg: 6, caps: false });
   g.in(mm(Tr(0.942, 0.998, 0), Rz(rad(3)), Rx(-PI / 2)), () => {
     g.lathe([[0.043, -0.010], [0.043, 0.002], [0.038, 0.006], [0.030, 0.006]], 20);
     const ribs = []; around(18, (a) => { for (const [t, r] of [[-0.30, 0.0351], [-0.13, 0.0379], [0.13, 0.0379], [0.30, 0.0351]]) ribs.push([r * cos(a + t / 18 * TAU), r * sin(a + t / 18 * TAU)]); });
@@ -106,9 +86,9 @@ function tank(g) {
 function panels(g) {
   g.both((side) => {
     const uv = (u, v, p) => bodyUV(p[0], p[1], side > 0);
-    g.casts(true).set(GRAPHICS).skin([ // radiator shroud
-      [[1.026, 0.930, 0.092], [0.930, 0.946, 0.100], [0.800, 0.922, 0.092], [0.680, 0.896, 0.086], [0.566, 0.880, 0.088]],
-      [[1.098, 0.874, 0.146], [0.962, 0.892, 0.150], [0.812, 0.886, 0.124], [0.682, 0.872, 0.105], [0.560, 0.864, 0.100]],
+    g.casts(true).set(GRAPHICS).skin([ // radiator shroud; its upper front corner stays clear of the fork at full lock
+      [[0.986, 0.934, 0.100], [0.915, 0.946, 0.102], [0.800, 0.922, 0.092], [0.680, 0.896, 0.086], [0.566, 0.880, 0.088]],
+      [[1.078, 0.874, 0.153], [0.955, 0.892, 0.152], [0.812, 0.886, 0.124], [0.682, 0.872, 0.105], [0.560, 0.864, 0.100]],
       [[1.152, 0.786, 0.186], [1.002, 0.792, 0.194], [0.832, 0.816, 0.158], [0.692, 0.838, 0.127], [0.548, 0.852, 0.112]],
       [[1.130, 0.764, 0.172], [0.990, 0.770, 0.180], [0.830, 0.799, 0.147], [0.694, 0.826, 0.118], [0.556, 0.844, 0.106]],
     ], { nu: 32, t: 0.0028, hard: 0.07, div: 2, uv, inner: BLACK });
@@ -153,14 +133,14 @@ function airbox(g) {
 function cooling(g) {
   g.both((side) => g.in(mm(Tr(1.030, 0.724, 0.099), Rz(rad(14))), () => {
     g.casts(true).set(CORE); block(g, 0.024, 0.204, 0.088);
-    g.casts(false).set(BRIGHT);
+    g.casts(false).set(TRIM);
     for (const y of [-0.112, 0.112]) g.in(Tr(0, y, 0), () => g.ext(rect(0.018, 0.013, 0.009, 2), 0.094, 0.003));
     for (const z of [-0.046, 0.046]) g.in(Tr(0, 0, z), () => block(g, 0.028, 0.212, 0.006));
     g.set(BLACK);
     for (let i = 0; i < 8; i++) g.in(mm(Tr(0.026, -0.086 + i * 0.0245, 0.001), Rz(rad(-34))), () => block(g, 0.024, 0.0028, 0.098));
     for (const z of [-0.047, 0.049]) g.in(Tr(0.026, 0, z), () => block(g, 0.012, 0.208, 0.004));
     if (side > 0) { // filler cap
-      g.set(BRIGHT).tube([[0, 0.122, -0.024], [0, 0.134, -0.024]], 0.015, { seg: 12, caps: false });
+      g.set(TRIM).tube([[0, 0.122, -0.024], [0, 0.134, -0.024]], 0.015, { seg: 12, caps: false });
       g.set(ANO).in(mm(Tr(0, 0.138, -0.024), Rx(-PI / 2)), () => g.lathe([[0.015, -0.004], [0.018, -0.004], [0.018, 0.003], [0.011, 0.006], [0, 0.006]], 10));
     }
   }));
@@ -235,7 +215,7 @@ function intake(g) {
   g.casts(false).set(DARK).in(Tr(0.748, 0.530, 0), () => g.lathe([[0, -0.066], [0.018, -0.066], [0.021, -0.062], [0.021, 0.040], [0.024, 0.042], [0.024, 0.054], [0.016, 0.058], [0, 0.058]], 14)); // starter motor
   g.set(STEEL); bolt(g, [0.748, 0.551, 0.010], [0, 1, 0], 0.004, true); g.both(() => bolt(g, [0.732, 0.544, 0.054], [0, 0, 1], 0.003));
   g.set(HOSE).in(aim(at(-0.004), d), () => g.lathe([[0.026, 0], [0.030, 0.002], [0.030, 0.026], [0.026, 0.028]], 16));
-  g.set(BRIGHT).in(aim(at(0.022), d), () => g.lathe([[0.026, 0], [0.026, 0.052], [0.030, 0.054], [0.030, 0.060], [0.024, 0.060]], 16));
+  g.set(TRIM).in(aim(at(0.022), d), () => g.lathe([[0.026, 0], [0.026, 0.052], [0.030, 0.054], [0.030, 0.060], [0.024, 0.060]], 16));
   g.in(Tr(...at(0.050)), () => {
     g.tube([[0, 0, -0.044], [0, 0, 0.040]], 0.009, { seg: 10, caps: false }); g.in(Tr(0, 0, 0.044), () => g.lathe([[0.006, -0.004], [0.022, -0.004], [0.022, -0.001], [0.019, 0.001], [0.022, 0.003], [0.022, 0.006], [0.006, 0.006]], 14));
     g.set(BLACK).in(Tr(0, 0, -0.046), () => block(g, 0.040, 0.034, 0.018));
@@ -244,11 +224,11 @@ function intake(g) {
   g.set(HOSE).tube([at(0.080), add(at(0.105), [0, 0.006, -0.012]), [0.640, 0.760, -0.034], [0.580, 0.790, -0.036]], [0.030, 0.031, 0.034, 0.038], { n: 3, seg: 14, caps: false });
 }
 
-/** The colour of titanium that has been hot: blue, purple, straw and then bare, `run` metres from the engine. */
+/** The colour of dark titanium that has been hot: blue, purple, straw and then bare, `run` metres from the engine. */
 function heat(run) {
   const s = run / 0.72, bare = [0.584, 0.521, 0.434];
   return mat('bright', bare.reduce((color, base, i) => {
-    let c = mix([0.30, 0.46, 0.86][i], [0.62, 0.36, 0.62][i], sstep(0.02, 0.16, s)); c = mix(c, [1.05, 0.78, 0.42][i], sstep(0.12, 0.34, s)); c = mix(c, base, sstep(0.34, 0.85, s)) * (0.6 + 0.4 * base);
+    let c = mix([0.30, 0.46, 0.86][i], [0.62, 0.36, 0.62][i], sstep(0.02, 0.16, s)); c = mix(c, [1.05, 0.78, 0.42][i], sstep(0.12, 0.34, s)); c = mix(c, base, sstep(0.34, 0.85, s)) * (0.6 + 0.4 * base) * mix(0.32, 0.085, sstep(0.2, 0.8, s));
     return color * 256 + round((1.055 * pow(c, 1 / 2.4) - 0.055) * 255);
   }, 0));
 }
@@ -280,7 +260,7 @@ function exhaust(g) {
   g.set(CAN).sweep([at(0.058), at(0.268)], (t) => six(mix(0.96, 1.03, t)), { up, caps: false });
   g.set(CARBON).sweep([at(0.268), at(0.288), at(0.312), at(0.332)], (t) => six(mix(1.03, 0.62, pow(t, 1.5))), { n: 3, up });
   g.casts(false).sweep([at(0.090), at(0.150)], () => six(1.03).map(([x, y]) => [max(x, 0.012), y * 0.86]), { up });
-  g.set(BRIGHT).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262), at(0.270)], () => six(1.06), { up }); g.sweep([at(0.160), at(0.180)], () => six(1.035), { up });
+  g.set(TRIM).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262), at(0.270)], () => six(1.06), { up }); g.sweep([at(0.160), at(0.180)], () => six(1.035), { up });
   const [x, y, z] = at(0.170); g.tube([[x, y + 0.048, z - 0.038], [x + 0.002, y + 0.070, 0.080], [x + 0.004, y + 0.094, 0.070]], 0.006, { n: 4, seg: 6 }); // hanger
   g.set(CAN).in(aim(at(0.326), d), () => { g.lathe([[0.018, 0.004], [0.0215, 0.004], [0.0215, 0.020], [0.0185, 0.020], [0.0185, -0.020]], 18); g.set(DARK).lathe([[0.0185, -0.020], [0, -0.020]], 18); });
 }
@@ -293,9 +273,9 @@ function footControls(g) {
     g.casts(false).set(STEEL); for (let i = 0; i < 9; i++) for (const x of [-0.0225, 0, 0.0225]) g.in(mm(Tr(0.634 + x, 0.363, 0.150 + i * 0.0098), Rx(-PI / 2)), () => g.lathe([[0.0032, 0], [0, 0.008]], 4)); // teeth
   });
   // brake pedal with its pushrod, then the gear lever
-  g.set(BRIGHT).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
+  g.set(TRIM).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
   g.set(ANO).in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => g.box(0.034, 0.012, 0.036, 0.002, 0.002)); g.set(DARK).tube([[0.612, 0.330, 0.112], [0.588, 0.392, 0.120]], 0.009, { seg: 10 });
-  g.set(BRIGHT).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.080], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
+  g.set(TRIM).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.080], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
   g.set(ANO).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
 }
 

@@ -1,5 +1,5 @@
 // The cameras: where each one stands, how it follows the bike, and the matrix the renderer draws with.
-import { LOT, heightAt, walls } from './world.js';
+import { LOT, heightAt, hidden, walls } from './world.js';
 import { Vector3, Quaternion, Matrix4, clamp, lerp, smoothstep } from './math.js';
 
 const { sin, cos, PI, min, max, abs, hypot, atan2, exp } = Math;
@@ -59,9 +59,15 @@ export function createCamera() {
   // Cameras look down -Z and the bike faces +Z; the tilt brings the handlebar into view.
   const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
   const custom = loadCustom();
-  let mode = 'chase', snap = true, time = 0, yaw = 0, spun = 0, pull = 0, swing = 0, air = 0, pace = 0, focusY = 0, lift = 0, crash = 0, fov = 60, unsaved = false;
+  let mode = 'chase', snap = true, time = 0, yaw = 0, spun = 0, pull = 0, swing = 0, air = 0, pace = 0, focusY = 0, lift = 0, crash = 0, fov = 60, near = 1, unsaved = false;
   /** How far to go towards a goal in this frame; all the way after a change of camera. */
   const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
+
+  /** How much of the way from the bike to a point is free of containers: 1 for all of it. */
+  function sight(pos, x, y, z) {
+    for (let i = 0.15; i <= 1; i += 0.05) if (hidden(lerp(pos.x, x, i), lerp(pos.y, y, i), lerp(pos.z, z, i))) return i - 0.1;
+    return 1;
+  }
 
   /** Puts the trackside camera ahead of the bike, on whichever side is free. */
   function standAhead(pos) {
@@ -71,7 +77,7 @@ export function createCamera() {
       let free = hypot(x - pos.x, z - pos.z) > 4;
       walls(x, 0.5, z, 0.6, () => { free = false; });
       post.set(x, heightAt(x, z) + 1.5, z);
-      if (free) return;
+      if (free && sight(pos, post.x, post.y, post.z) === 1) return;
     }
   }
 
@@ -132,6 +138,11 @@ export function createCamera() {
         camera.position.set(target.x - sin(a) * dist - s * pull, focusY + up + pace * 0.008 + air * 0.35 + crash * 0.7 - abs(swung) * 0.35, target.z - cos(a) * dist - c * pull);
         ahead *= (1 - crash) * (1 - abs(swung) * 0.8);
         look.set(target.x + s * ahead, lerp(focusY, target.y, crash) + 0.2, target.z + c * ahead);
+      }
+      if (name !== 'trackside') { // a container in between brings the camera closer
+        const free = sight(target, camera.position.x, camera.position.y, camera.position.z);
+        near += (free - near) * k(free < near ? 25 : 3);
+        if (near < 0.999) camera.position.lerp(target, 1 - near);
       }
       // Lift the camera until its line to the bike clears the ramps.
       let need = 0;

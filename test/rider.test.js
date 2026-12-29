@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
-import { addRider, createRider } from '../src/rider.js';
+import { createRider } from '../src/rider.js';
+import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
 import { createBike, stepBike, TUNING, RAKE } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
@@ -9,6 +10,8 @@ import { Matrix4, Quaternion, Vector3 } from '../src/math.js';
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const origin = (name) => { const o = BONE[name] * 12; return new Vector3(bones[o + 3], bones[o + 7], bones[o + 11]); };
+/** The knee as the shin's bone has it: the skin of a leg starts at the hip, and both its bones with it. */
+const knee = (side) => { const o = BONE[`shin${side}`] * 12; return new Vector3(bones[o + 1], bones[o + 5], bones[o + 9]).multiplyScalar(THIGH).add(origin(`shin${side}`)); };
 /** How far a hand is from its grip and an ankle from its peg, in metres, in the world. */
 function misses(bike, chassis) {
   const off = (name, at) => origin(name).distanceTo(at.applyMatrix4(chassis));
@@ -34,10 +37,18 @@ function hold(state) {
 test('the rider stays within its triangle budget, on its own bones', () => {
   const g = Builder(); addRider(g);
   const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
-  assert.ok(indices.length / 3 < 7000 && casters / 3 < 5000, `${indices.length / 3} triangles, ${casters / 3} cast`);
+  assert.ok(indices.length / 3 < 27000 && casters / 3 < 20000, `${indices.length / 3} triangles, ${casters / 3} cast`);
   for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
   assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
-  assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.6));
+  assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
+});
+
+test('arms and legs bend as one skin: at knee and elbow both bones agree on the joint', () => {
+  hold({ rider: 0.5, steerAngle: 0.3 });
+  for (const side of ['L', 'R']) for (const [inner, outer, length] of [['thigh', 'shin', THIGH], ['upperArm', 'foreArm', UPPER_ARM]]) {
+    const [a, b] = [inner, outer].map((name) => { const o = BONE[name + side] * 12; return [0, 1, 2].map((r) => bones[o + r * 4 + 1] * length + bones[o + r * 4 + 3]); });
+    a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-5, `${inner}${side}`));
+  }
 });
 
 test('hands stay on the grips and boots on the pegs in every riding pose', () => {
@@ -78,8 +89,8 @@ test('a real crash throws the rider off without breaking a joint', () => {
     rider.update(bike, 1 / 60, -bike.steerAngle, chassis);
     assert.ok(bones.every(Number.isFinite));
     for (const s of ['L', 'R']) {
-      assert.ok(Math.abs(origin(`thigh${s}`).distanceTo(origin(`shin${s}`)) - 0.43) < 1e-4);
-      assert.ok(Math.abs(origin(`shin${s}`).distanceTo(origin(`foot${s}`)) - 0.43) < 1e-4);
+      assert.ok(Math.abs(origin(`thigh${s}`).distanceTo(knee(s)) - 0.43) < 1e-4);
+      assert.ok(Math.abs(knee(s).distanceTo(origin(`foot${s}`)) - 0.43) < 1e-4);
     }
   }
   assert.ok(origin('pelvis').distanceTo(bike.ragdoll.pos) < 0.01);

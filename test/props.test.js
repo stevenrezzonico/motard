@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { SUN, SURFACE } from '../src/look.js';
 import { BONE, FIRST_CONE, bones } from '../src/bones.js';
-import { BARRIER, BARRIERS, STACKS, TIRE, CONE_HEIGHT, createCones } from '../src/world.js';
+import { BARRIER, BARRIERS, CONTAINER, CONTAINERS, STACKS, TIRE, CONE_HEIGHT, createCones } from '../src/world.js';
 import { addProps, addCones, poseCones } from '../src/props.js';
 
 /** The mesh as a list of vertices { x, y, z, n, surface, bone } and its triangles. */
@@ -19,7 +19,7 @@ const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}
 const props = read(addProps), barriers = props.list.filter((v) => v.surface === SURFACE.barrier), tyres = props.list.filter((v) => v.surface === SURFACE.rubber);
 
 test('within budget', () => {
-  assert.ok(props.triangles < 15000, `${props.triangles} triangles`);
+  assert.ok(props.triangles < 90000, `${props.triangles} triangles`);
   assert.ok(props.casters < props.triangles);
   assert.ok(props.list.every((v) => v.bone === BONE.world));
 });
@@ -40,9 +40,23 @@ test('a barrier of the right size stands wherever the physics has one, and nowhe
   assert.equal(owned.size, barriers.length);
 });
 
+test('containers fill the boxes the physics has, no more', () => {
+  const steel = props.list.filter((v) => v.surface === SURFACE.container), owned = new Set();
+  for (const c of CONTAINERS) {
+    const size = [0, 0, 0];
+    for (const p of steel) {
+      const dx = p.x - c.x, dz = p.z - c.z, at = [Math.abs(dx * c.sin + dz * c.cos), Math.abs(dx * c.cos - dz * c.sin), p.y - c.y];
+      if (at[0] > c.halfU + 1e-3 || at[1] > c.halfV + 1e-3 || at[2] < -1e-3 || at[2] > CONTAINER.height + 1e-3) continue;
+      owned.add(p); at.forEach((v, i) => { size[i] = Math.max(size[i], v); });
+    }
+    near(size[0], c.halfU, 1e-3, 'half length'); near(size[1], c.halfV, 1e-3, 'half width'); near(size[2], CONTAINER.height, 1e-3, 'height');
+  }
+  assert.equal(owned.size, steel.length);
+});
+
 test('tyres are stacked where the physics has them', () => {
   for (const t of STACKS) {
-    const own = tyres.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) < 1);
+    const own = tyres.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) < (t.wall ? TIRE.radius + 0.025 : 1));
     assert.ok(own.length > 100);
     near(Math.max(...own.map((p) => Math.hypot(p.x - t.x, p.z - t.z))), TIRE.radius, 0.03, 'radius');
     near(Math.max(...own.map((p) => p.y)), t.n * TIRE.width, 1e-3, 'height'); near(Math.min(...own.map((p) => p.y)), 0, 1e-3, 'foot');
@@ -59,7 +73,7 @@ test('no sunlight leaks through the hole of a stack: every ray meets a casting f
       if (Math.hypot(a.x - t.x, a.z - t.z) < 1 && det > 0) faces.push({ a, e, f, det });
     }
     for (let x = -0.25; x <= 0.25; x += 0.013) for (let z = -0.25; z <= 0.25; z += 0.013) {
-      if (Math.hypot(x, z) > 0.25) continue;
+      if (Math.hypot(x, z) > (t.wall ? 0.2 : 0.25)) continue;
       const o = { x: t.x + x, y: top, z: t.z + z }; // Moller-Trumbore, looking down from the sun
       assert.ok(faces.some(({ a, e, f, det }) => {
         const d = sub(o, a), q = cross(s, d), u = dot(f, q) / det, v = -dot(e, q) / det;

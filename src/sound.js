@@ -1,0 +1,127 @@
+// Everything there is to hear, made from oscillators and noise. It only listens: nothing here changes the ride.
+import { clamp, smoothstep } from './math.js';
+
+const { PI, abs, exp, hypot, max, min, random, sin, tanh } = Math;
+const REDLINE = 11000; // 1/min at bike.rpm = 1
+const STORE = 'motard-sound';
+
+/** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter. */
+export function soundOf(bike, clock) {
+  const { rpm, sim, vel, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.z);
+  const cut = sim.shift > 0 || (rpm > 1.02 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
+  const skid = (wheel) => (wheel.grounded && !crashed ? wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
+  const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && bike.pos.y < 1.2;
+  return {
+    engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, rpm * REDLINE / 120), load, // a four-stroke single fires every other turn
+    pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
+    skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
+    roll: rolling, wind: min(1, (speed / 36) ** 2),
+    scrape: bike.scrape ? min(1, 0.35 + speed / 12) : flat ? 0.8 * smoothstep(speed, 0.5, 9) : 0,
+  };
+}
+
+/** One exhaust pulse per turn of the wave: a sharp blow, the suction after it, then the pipe breathing out. */
+function pulseWave(ctx) {
+  const N = 2048, PARTIALS = 420, real = new Float32Array(PARTIALS), imag = new Float32Array(PARTIALS), wave = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const p = i / N; wave[i] = min(1, p / 0.006) * exp(-p / 0.035) - 0.42 * exp(-(((p - 0.17) / 0.06) ** 2)) + 0.16 * exp(-(((p - 0.36) / 0.09) ** 2)); }
+  for (let k = 1; k < PARTIALS; k++) for (let i = 0; i < N; i++) { const a = 2 * PI * k * i / N; real[k] += wave[i] * Math.cos(a); imag[k] += wave[i] * sin(a); }
+  return ctx.createPeriodicWave(real, imag);
+}
+
+/** The sounds in any audio context, live or offline. `set` glides to what soundOf() returned, `hit` starts a single sound; `t` is the context's time. */
+export function createVoices(ctx, out) {
+  const make = (type, params, ...to) => { // a node with its parameters set, plugged into the ones after it
+    const node = ctx[`create${type}`]();
+    for (const [key, value] of Object.entries(params)) if (node[key]?.setValueAtTime) node[key].value = value; else node[key] = value;
+    for (const target of to) node.connect(target);
+    return node;
+  };
+  const gain = (value, ...to) => make('Gain', { gain: value }, ...to), filter = (type, frequency, Q, ...to) => make('BiquadFilter', { type, frequency, Q }, ...to);
+  const shaper = (f, ...to) => make('WaveShaper', { curve: Float32Array.from({ length: 1025 }, (_, i) => f(i / 512 - 1)) }, ...to);
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
+  const noise = make('BufferSource', { buffer, loop: true }), slow = make('BufferSource', { buffer, loop: true, playbackRate: 0.0006 }); // the second one wanders about 25 times a second
+  const all = make('DynamicsCompressor', { threshold: -12, knee: 8, ratio: 8, attack: 0.003, release: 0.12 }, out);
+
+  // engine: pulses and the rush of gas they let through, driven hard, then coloured by the pipe
+  const engine = gain(0, all), tone = filter('lowpass', 900, 0.5, engine), pipe = gain(1);
+  for (const [frequency, Q, level] of [[95, 1.1, 1.1], [190, 1.6, 0.9], [430, 2, 0.7], [980, 1.8, 0.42], [2300, 1.2, 0.26]]) pipe.connect(filter('bandpass', frequency, Q, gain(level, tone)));
+  const echo = make('Delay', { delayTime: 0.0062 }, pipe); gain(-0.42, echo); // the pipe's own length
+  const back = filter('lowpass', 1500, 0.3, gain(-0.42, echo)); pipe.connect(back);
+  const drive = gain(1, shaper((x) => tanh(2.2 * x), pipe)), rush = gain(0, drive), rushing = gain(0.5);
+  const pulse = ctx.createOscillator(); pulse.setPeriodicWave(pulseWave(ctx));
+  pulse.connect(drive); pulse.connect(shaper((x) => max(0, x) ** 1.4, rushing)); rushing.connect(rush.gain); noise.connect(rush);
+  slow.connect(gain(45, pulse.detune)); // no two strokes alike
+
+  // tyres: a rubber howl with hiss around it, over the hum of rolling
+  const skid = gain(0, all), howl = filter('bandpass', 900, 3, gain(0.5, skid)), tones = [0.994, 1.009].map((tune) => ({ tune, node: make('Oscillator', { type: 'sawtooth' }, howl) }));
+  for (const { node } of tones) slow.connect(gain(60, node.detune));
+  noise.connect(filter('bandpass', 1500, 0.8, gain(0.55, skid)));
+  const roll = gain(0, all), hum = filter('lowpass', 200, 0.4, roll), wind = gain(0, all), air = filter('bandpass', 500, 0.5, wind); noise.connect(hum); noise.connect(air);
+  // plastic and steel on the road
+  const scrape = gain(0, all), grit = gain(0.6, scrape); slow.connect(gain(0.9, grit.gain));
+  for (const [frequency, Q] of [[1750, 5], [2900, 9], [4300, 8]]) noise.connect(filter('bandpass', frequency, Q, grit));
+
+  for (const node of [noise, slow, pulse, ...tones.map((o) => o.node)]) node.start();
+  const glide = (param, value, t, time = 0.03) => param.setTargetAtTime(value, t, time);
+  /** Something that sounds once: starts at full and dies away in `time`. */
+  const once = (node, level, time, t, to) => {
+    const fade = gain(0, to); fade.gain.setValueAtTime(level, t); fade.gain.exponentialRampToValueAtTime(1e-4, t + time);
+    node.connect(fade); return fade;
+  };
+  const thud = (from, to, level, time, t) => { const o = make('Oscillator', { frequency: from }); o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + time * 0.7); once(o, level, time, t, all); o.start(t); o.stop(t + time); };
+  const burst = (type, frequency, Q, level, time, t, to = all) => { const n = make('BufferSource', { buffer }), f = filter(type, frequency, Q); n.connect(f); once(f, level, time, t, to); n.start(t, random() * 1.5, time); };
+
+  return {
+    set(s, t) {
+      glide(pulse.frequency, s.fire, t, 0.015); glide(engine.gain, 0.95 * s.engine, t, 0.012);
+      glide(tone.frequency, 650 + 900 * min(1, s.fire / 92) + 5200 * s.load, t); glide(rushing.gain, 0.25 + 0.9 * s.load, t); glide(drive.gain, 0.55 + 0.75 * s.load, t);
+      glide(skid.gain, 0.3 * s.skid, t, 0.05); for (const { tune, node } of tones) glide(node.frequency, s.whine * tune, t, 0.06); glide(howl.frequency, s.whine * 1.6, t, 0.06);
+      glide(roll.gain, 0.45 * s.roll, t); glide(hum.frequency, 120 + 420 * s.roll, t);
+      glide(wind.gain, 0.4 * s.wind, t, 0.1); glide(air.frequency, 320 + 600 * s.wind, t, 0.1);
+      glide(scrape.gain, 1.1 * s.scrape, t, 0.02);
+    },
+    hit(kind, level, t) {
+      if (kind === 'pop') burst('bandpass', 260 + 500 * random(), 0.9, 2.6 * level, 0.05 + 0.05 * random(), t, pipe);
+      if (kind === 'land') { thud(115, 42, 0.9 * level, 0.22, t); burst('lowpass', 700, 0.5, 0.6 * level, 0.12, t); }
+      if (kind === 'cone') { thud(340, 170, 0.4 * level, 0.1, t); burst('bandpass', 1100, 1.2, 0.6 * level, 0.07, t); }
+      if (kind === 'crash') {
+        thud(90, 32, 1.1 * level, 0.4, t); burst('lowpass', 1300, 0.4, 1.1 * level, 0.4, t);
+        for (let i = 0; i < 8; i++) burst('bandpass', 700 + 3000 * random(), 14, 2.4 * level * random(), 0.1 + 0.2 * random(), t + 0.03 + 0.09 * i * random() + 0.05 * i);
+      }
+    },
+  };
+}
+
+const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } catch { return false; } }; // a blocked storage only forgets
+
+/** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
+export function createSound() {
+  let ctx = null, voices = null, muted = stored(), clock = 0, retry = 0;
+  const struck = [];
+  const settle = (quiet) => { if (ctx) (quiet ? ctx.suspend() : ctx.resume()).catch(() => {}); };
+  document.addEventListener('visibilitychange', () => settle(document.hidden || muted));
+  return {
+    /** 'on', 'muted' or 'blocked' */
+    get state() { return muted ? 'muted' : ctx?.state === 'running' ? 'on' : 'blocked'; },
+    toggle() {
+      muted = !muted; settle(muted);
+      try { localStorage.setItem(STORE, muted ? 'off' : 'on'); } catch { /* not remembered */ }
+    },
+    /** Nobody is riding: be quiet until the next update. */
+    rest() { if (ctx?.state === 'running') settle(true); },
+    update(bike, cones, events, dt) {
+      let knock = 0; // the hardest hit on a cone that stood still in the last frame
+      for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
+      clock += dt; retry -= dt;
+      if (muted || !(navigator.userActivation?.hasBeenActive ?? true)) return;
+      if (!ctx) { if (!globalThis.AudioContext) return; ctx = new AudioContext({ latencyHint: 'interactive' }); voices = createVoices(ctx, ctx.destination); }
+      if (ctx.state !== 'running') { if (retry <= 0) { retry = 0.5; settle(false); } return; }
+      const t = ctx.currentTime, now = soundOf(bike, clock);
+      voices.set(now, t);
+      if (random() < now.pops * dt) voices.hit('pop', 0.4 + 0.6 * random(), t);
+      if (knock) voices.hit('cone', clamp(knock / 8, 0.2, 1), t);
+      for (const e of events) if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp(e.impact / 7, 0.15, 1), t);
+    },
+  };
+}

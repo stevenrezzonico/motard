@@ -2,11 +2,12 @@
 // Shapes from the owner's drawing, in its own space (x forward, y up, z to the rider's right, metres); FIT puts them on the physics.
 import { TAU, rad, mix, sstep, add, sub, mul, norm, mm, Tr, Rx, Ry, Rz, ID, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
-import { FIT, SPEC, TEETH } from './fit.js';
+import { FIT, SCALE, SPEC, TEETH } from './fit.js';
 import { LIVERY, plateUV, tyreUV } from './livery.js';
 import { mat } from './look.js';
+import { CROWN, WHEEL_RADIUS } from './physics.js';
 
-const { sin, cos, abs, PI, hypot, atan2, sign } = Math;
+const { sin, cos, abs, PI, hypot, atan2 } = Math;
 const RIM = 0.2159, PITCH = 0.015875, CHAIN_Z = -0.0915, SPRING_TOP = 0.054, SPRING_LOW = 0.040;
 const HEAD = [1.0711, 0.9631], PIVOT = [0.585, 0.415], COUNTER = [0.662, 0.410, CHAIN_Z], SHOCK_TOP = [0.640, 0.742, 0], SHOCK_LOW = [0.497, 0.462, 0], AXLE = [0.044, -0.760];
 const ARM = norm([-0.585, -0.110, 0]), LENGTH = SPEC.swing / 1000, DISC = SPEC.disc / 2000;
@@ -16,9 +17,9 @@ const REAR = add([...PIVOT, 0], mul(ARM, LENGTH)), FRONT = xf(STEER, [...AXLE, 0
 /** `d` along the swingarm from its pivot, `up` square to it. */
 const along = (d, up, z) => [PIVOT[0] + ARM[0] * d + ARM[1] * up, PIVOT[1] + ARM[1] * d - ARM[0] * up, z];
 
-const BODY = mat('paint', LIVERY.body), BLACK = mat('rubber', 0x17181a), PAD = mat('rubber', 0x222325), GRIP = mat('rubber', 0x1a1a1b), HOSE = mat('rubber', 0x141415);
-const CAST = mat('cast', 0xc4c6c6), BRIGHT = mat('bright', 0xd4d6d8), STEEL = mat('bright', 0xc6c8ca), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0xaeb2b6), BRASS = mat('bright', 0xc8a25a), CHROME = mat('chrome', 0xdfe0e2);
-const ANO = mat('anod', LIVERY.ano), OUTER = mat('anod', LIVERY.outer), RIMS = mat('anod', LIVERY.rim), DARK = mat('anod', 0x2a2b2e), SPRING = mat('paint', LIVERY.spring), PLATE = mat('livery'), TYRE = mat('tyre');
+const BODY = mat('paint', LIVERY.body), BLACK = mat('rubber', 0x131415), PAD = mat('rubber', 0x18191a), GRIP = mat('rubber', 0x141415), HOSE = mat('rubber', 0x111112);
+const CAST = mat('cast', LIVERY.arm), TRIM = mat('bright', LIVERY.trim), STEEL = mat('bright', 0xa3a6a9), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0x7d8184), BRASS = mat('bright', 0x7d6a45), CHROME = mat('chrome', 0xc4c6c9);
+const ANO = mat('anod', LIVERY.ano), OUTER = mat('anod', LIVERY.outer), RIMS = mat('anod', LIVERY.rim), DARK = mat('anod', 0x1d1e21), SPRING = mat('paint', LIVERY.spring), PLATE = mat('livery'), TYRE = mat('tyre');
 
 /** A small screw head: 18 triangles, for the many nobody sees up close. */
 const stud = (g, p, d, r = 0.005, h = r * 1.1) => g.in(aim(p, d), () => g.lathe([[r, 0], [r, h], [0, h]], 6));
@@ -67,7 +68,7 @@ function swingarm(g) {
       g.in(Tr(0.018, 0, 0), () => block(g, 0.016, 0.060, 0.040));
       g.in(Tr(-0.002, 0, -0.012), () => g.ext(rpoly([[-0.018, -0.026], [0.022, -0.030], [0.022, 0.030], [-0.018, 0.026]], 0.008, 2), 0.010, 0.002));
       g.set(STEEL); for (const y of [-0.028, 0.028]) stud(g, [0.002, y, 0.031], [0, 0, 1]);
-      g.set(BRIGHT).rod([0, 0, 0.031], [0, 0, 0.035], 0.013, 12);
+      g.set(TRIM).rod([0, 0, 0.031], [0, 0, 0.035], 0.013, 12);
     });
   });
 }
@@ -82,7 +83,7 @@ function shock(g) {
     g.set(BRASS).rod([0.052, 0, -0.056], [0.052, 0, -0.052], 0.015, 12, 0);
     g.set(STEEL).rod([0, -0.022, 0], [0, 0.022, 0], 0.012, 10, 0);
     g.bone(BONE.shockB).set(CHROME).lathe([[0.0095, l * 0.50], [0.0095, l - 0.04]], 12);
-    g.set(BRIGHT).lathe([[0.013, l - 0.044], [0.0455, l - SPRING_LOW], [0.0480, l - 0.036], [0.0455, l - 0.030], [0.020, l - 0.024], [0.016, l + 0.010], [0, l + 0.012]], 20);
+    g.set(TRIM).lathe([[0.013, l - 0.044], [0.0455, l - SPRING_LOW], [0.0480, l - 0.036], [0.0455, l - 0.030], [0.020, l - 0.024], [0.016, l + 0.010], [0, l + 0.012]], 20);
     const turns = 5.4, wire = 0.0076, from = SPRING_TOP + wire * 0.8, to = l - SPRING_LOW - wire * 0.8, n = 80;
     g.bone(BONE.spring).casts(true).set(SPRING);
     g.tube(Array.from({ length: n + 1 }, (_, i) => { const t = i / n, ends = (sstep(0, 0.5, t) + sstep(0.5, 1, t)) / 2; return [...polar(0.0392, t * turns * TAU), mix(from, to, mix(t, ends, 0.35))]; }), wire, { n: 1, seg: 6 });
@@ -105,17 +106,17 @@ function sprocket(g) { // six sectors of seven teeth, a gullet pointing straight
   for (const [t, q] of [[-0.34, 0.090], [-0.17, 0.0935], [0, 0.0945], [0.17, 0.0935], [0.34, 0.090], [0.24, 0.066], [0, 0.062], [-0.24, 0.066]]) hole.push(polar(q, middle + t * sector));
   const on = (p, a) => abs(sin(atan2(p[1], p[0]) - a)) < 1e-4, cut = (p, q) => [first, first + sector].some((a) => on(p, a) && on(q, a));
   g.set(ANO); around(6, (a) => g.in(mm(Tr(0, 0, CHAIN_Z), Rz(a)), () => g.ext(outline, 0.0062, 0, [rpoly(hole, 0.006, 1)], cut)));
-  g.set(BRIGHT).lathe([[0.030, CHAIN_Z - 0.004], [0.055, CHAIN_Z + 0.0032], [0.055, CHAIN_Z + 0.030], [0.030, CHAIN_Z + 0.040]], 20);
+  g.set(TRIM).lathe([[0.030, CHAIN_Z - 0.004], [0.055, CHAIN_Z + 0.0032], [0.055, CHAIN_Z + 0.030], [0.030, CHAIN_Z + 0.040]], 20);
   g.lathe([[0.0135, CHAIN_Z - 0.012], [0.024, CHAIN_Z - 0.012], [0.028, CHAIN_Z + 0.010]], 14); g.lathe([[0.030, 0.060], [0.030, 0.086], [0.022, 0.102], [0.0135, 0.102]], 14);
   g.set(STEEL); around(6, (a) => stud(g, [...polar(0.0535, a + first), CHAIN_Z - 0.003], [0, 0, -1]));
 }
 
 function wheel(g, front) {
-  const wide = (front ? SPEC.fw : SPEC.rw) / 2000, tall = 2 * wide * (front ? 0.70 : 0.55), out = RIM + tall, z = front ? 0.0445 : 0.0635, belly = RIM + tall * 0.46;
+  const wide = (front ? SPEC.fw : SPEC.rw) / 2000, z = front ? 0.0445 : 0.0635, round = CROWN / SCALE, belly = WHEEL_RADIUS / SCALE - round;
   g.bone(front ? BONE.front : BONE.rear).casts(true);
-  // tyre: bead, sidewall, crown
-  const half = [[RIM - 0.004, z - 0.013], [RIM + 0.002, z - 0.003], [RIM + tall * 0.20, mix(z, wide, 0.55)]], N = 9;
-  for (let i = 0; i <= N; i++) { const a = mix(rad(-14), PI / 2, i / N), s = sin(a); half.push([belly + (out - belly) * sign(s) * abs(s) ** (s < 0 ? 1 : 0.86), i < N ? wide * cos(a) ** 0.80 : 0]); }
+  // tyre: bead, sidewall, and a tread as round as the one the physics leans on, or a leaned tyre would sink into the ground
+  const half = [[RIM + 0.002, z - 0.003], [RIM + 0.0135, mix(z, wide, 0.72)]], N = 9;
+  for (let i = 0; i <= N; i++) { const a = i / N * PI / 2; half.push([belly + round * sin(a), i < N ? round * cos(a) + (wide - round) * (1 - sstep(0, 0.6, a)) : 0]); }
   const section = [...half.map(([r, w]) => [r, -w]), ...half.slice(0, -1).reverse()], m = section.length - 1, run = [0];
   for (let i = 1; i <= m; i++) run.push(run[i - 1] + hypot(section[i][0] - section[i - 1][0], section[i][1] - section[i - 1][1]));
   g.set(TYRE).surf(64, m, (u, v) => { const [r, w] = section[Math.round(v * m)]; return [...polar(r, u * TAU), w]; }, { wrapU: true, solid: true, uv: (u, v) => tyreUV(u, run[Math.round(v * m)] / run[m], front) });
@@ -125,7 +126,7 @@ function wheel(g, front) {
   // hub
   const hr = front ? 0.040 : 0.062, hz = front ? 0.036 : 0.046, b = front ? 0.020 : 0.034;
   const flange = [[0.013, hz + 0.022], [b + 0.006, hz + 0.022], [b + 0.008, hz + 0.008], [hr - 0.004, hz + 0.004], [hr + 0.006, hz + 0.002], [hr + 0.006, hz - 0.004], [hr - 0.004, hz - 0.007], [b + 0.004, hz - 0.020]];
-  g.casts(true).set(BRIGHT).lathe([...flange.map(([r, w]) => [r, -w]), [b, 0], ...flange.reverse()], 20);
+  g.casts(true).set(TRIM).lathe([...flange.map(([r, w]) => [r, -w]), [b, 0], ...flange.reverse()], 20);
   g.casts(false);
   // spokes, laced three-cross, with nipples
   around(SPEC.spokes, (a, i) => {
@@ -135,7 +136,7 @@ function wheel(g, front) {
   });
   g.set(STEEL).rod([0.030 - h, 0, 0.006], [0.056 - h, 0, 0.006], 0.0032, 6, 0); g.set(BLACK).rod([0.054 - h, 0, 0.006], [0.066 - h, 0, 0.006], 0.0046, 6, 0); // valve
   g.in(Tr(0, 0, front ? -0.0700 : 0.0900), () => brakeDisc(g, front));
-  if (front) { g.set(BRIGHT); for (const s of [-1, 1]) g.in(s < 0 ? Ry(PI) : ID, () => g.lathe([[0.026, 0.052], [0.022, 0.075], [0.013, 0.075]], 14)); } else sprocket(g);
+  if (front) { g.set(TRIM); for (const s of [-1, 1]) g.in(s < 0 ? Ry(PI) : ID, () => g.lathe([[0.026, 0.052], [0.022, 0.075], [0.013, 0.075]], 14)); } else sprocket(g);
 }
 
 function brakeDisc(g, front) {
@@ -150,7 +151,7 @@ function brakeDisc(g, front) {
     for (const [da, q] of [[-0.115, edge - 0.001], [0, edge + 0.003], [0.115, edge - 0.001], [0.20, edge - 0.016], [0.36, mix(root, edge, 0.42)], [0.5, mix(root, edge, 0.32)], [0.64, mix(root, edge, 0.42)], [0.80, edge - 0.016]]) star.push(polar(q, a + da * t));
     light.push(circle(...polar(mix(root, edge, 0.42), a), (edge - root) * 0.15, 8));
   });
-  g.casts(front).set(front ? ANO : BRIGHT).ext(rpoly(star, 0.006, 1), 0.0060, 0, light);
+  g.casts(front).set(front ? ANO : TRIM).ext(rpoly(star, 0.006, 1), 0.0060, 0, light);
   g.casts(false).set(STEEL); around(arms, (a) => g.in(Tr(...polar(edge + 0.0015, a)), () => g.lathe([[0, -0.0050], [0.0062, -0.0050], [0.0062, 0.0050], [0, 0.0050]], 8)));
   const s = front ? -1 : 1; around(6, (a) => stud(g, [...polar(front ? 0.034 : 0.043, a + TAU / 12), s * 0.003], [0, 0, s], 0.0048, 0.004));
 }
@@ -213,7 +214,7 @@ function controls(g) {
     const lid = (w, l) => rpoly([[-w, -l], [w, -l], [w, l], [-w, l]], 0.008, 2);
     g.set(BLACK).vext(lid(0.016, 0.026), -0.014, 0.010); g.set(DARK).vext(lid(0.017, 0.027), 0.010, 0.0145, 0.001);
   });
-  g.set(BRIGHT).sweep([[0.012, 0.234, 0.245], [0.036, 0.232, 0.258], [0.044, 0.229, 0.290], [0.032, 0.227, 0.340], [0.020, 0.228, 0.392]], (t) => ell(mix(0.0062, 0.0052, t), mix(0.0075, 0.0058, t), 8, 0.8), { n: 3, up: [0, 1, 0] });
+  g.set(TRIM).sweep([[0.012, 0.234, 0.245], [0.036, 0.232, 0.258], [0.044, 0.229, 0.290], [0.032, 0.227, 0.340], [0.020, 0.228, 0.392]], (t) => ell(mix(0.0062, 0.0052, t), mix(0.0075, 0.0058, t), 8, 0.8), { n: 3, up: [0, 1, 0] });
   g.in(Tr(0.0195, 0.228, 0.396), () => g.lathe([[0, -0.0085], [0.006, -0.006], [0.0085, 0], [0.006, 0.006], [0, 0.0085]], 8));
   g.set(STEEL); stud(g, [0.016, 0.243, 0.246], [0, 1, 0]);
 }
@@ -241,7 +242,7 @@ function lowerFork(g) {
     g.set(CAST).in(Tr(r - 0.030, -0.012, -0.022), () => block(g, 0.020, 0.110, 0.012));
     for (const s of [-1, 1]) g.in(Tr(r, 0, s * 0.0195), () => {
       g.casts(true).set(ANO).ext(rpoly([[-0.030, -0.056], [0.014, -0.060], [0.030, -0.040], [0.032, 0.040], [0.014, 0.060], [-0.030, 0.056], [-0.024, 0.018], [-0.024, -0.018]], 0.010, 2), 0.024, 0.004);
-      g.casts(false).set(BRIGHT); if (s < 0) for (const y of [-0.026, 0.026]) g.in(mm(Tr(-0.001, y, -0.012), Rx(PI)), () => g.lathe([[0.016, 0], [0.016, 0.003], [0.013, 0.004], [0.009, 0.002], [0, 0.002]], 14)); // piston caps, on the side that shows
+      g.casts(false).set(TRIM); if (s < 0) for (const y of [-0.026, 0.026]) g.in(mm(Tr(-0.001, y, -0.012), Rx(PI)), () => g.lathe([[0.016, 0], [0.016, 0.003], [0.013, 0.004], [0.009, 0.002], [0, 0.002]], 14)); // piston caps, on the side that shows
     });
     g.set(ANO); for (const y of [-0.052, 0.052]) g.in(Tr(r + 0.010, y, 0), () => block(g, 0.030, 0.014, 0.022)); g.in(Tr(r + 0.024, 0, 0), () => block(g, 0.012, 0.030, 0.022));
     g.set(STEEL); for (const y of [-0.050, -0.016, 0.016, 0.050]) stud(g, [r + 0.020, y, -0.031], [0, 0, -1], 0.0045); for (const y of [-0.050, 0.050]) stud(g, [r - 0.022, y, -0.018], [1, 0, 0], 0.005, 0.012);

@@ -17,6 +17,7 @@ test('gamepad mapping: RT, LT, LB, left stick, A, B, Y', () => {
   assert.deepEqual([body(0, 1), body(0, -1), body(1, 0), body(-1, 0)], [[0, 1], [0, -1], [1, 0], [-1, 0]]); // right stick up is weight forward
   assert.equal(once(pad({ 1: 1 })).reset, true);
   assert.equal(once(pad({ 3: 1 })).camera, true);
+  assert.equal(once(pad({ 8: 1 })).mute, true); // View
 });
 
 test('an Xbox controller without a browser mapping: triggers are axes 3 and 4, LB is button 6, Y is button 4', () => {
@@ -29,6 +30,7 @@ test('an Xbox controller without a browser mapping: triggers are axes 3 and 4, L
   assert.deepEqual(read(raw({ 0: 1 })), [0, 0, 0, 1]);
   assert.deepEqual(read(raw({ lt: 0, rt: 0 })), [0, 0, 0, 0]); // before the first report
   assert.equal(once(toStandard(raw({ 4: 1 }))).camera, true);
+  assert.equal(once(toStandard(raw({ 10: 1 }))).mute, true);
   assert.equal(once(toStandard(raw({ 1: 1 }))).reset, true);
   // the D-pad: eight steps clockwise from up on axis 9; -1.29 or 1.29 when released, 0 before the first report
   const dpad = (hat, extra) => { const p = raw(extra); p.axes[9] = hat; const { x, y, zoom } = once(toStandard(p)).view; return [x, y, zoom]; };

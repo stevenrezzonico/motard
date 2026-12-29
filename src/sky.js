@@ -53,7 +53,9 @@ ${SKY_GLSL}
 uniform highp int uFace;
 in vec3 vDir; out vec4 o;
 void main() {
-  vec3 c = skyColor(normalize(vDir));
+  vec3 d = normalize(vDir);
+  if (uFace < 0) d.y = max(d.y, 0.); // past the end of the land the screen shows the haze; only the reflections need a dark ground
+  vec3 c = skyColor(d);
   o = vec4(uFace < 0 ? pow(c, vec3(1. / 2.4)) * 1.055 - .055 : c, 1.);
 }`;
 // Averages the sky over the GGX lobe seen head-on, reading blurrier mip levels where the samples lie further apart.
