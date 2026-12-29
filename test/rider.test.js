@@ -79,6 +79,13 @@ test('the head is a world pose, and disappears for the helmet camera', () => {
   assert.ok([0, 1, 2].every((r) => bones.subarray(o + r * 4, o + r * 4 + 3).every((v) => v === 0)));
 });
 
+test('in a wheelie and a stoppie the rider looks where the bike goes, not at the sky or the ground', () => {
+  for (const pitch of [-0.8, -0.4, 0, 0.4, 0.8, 1.2]) for (const rider of [-1, 0, 1]) {
+    const { head } = hold({ pitch, rider, grounded: true, wheelie: pitch > 0, stoppie: pitch < 0 }).rider, up = Math.asin(new Vector3(0, 0, 1).applyQuaternion(head.quaternion).y);
+    assert.ok(up > -0.35 && up < 0.1, `bike at ${pitch}, eyes at ${up} rad`);
+  }
+});
+
 test('a real crash throws the rider off without breaking a joint', () => {
   const bike = createBike(), rider = createRider(), chassis = new Matrix4();
   for (let i = 0, after = 0; after < 120; i++) {

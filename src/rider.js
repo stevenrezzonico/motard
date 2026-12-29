@@ -64,7 +64,7 @@ function orient(yDir, zRef) {
 
 export function createRider() {
   const head = { position: V(), quaternion: new Quaternion(), visible: true };
-  let stand = 0, planted = 1, squat = 0, legOut = 0, footDown = 0, rightDown = 0, loose = 0, chassis;
+  let stand = 0, planted = 1, squat = 0, legOut = 0, footDown = 0, rightDown = 0, loose = 0, nod = 0, chassis;
   const pair = () => [V(), V()];
   const hips = V(), chest = V(), front = V(), waist = V(), up = V(), lat = V(), headUp = V(), headFwd = V(), mid = V(), bodyAt = V(), ground = V();
   const hands = pair(), bars = pair(), wrists = pair(), palms = pair(), feet = pair(), toes = pair(), soles = pair(), shoulders = pair(), hipJoints = pair(), poles = pair(), legPoles = pair();
@@ -161,8 +161,9 @@ export function createRider() {
       for (let i = 0; i < 2; i++) pullWithin(chest, shoulders[i], wrists[i], ARM_REACH);
     }
     frame();
-    headFwd.set(steer * 0.5 - tilt * 0.25, -0.12 - planted * bike.pitch * 0.8, 1); // eyes on the road
-    headUp.set(counter * 0.45, 1, 0).lerp(up, 0.3);
+    nod = planted * clamp(bike.pitch, -1, 1.25); // eyes on the road in a wheelie or a stoppie too, as far as a neck goes
+    headFwd.set(steer * 0.5 - tilt * 0.25, -0.12, 1).applyAxisAngle(X_AXIS, nod);
+    headUp.set(counter * 0.45, 1, 0).lerp(up, 0.3).applyAxisAngle(X_AXIS, nod);
   }
 
   const throwAt = (out, x, y, z) => out.lerp(t1.set(x, y, z).applyQuaternion(bodyQuat).add(bodyAt), loose);
@@ -194,7 +195,7 @@ export function createRider() {
     place(BONE.torso, t3.copy(waist).addScaledVector(by, -WAIST));
 
     orient(headUp, headFwd);
-    head.position.copy(chest).addScaledVector(up, 0.05).addScaledVector(by, 0.12).addScaledVector(bz, 0.038);
+    head.position.copy(chest).addScaledVector(up, 0.05 + 0.05 * max(0, -nod)).addScaledVector(by, 0.12).addScaledVector(bz, 0.038);
     head.quaternion.setFromRotationMatrix(m4.makeBasis(bx, by, bz)).premultiply(bike.quat);
     if (!head.visible) { bx.set(0, 0, 0); by.set(0, 0, 0); bz.set(0, 0, 0); }
     place(BONE.head, head.position);

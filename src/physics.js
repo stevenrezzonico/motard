@@ -47,6 +47,7 @@ export const TUNING = {
   suspensionSag: 0.07, // m at rest
   compressionDamping: 6, reboundDamping: 8, // 1/s
   bumpStop: 130, // m/s²
+  packFrom: 4, packFull: 13, packTime: 0.45, packDamping: 10, // a big landing keeps the suspension down: the impacts, m/s, between which that starts and is in full swing, s it lasts then, and how much harder it comes back up
   pitchDamping: 3, // both wheels down, 1/s
   weightShift: 0.18, // how far full rider weight moves the centre of mass, m
   riderPull: 1.2, // pitch kick from throwing the weight, rad/s
@@ -70,7 +71,8 @@ export const TUNING = {
   airHold: 6, flipHold: 2, // how firmly the rider sets that rate, 1/s, and what is left of it once the bike is turning fast: a flip has to be stopped early
   flipSpin: 2, flipAngle: 0.6, // a flip has to be stopped before it lands: the spin, rad/s, and the angle, rad, the rider can still catch
   levelSpin: 2.8, // more spin than that, rad/s, which the two wheels stop when they come down level together
-  hardLanding: 13, highLanding: 20, // the hardest landing the rider stands, m/s: anyhow, and on both wheels
+  rearSpin: 0.2, rearAngle: 1.2, // a backflip may also come down on the rear wheel alone: nose up, rad, plus this many seconds of the spin it has left
+  hardLanding: 13, rearLanding: 17, highLanding: 20, // the hardest landing the suspension can take, m/s: anyhow, on the rear wheel, and on both; beyond that the rider goes down when it is fully compressed
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
   airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s; after a flip the player has to level it
@@ -110,7 +112,7 @@ export function createBike(at = SPAWN) {
     slide: 0, // rad, > 0 when the nose points right of the travel direction
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0 },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -189,6 +191,8 @@ function substep(bike, T, dt, last) {
   probe(bike, front, true, T, dt);
   probe(bike, rear, false, T, dt);
   if (bike.crashed) return;
+  bike.sim.packed = max(0, bike.sim.packed - dt);
+  if (bike.sim.crushed && bike.sim.packed > 0 && max(front.compression, rear.compression) > 0.99 * SUSPENSION_TRAVEL) return crash(bike, 'hard landing');
   const any = front.grounded || rear.grounded;
   vel.y -= T.gravity * dt;
   if (any) {
@@ -225,7 +229,7 @@ function substep(bike, T, dt, last) {
 
 /** Suspension contact of one wheel. Over-travel is resolved on the spot, so nothing sinks through. */
 function probe(bike, wheel, isFront, T, dt) {
-  const { pos, vel, w } = bike, previous = wheel.compression;
+  const { pos, vel, w } = bike, previous = wheel.compression, packed = min(1, bike.sim.packed / T.packTime * 2);
   hubOffset(bike, isFront, previous, T, wheel.pos).add(pos);
   contact(wheel.pos.x, wheel.pos.y, wheel.pos.z, c);
   const cn = wheel.n.set(c.x, c.y, c.z);
@@ -259,8 +263,8 @@ function probe(bike, wheel, isFront, T, dt) {
     }
   }
   const deep = max(0, compression / SUSPENSION_TRAVEL - 0.65) / 0.35;
-  const damping = max(1, 0.6 / along) * (closing > 0 ? T.compressionDamping * closing / (1 + closing / 12) : T.reboundDamping * closing);
-  wheel.N = max(0, T.gravity / 2 / T.suspensionSag * compression + damping + T.bumpStop * deep * deep * (closing > 0 ? 1 : 0.35));
+  const damping = max(1, 0.6 / along) * (closing > 0 ? T.compressionDamping * closing / (1 + closing / 12) : T.reboundDamping * (1 + T.packDamping * packed) * closing);
+  wheel.N = max(0, T.gravity / 2 / T.suspensionSag * compression + damping + T.bumpStop * deep * deep * (closing > 0 ? 1 : 0.35 * (1 - packed)));
   wheel.compression = compression;
 }
 
@@ -524,13 +528,16 @@ function land(bike, T) {
   if (airTime < 0.25) return;
   const impact = max(front.grounded ? front.impact : 0, rear.grounded ? rear.impact : 0);
   tmp.copy(vel).addScaledVector(n, -vel.dot(n));
+  bike.sim.packed = T.packTime * smoothstep(impact, T.packFrom, T.packFull);
+  bike.sim.crushed = false;
+  const onRear = rear.grounded && !front.grounded && bike.pitch > 0, caught = onRear && turned > 0 && bike.pitch + T.rearSpin * max(0, rates.pitch) < T.rearAngle;
   const flat = tmp.length(), twist = flat > 3 ? atan2(tmp.dot(S), tmp.dot(tmp2.crossVectors(n, S))) : 0;
   if (bike.U.dot(n) < 0.2) crash(bike, bike.pitch > 0 ? 'under-rotated' : 'over the bars');
   else if (abs(bike.lean) > 0.55) crash(bike, 'lowside');
   else if (abs(twist) > 0.55) crash(bike, 'highside');
   else if (bike.pitch < -0.8) crash(bike, 'over the bars');
-  else if (flipped && (abs(rates.pitch) > T.flipSpin + T.levelSpin * (1 - smoothstep(abs(bike.pitch + 0.03 * rates.pitch), 0.25, T.flipAngle)) || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
-  else if (impact > T.highLanding - (T.highLanding - T.hardLanding) * smoothstep(abs(bike.pitch), 0.35, 0.7)) crash(bike, 'hard landing');
+  else if (flipped && !caught && (abs(rates.pitch) > T.flipSpin + T.levelSpin * (1 - smoothstep(abs(bike.pitch + 0.03 * rates.pitch), 0.25, T.flipAngle)) || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
+  else if (impact > T.highLanding - (T.highLanding - (onRear ? T.rearLanding : T.hardLanding)) * smoothstep(abs(bike.pitch), 0.35, 0.7)) bike.sim.crushed = true;
   else bike.events.push({ type: 'land', airTime, impact, turned });
 }
 
