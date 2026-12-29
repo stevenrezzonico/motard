@@ -8,7 +8,7 @@ const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. */
 export function createMenu(settings, change) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), swatches = [];
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), swatches = [];
   let held = '', wait = 0;
 
   for (const [group, parts] of Object.entries(PARTS)) for (const [label, [key]] of Object.entries(parts)) {
@@ -27,19 +27,20 @@ export function createMenu(settings, change) {
   }
   function back() { if (pages[1].hidden) box.close(); else { show(pages[0]); $('toSettings').focus(); } }
   function fill() {
-    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing;
+    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; volume.value = settings.volume;
     for (const { key, input } of swatches) input.value = css(LIVERY[key]);
   }
   function apply(next) { settings = next; change(settings); }
+  function louder() { apply({ ...settings, volume: +volume.value }); }
   function choose(key, color) { apply({ ...settings, colors: { ...settings.colors, [key]: color } }); }
-  /** One step to the side: the next colour of the palette, or the next number. */
+  /** One step to the side: the next colour of the palette, the next number, or a bit louder. */
   function step(el, by) {
     const swatch = swatches.find((s) => s.input === el);
     if (swatch) {
       const at = PALETTE.indexOf(LIVERY[swatch.key]);
       choose(swatch.key, PALETTE[at < 0 ? (by > 0 ? 0 : PALETTE.length - 1) : (at + by + PALETTE.length) % PALETTE.length]);
       fill();
-    } else if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); }
+    } else if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); } else if (el === volume) { volume.stepUp(by); louder(); }
   }
   function move(by) {
     const all = stops(), at = all.indexOf(document.activeElement);
@@ -52,6 +53,7 @@ export function createMenu(settings, change) {
     apply({ ...settings, [key]: text });
   });
   swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
+  volume.addEventListener('input', louder);
   $('resume').addEventListener('click', () => box.close());
   $('toSettings').addEventListener('click', () => show(pages[1]));
   $('back').addEventListener('click', back);
@@ -59,7 +61,7 @@ export function createMenu(settings, change) {
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && e.target.type === 'color') step(e.target, side); else return;
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation(); // or the Escape that closes the menu would also reach the game, which opens it
   });
 
   return {

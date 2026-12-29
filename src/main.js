@@ -88,14 +88,24 @@ function start() {
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const showCamera = createCameraLabel(), sound = createSound();
-  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0, turned = 0, repaint = 0;
+  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0, turned = 0, repaint = 0, volume = settings.volume, hear = 0; // hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
-    wear(chosen); save(chosen); scene.setSwing(chosen.swing);
+    const dressed = wear(chosen);
+    save(chosen); scene.setSwing(chosen.swing); setVolume(chosen.volume);
+    if (!dressed) return;
     clearTimeout(repaint);
     repaint = setTimeout(scene.repaint, 60); // takes about 0.1 s: once for a drag across the colour picker, not for every step of it
   });
 
   scene.setSwing(settings.swing);
+  sound.setVolume(volume);
+
+  function setVolume(percent) {
+    if (percent === volume) return;
+    sound.setVolume(volume = percent);
+    if (sound.state === 'muted') sound.toggle(); // who moves the slider wants to hear something
+    hear = 0.8;
+  }
 
   function reset(at) {
     resetBike(bike, at);
@@ -126,7 +136,7 @@ function start() {
     last = time;
     if (game.paused) return sound.rest();
     if (menu.shown) {
-      sound.rest();
+      if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
       if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);

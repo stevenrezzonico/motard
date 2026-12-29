@@ -1,4 +1,4 @@
-// What the player may choose: colours, race number and name, and one camera habit. Kept in the browser, and put on the bike and the rider through LIVERY.
+// What the player may choose: colours, race number and name, one camera habit and the volume. Kept in the browser, and put on the bike and the rider through LIVERY.
 import { LIVERY } from './livery.js';
 
 const STORE = 'motard', BLACK = { ...LIVERY };
@@ -11,16 +11,18 @@ const KEYS = Object.fromEntries(Object.values(PARTS).flatMap((group) => Object.v
 
 export const cleanName = (text) => String(text).normalize('NFD').toUpperCase().replace(/[^A-Z0-9 -]/g, '').slice(0, 12);
 export const cleanNumber = (text) => String(text).replace(/\D/g, '').slice(0, 3);
-/** Anything in, valid settings out: { name, number, swing, colors: { body: 0xrrggbb, ... } }, only the colours that were chosen. swing: the camera goes to the side in wheelies and stoppies. */
+/** Anything in, valid settings out: { name, number, swing, volume, colors: { body: 0xrrggbb, ... } }, only the colours that were chosen. swing: the camera goes to the side in wheelies and stoppies. volume: 0 to 100. */
 export function clean(raw) {
   const { name = BLACK.name, number = BLACK.number, colors } = raw ?? {};
-  return { name: cleanName(name), number: cleanNumber(number), swing: raw?.swing !== false, colors: Object.fromEntries(Object.entries(colors ?? {}).filter(([key, c]) => Object.hasOwn(KEYS, key) && Number.isInteger(c) && c >= 0 && c <= 0xffffff)) };
+  return { name: cleanName(name), number: cleanNumber(number), swing: raw?.swing !== false, volume: Number.isInteger(raw?.volume) && raw.volume >= 0 && raw.volume <= 100 ? raw.volume : 100, colors: Object.fromEntries(Object.entries(colors ?? {}).filter(([key, c]) => Object.hasOwn(KEYS, key) && Number.isInteger(c) && c >= 0 && c <= 0xffffff)) };
 }
 
-/** Dresses the bike and the rider; they show it once they are built again. */
+/** Dresses the bike and the rider; they show it once they are built again. Returns whether anything is different now. */
 export function wear({ name, number, colors }) {
+  const before = JSON.stringify(LIVERY);
   Object.assign(LIVERY, BLACK, { name, number });
   for (const [key, color] of Object.entries(colors)) for (const k of KEYS[key]) LIVERY[k] = color;
+  return JSON.stringify(LIVERY) !== before;
 }
 
 // A browser may refuse to store anything, for a page opened from a file or in a private window: the choice then lasts until the page closes.

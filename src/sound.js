@@ -100,7 +100,7 @@ const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } cat
 
 /** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
 export function createSound() {
-  let ctx = null, voices = null, muted = stored(), clock = 0, retry = 0, gear = 1;
+  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1;
   const struck = [];
   const settle = (quiet) => { if (ctx) (quiet ? ctx.suspend() : ctx.resume()).catch(() => {}); };
   document.addEventListener('visibilitychange', () => settle(document.hidden || muted));
@@ -111,6 +111,8 @@ export function createSound() {
       muted = !muted; settle(muted);
       try { localStorage.setItem(STORE, muted ? 'off' : 'on'); } catch { /* not remembered */ }
     },
+    /** percent: 0 to 100, squared, since the ear hears half the pressure as much more than half as loud. */
+    setVolume(percent) { loud = (percent / 100) ** 2; out?.gain.setTargetAtTime(loud, ctx.currentTime, 0.02); },
     /** Nobody is riding: be quiet until the next update. */
     rest() { if (ctx?.state === 'running') settle(true); },
     update(bike, cones, events, dt) {
@@ -118,7 +120,7 @@ export function createSound() {
       for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
       clock += dt; retry -= dt; gear += (bike.gear - gear) * min(1, 8 * dt); // as fast as bike.rpm settles, or a change of gear would chirp
       if (muted || !(navigator.userActivation?.hasBeenActive ?? true)) return;
-      if (!ctx) { if (!globalThis.AudioContext) return; ctx = new AudioContext({ latencyHint: 'interactive' }); voices = createVoices(ctx, ctx.destination); }
+      if (!ctx) { if (!globalThis.AudioContext) return; ctx = new AudioContext({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); voices = createVoices(ctx, out); }
       if (ctx.state !== 'running') { if (retry <= 0) { retry = 0.5; settle(false); } return; }
       const t = ctx.currentTime, now = soundOf(bike, clock, gear);
       voices.set(now, t);

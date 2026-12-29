@@ -24,7 +24,7 @@ The rider's body matters as much as the bars: weight back lifts the front, weigh
 
 A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean, or too little speed while leaned, and it falls over.
 
-The settings change the colours of bike and rider, the number, the name on them, and whether the camera swings to the side in wheelies and stoppies. The browser remembers them.
+The settings change the colours of bike and rider, the number, the name on them, the volume, and whether the camera swings to the side in wheelies and stoppies. The browser remembers them.
 
 ## The lot
 

@@ -52,6 +52,7 @@ test('silent until the player acts, then every value is a number; mute is rememb
     createPeriodicWave() {} createBuffer(_, n) { return { getChannelData: () => new Float32Array(n) }; }
   }
   for (const name of ['Gain', 'BiquadFilter', 'WaveShaper', 'BufferSource', 'DynamicsCompressor', 'Delay', 'Oscillator']) FakeContext.prototype[`create${name}`] = node;
+  FakeContext.prototype.createGain = function () { const made = node(); this.out ??= made; return made; }; // the first one is the way out
   const player = { hasBeenActive: false };
   Object.assign(globalThis, { AudioContext: FakeContext, document: { hidden: false, addEventListener() {} }, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   Object.defineProperty(globalThis, 'navigator', { value: { userActivation: player }, configurable: true });
@@ -69,4 +70,12 @@ test('silent until the player acts, then every value is a number; mute is rememb
   assert.equal(made[0].state, 'running');
   sound.rest();
   assert.equal(made[0].state, 'suspended', 'paused');
+
+  const out = made[0].out.gain, heard = [];
+  out.setTargetAtTime = (value) => heard.push(value);
+  for (const percent of [100, 50, 0]) sound.setVolume(percent);
+  assert.deepEqual([out.value, ...heard], [1, 1, 0.25, 0], 'as loud as ever at 100, silent at 0');
+  const quiet = createSound();
+  quiet.setVolume(0); quiet.update(b, cones, [], 1 / 60);
+  assert.equal(made[1].out.gain.value, 0, 'set before there is any sound');
 });
