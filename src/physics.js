@@ -29,6 +29,7 @@ export const TUNING = {
   looseRate: 1, looseFrom: 0.15, looseFull: 0.45, // how fast an overloaded rear steps out, 1/s, and the overload at which that starts and is in full swing
   looseCatch: 1.3, spinCatch: 0.5, // how fast it comes back, and how little of that is left while it still spins or locks, 1/s
   bodyCatch: 1.3, // the body into the turn pulls a sliding rear back in, 1/s
+  gasFrom: 0.275, gasSlide: 2, gasRate: 0.8, gasCatch: 2.5, gasGrip: 1.5, // hanging fully into a turn at full lean, the throttle sets the slide: where it starts, slide per throttle beyond that (past 1 the bike goes down), how fast it steps out and comes back, 1/s, and the rear's sideways grip lost per rad still missing
   hangIn: 0.12, hangOut: 0.15, // grip and turn gained with the body into the corner, and lost with it outside
   skidRate: 1.8, // how fast a rear locked by the brake steps out in a turn, 1/s: it settles at an angle, unless the bike is leaned far over at speed
   slideHold: 0.35, // a sliding rear grips this much less, so less throttle holds a drift than starts it
@@ -353,7 +354,11 @@ function ground(bike, T, riderMove, dt) {
     const sx = (drive - rearForce) / lengthways;
     const sy = sideSlip(rear);
     const k = share(hypot(sx, sy));
-    rearSide = sy * k * limit;
+    const locked = sx < 0, asked = atan(v * v * abs(curvature) / g); // the lean the stick asks for
+    const risk = max(locked ? smoothstep(leaned, 0.1, 0.3) : risky, min(1, 1.7 * abs(slide)) * swift, sim.burn * abs(stick));
+    // Hanging fully in, the rider holds the slide where the throttle puts it; the less lean the stick asks for, the more throttle that takes.
+    const power = T.gasSlide * max(0, bike.throttle * (1 - inp.clutch) * min(1, tan(asked) / tan(T.maxLean)) - T.gasFrom) * risk, hung = locked || !power ? 0 : smoothstep(into, 0.6, 0.8);
+    rearSide = sy * k * limit * (1 - min(0.6, T.gasGrip * hung * max(0, T.driftAngle * bike.loose - abs(slide)))); // or the front, at its own limit, could not turn the bike into the slide
     push(bike, rear, sx * k * lengthways, rearSide, T, dt);
     sim.overDrive = sx;
     const load = hypot(sx, corner) * (1 + T.slideHold * bike.loose), over = max(0, load - 1);
@@ -362,12 +367,12 @@ function ground(bike, T, riderMove, dt) {
     if (bike.loose > 0.6 && abs(sx) < 0.25 && abs(slide) > T.highsideAngle && flat > T.highsideSpeed) return crash(bike, 'highside');
     if (front.grounded) donut = held * clamp(sx - 1, 0, 1) * (1 - smoothstep(flat, 4, 7)); // brake off, the slide drives out instead
     // Once it slides it keeps stepping out, until less throttle or brake, or the rider's body into the turn, brings it back.
-    const locked = sx < 0, asked = atan(v * v * abs(curvature) / g); // the lean the stick asks for
-    const risk = max(locked ? smoothstep(leaned, 0.1, 0.3) : risky, min(1, 1.7 * abs(slide)) * swift, sim.burn * abs(stick)), sliding = smoothstep(over, T.looseFrom, T.looseFull) * risk;
+    const sliding = smoothstep(over, T.looseFrom, T.looseFull) * risk;
     const skid = 0.35 + 0.35 * smoothstep(asked, 0.25, 0.65) + 0.6 * smoothstep(asked, 0.7, 0.85) * smoothstep(flat, 12, 17) - 0.4 * into; // where a locked rear settles: beyond 1 it goes down
-    if (locked) settles = skid;
+    if (locked) settles = skid; else settles += (power - settles) * hung;
     const grows = locked ? T.skidRate * clamp(2 * (skid - bike.loose), 0, 1) : T.looseRate * (1 - 0.5 * donut);
-    bike.loose += (grows * sliding - (T.looseCatch + (T.spinCatch - T.looseCatch) * sliding) * bike.loose - T.bodyCatch * max(0, into)) * dt;
+    const free = grows * sliding - (T.looseCatch + (T.spinCatch - T.looseCatch) * sliding) * bike.loose - T.bodyCatch * max(0, into);
+    bike.loose += (free + ((power > bike.loose ? T.gasRate : T.gasCatch) * (power - bike.loose) - free) * hung) * dt;
     bike.loose = max(0, bike.loose);
     if (bike.loose > 1 && leaned > 0.2) return crash(bike, 'lowside');
     bike.loose = min(1, bike.loose); // nearly upright it only slides: there is nothing to slide out from under

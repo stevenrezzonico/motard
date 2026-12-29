@@ -188,7 +188,22 @@ test('in a corner the body inside gives grip and a tighter line, outside it cost
   assert.equal(gas.bike.crashed, 'lowside');
   assert.ok(gas.t - 1.2 > 1 && gas.t - 1.2 < 2.5, `hard throttle, body centred: down after ${gas.t - 1.2} s`);
   const look = delayed(0.25);
-  assert.equal(corner(5, (b, t) => ({ throttle: t > 1.2 ? 1 : 0.2, sway: look(b).loose > 0.6 ? 1 : 0 })).bike.crashed, null, 'the body in time brings it back');
+  const thrown = (gas) => { let caught = false; return corner(5, (b, t) => { caught ||= look(b).loose > 0.6; return { throttle: caught ? gas : t > 1.2 ? 1 : 0.2, sway: caught ? 1 : 0 }; }).bike.crashed; };
+  assert.equal(thrown(0.5), null, 'the body in time and less gas bring it back');
+  assert.equal(thrown(1), 'lowside', 'the body alone does not, at full gas');
+});
+
+test('body fully in at full lean: the throttle sets the slide from 40 %, too much of it goes down, and a late, shaky hand holds it', () => {
+  const lean = (seconds, kmh, gas, sway = 1) => { const slides = [], { bike, t } = ride(seconds, (b, now) => { b.pos.set(0, b.pos.y, -30); return { steer: 1, sway, throttle: gas(now, slides) }; }, { speed: kmh / 3.6, each: (b) => slides.push(b.slide * 57.3) }); return { bike, t, slides, end: slides.at(-1) }; };
+  for (const kmh of [30, 69, 110]) {
+    const [none, some, more, wide] = [0.2, 0.4, 0.55, 0.7].map((gas) => { const r = lean(7, kmh, () => gas); assert.equal(r.bike.crashed, null, `${kmh} km/h, throttle ${gas}`); return r.end; });
+    assert.ok(none < 5 && some > 9 && more > some + 9 && wide > more + 9 && wide < 50, `${kmh} km/h: ${none}, ${some}, ${more}, ${wide} degrees`);
+    for (const sway of [0.85, 1]) { const { bike, t } = lean(5, kmh, () => 1, sway); assert.ok(bike.crashed === 'lowside' && t > 1.3 && t < 3, `${kmh} km/h, full throttle: ${bike.crashed} after ${t} s`); }
+    const held = lean(8, kmh, (t, seen) => Math.min(1, Math.max(0, 0.55 + (30 - (seen.at(-30) ?? 0)) * 0.012 + 0.08 * Math.sin(9 * t))));
+    assert.equal(held.bike.crashed, null);
+    assert.ok(held.slides.slice(-480).every((a) => a > 22 && a < 38), `${kmh} km/h: held between ${Math.min(...held.slides.slice(-480))} and ${Math.max(...held.slides.slice(-480))} degrees`);
+    assert.ok(lean(8, kmh, (t) => (t < 4 ? 0.6 : 0.2)).end < 5, 'less throttle ends it');
+  }
 });
 
 test('the warnings come before a fall and stay quiet while the stunt is held', () => {
