@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motard</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #fff; --dim: rgba(255, 255, 255, .8); --hot: #ff6a2b; --line: rgba(255, 255, 255, .28); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #a9b6c0; }
+  body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; color: var(--ink); user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 12px rgba(0, 0, 0, .6), 0 0 3px rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
+  #cluster { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 34px; }
+  #speed { text-align: center; min-width: 150px; }
+  #speed b { display: block; font-size: 76px; line-height: .86; font-weight: 600; letter-spacing: -.02em; }
+  .unit { font-size: 14px; color: var(--dim); }
+  .gauge { width: 118px; text-align: center; }
+  .gauge svg { display: block; width: 118px; height: 66px; overflow: visible; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .4)); }
+  .gauge b { font-size: 22px; font-weight: 600; }
+  .track { fill: none; stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+  .sweet { fill: none; stroke: var(--hot); stroke-width: 3; stroke-linecap: round; }
+  .needle { stroke: var(--ink); stroke-width: 3.5; stroke-linecap: round; }
+  #body { position: absolute; left: 100%; margin-left: 34px; width: 66px; }
+  #body svg { width: 66px; }
+  #body .unit { display: block; padding-top: 4px; line-height: 22px; }
+  #rider { fill: var(--ink); }
+  #push { stroke-width: 5; }
+  #rpm { height: 3px; margin-top: 8px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  #rpm i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; }
+  #stunt { left: 50%; top: 9%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .18s; white-space: nowrap; }
+  #stunt.on { opacity: 1; }
+  #stunt b { display: block; font-size: 34px; font-weight: 600; letter-spacing: .01em; }
+  #stunt span { font-size: 20px; }
+  #stunt.warn b, #stunt.crash b { color: var(--hot); }
+  #stunt.done b { font-size: 28px; }
+  #pad { right: 22px; top: 20px; width: 30px; opacity: .28; transition: opacity .3s; }
+  #pad.on { opacity: 1; }
+  #pad svg { display: block; width: 100%; }
+  #camera { left: 24px; top: 20px; opacity: 0; transition: opacity .3s; }
+  #camera.on { opacity: 1; }
+  #camera b { display: block; font-size: 20px; font-weight: 600; }
+  #camera span { font-size: 14px; color: var(--dim); }
+  #help { left: 24px; bottom: 26px; font-size: 14px; line-height: 1.6; color: var(--dim); transition: opacity .6s; }
+  #help td { padding-right: 16px; }
+  #help td:nth-child(2) { color: var(--ink); }
+  #help.off { opacity: 0; }
+  #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
+  @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="hud" id="stunt" role="status"><b></b><span></span></div>
+<div class="hud" id="cluster">
+  <div class="gauge">
+    <svg viewBox="0 0 118 66" aria-hidden="true"><path class="track" d="M9 60A50 50 0 0 1 109 60"/><line class="needle" id="lean" x1="59" y1="60" x2="59" y2="16"/></svg>
+    <b id="leanText">0°</b> <span class="unit">lean</span>
+  </div>
+  <div id="speed"><b>0</b><span class="unit">km/h · gear <span id="gear">1</span></span><div id="rpm"><i></i></div></div>
+  <div class="gauge">
+    <svg viewBox="0 0 118 66" aria-hidden="true"><path class="track" id="pitchTrack"/><path class="sweet" id="pitchSweet"/><line class="needle" id="pitch" x1="38" y1="33" x2="65" y2="33"/></svg>
+    <b id="pitchText">0°</b> <span class="unit">pitch</span>
+  </div>
+  <div class="gauge" id="body">
+    <svg viewBox="0 0 66 66" aria-hidden="true"><circle class="track" cx="33" cy="33" r="28"/><path class="sweet" id="push" opacity="0" d="M16.900 10.100A28 28 0 0 1 49.100 10.100"/><circle id="rider" cx="33" cy="33" r="5.500"/></svg>
+    <span class="unit">body</span>
+  </div>
+</div>
+<div class="hud" id="camera" role="status"><b></b><span></span></div>
+<div class="hud" id="pad"><svg viewBox="0 0 30 20" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h12c4 0 7 6 7 11.5 0 4-4 4.500-6 1.500L20 13H10l-2 2.500C6 18.500 2 18 2 14 2 8.500 5 2.500 9 2.500z"/><path d="M8.500 6v4M6.500 8h4"/><circle cx="21" cy="6.700" r=".7"/><circle cx="22.800" cy="8.800" r=".7"/></svg></div>
+<table class="hud" id="help">
+  <tr><td>Throttle</td><td>RT</td><td>W</td></tr>
+  <tr><td>Front brake</td><td>LT</td><td>S</td></tr>
+  <tr><td>Rear brake</td><td>LB</td><td>Space</td></tr>
+  <tr><td>Steer</td><td>Left stick</td><td>A D</td></tr>
+  <tr><td>Body (air: flip, whip)</td><td>Right stick</td><td>↑ ↓ ← →</td></tr>
+  <tr><td>Clutch pop</td><td>A or RB, release</td><td>Shift</td></tr>
+  <tr><td>Reset (twice: start)</td><td>B</td><td>R</td></tr>
+  <tr><td>Next camera</td><td>Y</td><td>C</td></tr>
+  <tr><td>Custom camera</td><td>D-pad, RB + D-pad</td><td>I J K L, U O</td></tr>
+</table>
+<div class="hud" id="error"></div>
+<script><!--GAME--></script>
+</body>
+</html>

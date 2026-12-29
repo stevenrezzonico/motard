@@ -1,0 +1,169 @@
+// The cameras: where each one stands, how it follows the bike, and the matrix the renderer draws with.
+import { LOT, heightAt, walls } from './world.js';
+import { Vector3, Quaternion, Matrix4, clamp, lerp, smoothstep } from './math.js';
+
+const { sin, cos, PI, min, max, abs, hypot, atan2, exp } = Math;
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
+
+// orbit: angle round the bike from straight behind, > 0 to the rider's right. up: height above it. ahead: how far in front
+// of the bike the camera looks. live: how much it swings out in wheelies and stoppies.
+const VIEWS = {
+  chase: { dist: 3.3, up: 0.95, ahead: 2.6, live: 1 },
+  far: { dist: 6.5, up: 2, ahead: 3, live: 1 },
+  low: { orbit: 0.35, dist: 2.7, up: -0.18, ahead: 1.4, live: 0.5 },
+  side: { orbit: PI / 2, dist: 5.2, up: 0.35, ahead: 0.35, fov: 50 },
+  front: { orbit: PI - 0.4, dist: 4.4, up: 0.35, ahead: 0, fov: 50 },
+  trackside: {}, // stands beside the lot and films the bike going past
+  drone: { dist: 5.5, up: 9, ahead: 3, live: 0 },
+  helmet: {},
+  custom: {}, // placed by the player
+};
+export const CAMERAS = Object.keys(VIEWS);
+const CUSTOM = { orbit: 0.6, tilt: 0.22, dist: 4.2 }, SAVED = 'motard-camera';
+
+function loadCustom() {
+  try { // storage can be blocked, and what it holds may be damaged
+    const saved = JSON.parse(localStorage.getItem(SAVED));
+    if (Object.keys(CUSTOM).every((k) => Number.isFinite(saved[k]))) return limitCustom({ ...saved });
+  } catch { /* use the default */ }
+  return { ...CUSTOM };
+}
+function limitCustom(c) {
+  c.orbit = atan2(sin(c.orbit), cos(c.orbit));
+  c.tilt = clamp(c.tilt, -0.1, 1.45);
+  c.dist = clamp(c.dist, 1.6, 18);
+  return c;
+}
+
+/** Looks down its own -Z. Call update() after changing anything. */
+function createLens() {
+  const x = new Vector3(), y = new Vector3(), z = new Vector3(), m = new Matrix4();
+  return {
+    position: new Vector3(), quaternion: new Quaternion(), fov: 60, aspect: 1, near: 0.12, far: 900, // fov: vertical, degrees
+    viewProj: new Matrix4(), forward: new Vector3(0, 0, -1),
+    lookAt(target) {
+      z.subVectors(this.position, target).normalize();
+      if (x.crossVectors(Y, z).lengthSq() === 0) { z.z += 0.0001; x.crossVectors(Y, z.normalize()); } // straight up or down
+      this.quaternion.setFromRotationMatrix(m.makeBasis(x.normalize(), y.crossVectors(z, x), z));
+    },
+    update() {
+      m.compose(this.position, this.quaternion).invert();
+      this.viewProj.makePerspective(this.fov, this.aspect, this.near, this.far).multiply(m);
+      this.forward.set(0, 0, -1).applyQuaternion(this.quaternion);
+    },
+  };
+}
+
+export function createCamera() {
+  const camera = createLens(), look = new Vector3(), v = new Vector3(), q = new Quaternion(), headQuat = new Quaternion(), post = new Vector3(), nod = new Quaternion();
+  // Cameras look down -Z and the bike faces +Z; the tilt brings the handlebar into view.
+  const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
+  const custom = loadCustom();
+  let mode = 'chase', snap = true, time = 0, yaw = 0, spun = 0, pull = 0, swing = 0, air = 0, pace = 0, focusY = 0, lift = 0, crash = 0, fov = 60, unsaved = false;
+  /** How far to go towards a goal in this frame; all the way after a change of camera. */
+  const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
+
+  /** Puts the trackside camera ahead of the bike, on whichever side is free. */
+  function standAhead(pos) {
+    const ahead = 9 + pace * 0.9;
+    for (const side of [5, -5, 9, -9]) {
+      const x = clamp(pos.x + sin(yaw) * ahead - cos(yaw) * side, 3 - LOT, LOT - 3), z = clamp(pos.z + cos(yaw) * ahead + sin(yaw) * side, 3 - LOT, LOT - 3);
+      let free = hypot(x - pos.x, z - pos.z) > 4;
+      walls(x, 0.5, z, 0.6, () => { free = false; });
+      post.set(x, heightAt(x, z) + 1.5, z);
+      if (free) return;
+    }
+  }
+
+  function update(bike, head, dt) {
+    time = dt;
+    const { pos, vel, R } = bike, flat = hypot(vel.x, vel.z);
+    const name = mode === 'helmet' && bike.crashed ? 'chase' : mode, view = VIEWS[name];
+    head.visible = name !== 'helmet';
+    // Follow the bike's heading, and the travel direction only at speed, so a fast drift shows its angle; rolling back must not turn the view round.
+    const follow = bike.crashed ? 1 : bike.speed < 0 && bike.grounded ? 0 : smoothstep(flat, 4, 12), rl = hypot(R.x, R.z) || 1; // the axle gives the heading: the nose has none in a vertical wheelie
+    const hx = lerp(R.z / rl, vel.x / (flat || 1), follow), hz = lerp(-R.x / rl, vel.z / (flat || 1), follow);
+    crash += ((bike.crashed ? 1 : 0) - crash) * k(1.6);
+    if (bike.crashed && !snap) yaw += 0.4 * crash * dt; // drift round the wreck
+    else if (hypot(hx, hz) > 0.2) {
+      // A burnout turn takes the camera along. Only a donut that keeps going, or a spin on one wheel, leaves it on its side, and it swings back behind without whipping.
+      const rate = abs(bike.rates.turn), turn = atan2(hx, hz) - yaw;
+      spun = rate > 1.2 ? spun + rate * dt : 0;
+      const spinning = (1 - follow) * smoothstep(rate, 1.8, 3.5) * (bike.wheelie || bike.stoppie ? 1 : smoothstep(spun, 2.6, 3.8));
+      const step = atan2(sin(turn), cos(turn)) * k(4.5);
+      yaw += snap ? step : clamp(step * (1 - spinning), -2.4 * dt, 2.4 * dt);
+    }
+    // Hard acceleration leaves the camera behind, braking brings it close. Wheelies and stoppies swing it to the side.
+    pull += (clamp(bike.accel * 0.085, -0.75, 1.1) - pull) * k(2.6);
+    const tilt = bike.grounded && !bike.crashed && (bike.wheelie || bike.stoppie) ? smoothstep(abs(bike.pitch), 0.2, 1) * (bike.stoppie ? -0.75 : 0.6) : 0;
+    swing += (tilt - swing) * k(1.7);
+    air += ((bike.grounded ? 0 : 1) - air) * k(2.4);
+    pace += (min(flat, 35) - pace) * k(2);
+    focusY += (pos.y - focusY) * k(9);
+
+    let want = view.fov ? view.fov + pace * 0.3 : 58 + pace * 0.42;
+    if (name === 'helmet') {
+      // The rider's eyes stay near the horizon in wheelies and stoppies, and turn with the bike in flips.
+      q.copy(bike.quat).multiply(nod.setFromAxisAngle(X, bike.pitch * 0.7 * (1 - air)));
+      headQuat.slerp(q, k(18));
+      camera.position.set(0, 0.05, 0.13).applyQuaternion(headQuat).add(head.position);
+      camera.quaternion.copy(headQuat).multiply(FACE);
+      want = 84;
+    } else {
+      headQuat.copy(bike.quat);
+      const target = v.copy(pos), s = sin(yaw), c = cos(yaw);
+      if (bike.crashed) target.lerp(bike.ragdoll.pos, 0.5);
+      if (name === 'trackside') {
+        const far = hypot(post.x - pos.x, post.z - pos.z), passed = (post.x - pos.x) * s + (post.z - pos.z) * c < 0;
+        if (snap || far > 45 || (passed && far > 16 && !bike.crashed)) standAhead(pos);
+        camera.position.copy(post);
+        look.copy(target);
+        want = clamp(2 * atan2(2.6, camera.position.distanceTo(target)) * (180 / PI), 14, 62);
+      } else {
+        let { orbit = 0, dist, up, ahead, live = 0 } = view;
+        if (name === 'custom') {
+          orbit = custom.orbit;
+          dist = custom.dist * cos(custom.tilt);
+          up = 0.15 + custom.dist * sin(custom.tilt);
+          ahead = 1.5 * max(0, cos(orbit));
+        }
+        const swung = swing * live, a = yaw + orbit + swung;
+        dist += pace * 0.035 + air * 1.1 + crash * 1.3;
+        camera.position.set(target.x - sin(a) * dist - s * pull, focusY + up + pace * 0.008 + air * 0.35 + crash * 0.7 - abs(swung) * 0.35, target.z - cos(a) * dist - c * pull);
+        ahead *= (1 - crash) * (1 - abs(swung) * 0.8);
+        look.set(target.x + s * ahead, lerp(focusY, target.y, crash) + 0.2, target.z + c * ahead);
+      }
+      // Lift the camera until its line to the bike clears the ramps.
+      let need = 0;
+      for (let i = 0.25; i <= 1; i += 0.25) {
+        const g = heightAt(lerp(pos.x, camera.position.x, i), lerp(pos.z, camera.position.z, i)) + 0.4;
+        need = max(need, focusY + (g - focusY) / i - camera.position.y);
+      }
+      lift += (min(need, 5) - lift) * k(need > lift ? 14 : 3);
+      camera.position.y = max(camera.position.y + lift, heightAt(camera.position.x, camera.position.z) + 0.3);
+      camera.lookAt(look);
+    }
+    camera.fov = fov += (want - fov) * k(6);
+    camera.update();
+    snap = false;
+  }
+
+  /** Moves the custom camera; from any other view it switches to it first. Returns 'custom' on that switch. */
+  function adjust({ x, y, zoom }, dt) {
+    if (!x && !y && !zoom) {
+      if (unsaved) try { localStorage.setItem(SAVED, JSON.stringify(custom)); } catch { /* it still works until the page closes */ }
+      unsaved = false;
+      return null;
+    }
+    custom.orbit += x * 1.7 * dt;
+    custom.tilt += y * 0.9 * dt;
+    custom.dist *= exp(-zoom * 1.2 * dt);
+    limitCustom(custom);
+    unsaved = true;
+    if (mode === 'custom') return null;
+    mode = 'custom'; snap = true;
+    return mode;
+  }
+
+  return { camera, update, adjust, cycle() { mode = CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]; snap = true; return mode; }, snap() { snap = true; } };
+}

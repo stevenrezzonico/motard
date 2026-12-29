@@ -1,0 +1,96 @@
+// Names the stunt in progress for the HUD.
+const DEG = 180 / Math.PI, GRACE = 0.2, SHOW_DONE = 2.2;
+const WARN = 0.5, KEEP = 0.1; // a warning shows above WARN and stays until KEEP below it
+const SPIN = { front: 150 / DEG, rear: 30 / DEG, all: 320 / DEG, gap: 0.6 }; // the 360: least turn on each wheel and in all, rad; longest time between them, s
+const seconds = (t) => `${t.toFixed(1)} s`;
+
+const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, done: null, doneTime: 0 });
+
+function finish(s, name, detail) {
+  s.done = { name, detail, kind: 'done' };
+  s.doneTime = SHOW_DONE;
+}
+
+const flips = (turned) => Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI)); // take-off and landing slopes eat part of a turn
+function airStunt({ turned, whip }, time) {
+  const n = flips(turned), flip = turned > 0 ? 'BACKFLIP' : 'FRONTFLIP';
+  if (n > 0) return [n > 1 ? `${flip} x${n}` : flip, seconds(time)];
+  if (Math.abs(turned) > 1.9) return [flip, `${Math.round(Math.abs(turned) * DEG)}°`];
+  if (whip > 0.45) return ['WHIP', `${Math.round(whip * 60)}°`];
+  return time > 0.45 ? ['AIR', seconds(time)] : null;
+}
+
+/** Half a turn or more on the front wheel, carried on round the same way on the rear one. True once, when the front comes down again. */
+function finished360(s, bike, dt) {
+  if (bike.stoppie && s.spin.wheel !== 'front') s.spin = noSpin();
+  const { spin } = s, wheel = bike.stoppie ? 'front' : bike.wheelie && spin.wheel ? 'rear' : null;
+  if (!wheel && !spin.wheel) return false;
+  spin.turned += bike.rates.turn * dt;
+  if (wheel) {
+    if (wheel === 'front') spin.front = spin.turned;
+    spin.wheel = wheel; spin.gap = 0;
+    return false;
+  }
+  if ((spin.gap += dt) <= (spin.wheel === 'rear' ? GRACE : SPIN.gap)) return false;
+  s.spin = noSpin();
+  const way = Math.sign(spin.front);
+  return spin.wheel === 'rear' && spin.front * way >= SPIN.front && (spin.turned - spin.front) * way >= SPIN.rear && spin.turned * way >= SPIN.all;
+}
+
+const FALLS = ['tip', 'loop', 'bars', 'slide'], LEFT = ['TIPPING', 'body left'], RIGHT = ['TIPPING', 'body right'];
+const ADVICE = { loop: ['LOOPING OUT', 'body forward'], bars: ['OVER THE BARS', 'body back'], slide: ['DRIFT', 'body into the turn'] };
+/** What to do about the fall that is closest, or nothing. */
+function warn(s, { risk }) {
+  let worst = null, most = WARN;
+  for (const fall of FALLS) {
+    const level = Math.abs(risk[fall]) + (fall === s.warning ? KEEP : 0);
+    if (level > most) { worst = fall; most = level; }
+  }
+  s.warning = worst;
+  return worst === 'tip' ? (risk.tip > 0 ? LEFT : RIGHT) : ADVICE[worst];
+}
+
+/** Call once per frame. Returns { name, detail, kind } with kind 'active' | 'done' | 'warn' | 'crash', or null. */
+export function updateStunts(s, bike, events, dt) {
+  if (bike.crashed) {
+    Object.assign(s, createStunts());
+    return { name: bike.crashed.toUpperCase(), detail: 'B / R to reset', kind: 'crash' };
+  }
+  if (bike.air) s.air = { turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime };
+  if (s.air && events.some((e) => e.type === 'land')) {
+    const landed = airStunt(s.air, s.air.time);
+    if (landed) finish(s, landed[0], 'landed');
+  }
+  if (bike.grounded) s.air = null;
+
+  const kind = bike.wheelie ? 'WHEELIE' : bike.stoppie ? 'STOPPIE' : null;
+  if (kind && (!s.kind || s.kind === kind)) {
+    if (!s.kind) s.clutchUp = kind === 'WHEELIE' && bike.sim.kick > 2;
+    s.kind = kind; s.wheel += dt; s.gap = 0;
+  } else if (s.kind && ((s.gap += dt) > GRACE || kind)) {
+    if (s.wheel > 0.8) finish(s, s.kind, seconds(s.wheel));
+    s.kind = null; s.wheel = 0;
+  }
+  if (finished360(s, bike, dt)) finish(s, '360', 'stoppie to wheelie');
+  s.scrape = bike.scrape ? 0.5 : Math.max(0, s.scrape - dt); // stays up between bounces
+  const drifting = bike.loose > 0.2 && Math.abs(bike.slide) > 0.14;
+  if (drifting) s.drift += dt;
+  else if (s.drift) { if (s.drift > 0.8) finish(s, 'DRIFT', seconds(s.drift)); s.drift = 0; }
+  s.doneTime -= dt;
+
+  const active = (name, detail, k = 'active') => ({ name, detail, kind: k });
+  if (bike.tuck > 0.15) return active('FRONT SLIDE', 'off the brake', 'warn');
+  const warning = warn(s, bike);
+  if (warning) return active(...warning, 'warn');
+  if (drifting) return active('DRIFT', `${Math.round(Math.abs(bike.slide) * DEG)}°  ${seconds(s.drift)}`);
+  if (s.air) { const a = airStunt(s.air, s.air.time); if (a) return active(...a); }
+  if (s.scrape && s.kind) return active('TAIL SCRAPE', seconds(s.wheel));
+  if (s.kind && s.wheel > 0.35) {
+    const tilt = Math.abs(bike.pitch) * DEG, balanced = s.wheel > 1 && tilt > 48 && tilt < 72;
+    const name = balanced ? `${s.kind} · BALANCE POINT` : s.clutchUp && s.wheel < 1.2 ? 'CLUTCH-UP' : s.kind;
+    return active(name, seconds(s.wheel));
+  }
+  if (!kind && bike.wheels.rear.grounded && Math.abs(bike.speed) < 2 && bike.wheels.rear.speed > 5) return active('BURNOUT', '');
+  return s.doneTime > 0 ? s.done : null;
+}

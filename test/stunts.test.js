@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStunts, updateStunts } from '../src/stunts.js';
+
+const bike = (extra = {}) => ({ crashed: null, air: null, airTime: 0, grounded: true, wheelie: false, stoppie: false, pitch: 0, speed: 8, tuck: 0, loose: 0, slide: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 }, rates: { turn: 0 }, sim: { kick: 0 }, wheels: { rear: { speed: 8 } }, ...extra });
+const run = (s, b, seconds, events = []) => { let out; for (let t = 0; t < seconds; t += 0.05) { out = updateStunts(s, b, events, 0.05); events = []; } return out; };
+
+test('wheelie: shown while up, reported when down, and a short bounce does not end it', () => {
+  const s = createStunts();
+  assert.equal(run(s, bike({ wheelie: true, pitch: 0.4 }), 2).name, 'WHEELIE');
+  assert.equal(run(s, bike({ wheelie: true, pitch: 1 }), 1).name, 'WHEELIE · BALANCE POINT');
+  run(s, bike(), 0.1);
+  assert.equal(run(s, bike({ stoppie: false, wheelie: true, pitch: 0.4 }), 1).detail.startsWith('4'), true);
+  assert.equal(run(s, bike(), 0.4).kind, 'done');
+  assert.equal(run(s, bike(), 3), null);
+});
+
+test('backflip: counted once landed', () => {
+  const s = createStunts(), air = { turned: 5.6, whipMax: 0 };
+  assert.equal(run(s, bike({ grounded: false, air, airTime: 1.3 }), 0.2).name, 'BACKFLIP');
+  assert.deepEqual(updateStunts(s, bike(), [{ type: 'land' }], 0.05), { name: 'BACKFLIP', detail: 'landed', kind: 'done' });
+});
+
+test('crash and grip warnings', () => {
+  assert.equal(run(createStunts(), bike({ crashed: 'highside' }), 0.1).name, 'HIGHSIDE');
+  assert.equal(run(createStunts(), bike({ tuck: 0.3 }), 0.1).name, 'FRONT SLIDE');
+});
+
+test('a building fall is named, says where the body has to go, and hides the running stunt', () => {
+  const s = createStunts(), up = (risk) => run(s, bike({ wheelie: true, pitch: 1, risk: { tip: 0, loop: 0, bars: 0, slide: 0, ...risk } }), 0.05);
+  run(s, bike({ wheelie: true, pitch: 1 }), 1.5);
+  assert.equal(up({ tip: 0.45 }).name, 'WHEELIE · BALANCE POINT');
+  assert.deepEqual(up({ tip: 0.6 }), { name: 'TIPPING', detail: 'body left', kind: 'warn' });
+  assert.equal(up({ tip: -0.6 }).detail, 'body right');
+  assert.equal(up({ tip: -0.45 }).name, 'TIPPING', 'no flicker around the threshold');
+  assert.equal(up({ tip: -0.45, loop: 0.5 }).name, 'TIPPING', 'no flicker between two warnings');
+  assert.deepEqual(up({ tip: -0.45, loop: 0.7 }), { name: 'LOOPING OUT', detail: 'body forward', kind: 'warn' });
+  assert.equal(up({ loop: 0.35 }).kind, 'active');
+  assert.deepEqual(up({ bars: 0.6 }), { name: 'OVER THE BARS', detail: 'body back', kind: 'warn' });
+});
+
+test('drift warning: only a slide that keeps growing, and what to do with the body', () => {
+  const slide = (risk) => bike({ loose: 0.85, slide: 0.7, risk: { tip: 0, loop: 0, bars: 0, slide: risk } });
+  assert.equal(run(createStunts(), slide(0.25), 0.1).kind, 'active');
+  assert.deepEqual(run(createStunts(), slide(0.6), 0.1), { name: 'DRIFT', detail: 'body into the turn', kind: 'warn' });
+});
+
+test('360: a stoppie turned half round and carried on in a wheelie, reported once', () => {
+  const degrees = (d, seconds) => ({ rates: { turn: d / 57.3 / seconds } });
+  const ride = (front, rear, gap = 0.1) => {
+    const s = createStunts(), names = [];
+    const go = (b, seconds) => { for (let t = 0.025; t < seconds; t += 0.05) names.push(updateStunts(s, b, [], 0.05)?.name); };
+    go(bike({ stoppie: true, pitch: -0.6, ...degrees(front, 1) }), 1);
+    go(bike(), gap);
+    go(bike({ wheelie: true, pitch: 0.6, ...degrees(rear, 1) }), 1);
+    go(bike(), 4);
+    return names.filter((n, i) => n === '360' && names[i - 1] !== '360').length;
+  };
+  assert.equal(ride(190, 170), 1);
+  assert.equal(ride(-190, -170), 1, 'the other way round');
+  assert.equal(ride(190, -170), 0, 'turned back');
+  assert.equal(ride(400, -40), 0, 'turned back after a full turn on the front');
+  assert.equal(ride(120, 240), 0, 'too little on the front wheel');
+  assert.equal(ride(170, 120), 0, 'not all the way round');
+  assert.equal(ride(190, 170, 1), 0, 'two separate stunts');
+});
+
+test('drift: angle while sliding, time when it ends', () => {
+  const s = createStunts(), now = run(s, bike({ loose: 0.5, slide: -0.35 }), 1.5);
+  assert.deepEqual([now.name, now.kind, now.detail.slice(0, 3)], ['DRIFT', 'active', '20°']);
+  assert.equal(run(s, bike(), 0.1).kind, 'done');
+});
+
+test('tail scrape: shown while the tail drags', () => {
+  const s = createStunts();
+  run(s, bike({ wheelie: true, pitch: 1.2 }), 1);
+  assert.equal(run(s, bike({ wheelie: true, pitch: 1.3, scrape: true }), 0.2).name, 'TAIL SCRAPE');
+  assert.equal(run(s, bike({ wheelie: true, pitch: 0.9 }), 1).name, 'WHEELIE · BALANCE POINT');
+});

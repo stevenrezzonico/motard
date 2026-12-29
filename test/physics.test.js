@@ -1,0 +1,425 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
+import { createCones, LOT } from '../src/world.js';
+import { createInputState, mapInput } from '../src/input.js';
+
+const DT = 1 / 120;
+/** Rides with control(bike, time) until a crash or the time is up. */
+function ride(seconds, control, { speed = 0, at, each } = {}) {
+  const bike = createBike(), events = [];
+  if (at) resetBike(bike, at);
+  const yaw = at?.yaw ?? 0;
+  bike.vel.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
+  bike.speed = bike.sim.wheelSpeed = speed;
+  let t = 0;
+  for (; t < seconds && !bike.crashed; t += DT) {
+    stepBike(bike, control(bike, t), DT);
+    events.push(...bike.events.splice(0));
+    each?.(bike, t);
+  }
+  return { bike, events, t };
+}
+const KICKER = { x: 24, z: -25, yaw: 0 };
+/** What a rider sees of the bike, `by` seconds late. */
+function delayed(by) {
+  const seen = [];
+  return (b) => {
+    seen.push({ pitch: b.pitch, pitchRate: b.rates.pitch, lean: b.lean, leanRate: b.rates.lean, tip: b.risk.tip, loop: b.risk.loop, bars: b.risk.bars, loose: b.loose });
+    return seen[Math.max(0, seen.length - 1 - Math.round(by / DT))];
+  };
+}
+/** The body thrown against the way the bike is falling, sideways. */
+const upright = (seen) => -2.4 * seen.lean - 1.3 * seen.leanRate;
+
+test('stands still at rest', () => {
+  const { bike } = ride(3, () => ({}));
+  assert.equal(bike.crashed, null);
+  assert.ok(Math.abs(bike.speed) < 0.01 && Math.abs(bike.pitch) < 0.01, `${bike.speed} ${bike.pitch}`);
+  assert.ok(Math.abs(bike.wheels.front.compression - TUNING.suspensionSag) < 0.005);
+});
+
+/** A wheelie held at a pitch with throttle and rear brake; `side` is what the rider does about falling sideways. Returns how long it was up. */
+function wheelie(seconds, side, { steer = 0, goal = 0.95, speed = 8, until = seconds } = {}) {
+  const look = delayed(0.15);
+  let up = 0;
+  const { bike, t } = ride(seconds, (b, t) => {
+    const seen = look(b), e = goal - seen.pitch - 0.28 * seen.pitchRate;
+    if (t < 0.5) return { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 };
+    if (t > until) return { rearBrake: b.pitch > 0.3 ? 1 : 0 };
+    return { throttle: Math.max(0, 0.12 + e * 1.1), rearBrake: Math.max(0, -e * 1.5 - 0.1), weight: -0.6, steer: b.pitch > 0.6 ? steer : 0, sway: side(seen, b, t) };
+  }, { speed, each: (b) => { b.pos.x = 0; b.pos.z = -60; if (b.wheelie) up += DT; } });
+  return { bike, up, t };
+}
+
+test('a rider with 150 ms reactions holds a wheelie for 10 s', () => {
+  const { bike, up } = wheelie(11, upright);
+  assert.equal(bike.crashed, null);
+  assert.ok(up > 10, `up for ${up} s`);
+});
+
+test('on one wheel the bike tips over sideways, faster when steered, and the body keeps it up', () => {
+  const handsOff = () => 0, long = wheelie(11, handsOff);
+  assert.equal(long.bike.crashed, 'tipped over');
+  assert.ok(long.up > 3 && long.up < 8, `a straight one lasts ${long.up} s`);
+  const short = wheelie(3.5, handsOff, { until: 2 });
+  assert.ok(short.up > 1.5 && !short.bike.crashed && Math.abs(short.bike.lean) < 0.05, `a short one needs nothing: ${short.bike.crashed}`);
+  for (const steer of [0.8, -0.8]) {
+    const thrown = wheelie(11, handsOff, { steer });
+    assert.equal(thrown.bike.crashed, 'tipped over');
+    assert.ok(thrown.up > 1 && thrown.up < 3 && thrown.bike.lean * steer < 0, `steered, it falls to the outside after ${thrown.up} s`);
+    assert.equal(wheelie(6, (seen) => upright(seen) + 0.4 * steer, { steer }).bike.crashed, null, 'leaning into the turn carries it round');
+    let late = false;
+    const caught = wheelie(9, (seen, b) => { late ||= Math.abs(seen.tip) > 0.5; return late ? upright(seen) : 0; }, { steer: 0.3 * steer });
+    assert.ok(late && !caught.bike.crashed, `the warning leaves time to save it: ${caught.bike.crashed}`);
+  }
+});
+
+test('full throttle loops out, and the rear brake saves it', () => {
+  assert.equal(ride(3, () => ({ throttle: 1, weight: -1 })).bike.crashed, 'looped out');
+  let saved = false;
+  const { bike } = ride(4, (b) => {
+    saved ||= b.pitch > 1;
+    return saved ? { rearBrake: 1 } : { throttle: 1, weight: -1 };
+  });
+  assert.ok(saved);
+  assert.equal(bike.crashed, null);
+  assert.ok(Math.abs(bike.pitch) < 0.1);
+});
+
+test('tail scrape: the rear fender catches a wheelie that went too far, and there is time to save it', () => {
+  const scrape = (way, late, speed = 7) => {
+    let touch = null, scraped = 0;
+    const { bike } = ride(5, (b, t) => {
+      if (b.scrape) { touch ??= t; scraped += DT; }
+      if (touch !== null && t > touch + late) return way;
+      return t < 0.35 ? { throttle: 1, clutch: t < 0.2 ? 1 : 0, weight: -0.8 } : { throttle: 0.55, weight: -0.2 };
+    }, { speed });
+    return { bike, scraped };
+  };
+  for (const speed of [0.5, 3, 7, 12]) for (const way of [{}, { rearBrake: 1 }, { weight: 1 }]) {
+    const { bike, scraped } = scrape(way, 0.35, speed), name = `${speed} m/s ${JSON.stringify(way)}: scraped ${scraped} s, ${bike.crashed}`;
+    assert.ok(scraped > 0.3 && !bike.crashed, name);
+    assert.ok(Math.abs(bike.pitch) < 0.1, `${name}, pitch ${bike.pitch}`);
+  }
+  const riding = scrape({ throttle: 0.35, weight: 0.5 }, 0.35), sat = scrape({ throttle: 0.55 }, 0.35);
+  assert.equal(sat.bike.crashed, 'looped out');
+  assert.ok(sat.scraped > 0.7 && sat.scraped < 1.6, `without weight forward it folds after ${sat.scraped} s`);
+  assert.ok(riding.scraped > 3 && !riding.bike.crashed, `half throttle scraped ${riding.scraped} s`);
+  assert.ok(riding.bike.speed > 7 && riding.bike.speed < 15, `it settles to a pace instead of running away: ${riding.bike.speed} m/s`);
+  assert.equal(scrape({ throttle: 1 }, 0).bike.crashed, 'looped out');
+});
+
+test('tail scrape: the body holds it straight, crooked it tips over sideways unless the front comes down', () => {
+  const scrape = (enter, after) => {
+    const look = delayed(0.15);
+    let touch = null, tilt = 0;
+    const { bike, t } = ride(5, (b, now) => {
+      const seen = look(b);
+      if (b.scrape) touch ??= now;
+      b.pos.z = -30;
+      if (touch !== null && now > touch + 0.2) return { ...after, sway: after.balanced ? upright(seen) : 0 };
+      return now < 0.35 ? { throttle: 1, clutch: now < 0.2 ? 1 : 0, weight: -0.8, steer: enter } : { throttle: 0.55, weight: -0.2, steer: enter };
+    }, { speed: 6, each: (b) => { if (b.scrape) tilt = Math.max(tilt, Math.abs(b.lean)); } });
+    return { fell: bike.crashed, after: t - touch, tilt };
+  };
+  const hold = { throttle: 0.35, weight: 0.5 };
+  assert.ok(scrape(0, hold).after > 2, 'straight, it stands for a while on its own');
+  for (const enter of [0, 0.05]) assert.equal(scrape(enter, { ...hold, balanced: true }).fell, null);
+  for (const side of [1, -1]) {
+    const crooked = scrape(side * 0.15, hold), steered = scrape(0, { ...hold, steer: side });
+    assert.equal(crooked.fell, 'tipped over');
+    assert.equal(steered.fell, 'tipped over');
+    assert.ok(crooked.after > 0.5 && crooked.after < 2.5, `down after ${crooked.after} s`);
+    assert.equal(scrape(side * 0.15, { rearBrake: 1 }).fell, null, 'the rear brake saves it');
+    assert.equal(scrape(side * 0.15, { ...hold, balanced: true }).fell, null, 'and so does the body');
+  }
+});
+
+test('a clutch dump lifts the front in a gear that throttle alone does not', () => {
+  const peak = (clutch) => { let p = 0; ride(1.4, (b, t) => ({ throttle: 0.7, clutch: clutch && t < 0.4 ? 1 : 0 }), { speed: 13, each: (b) => { p = Math.max(p, b.pitch); } }); return p; };
+  assert.ok(peak(false) < 0.15, `throttle only ${peak(false)}`);
+  assert.ok(peak(true) > 0.3, `clutch ${peak(true)}`);
+});
+
+test('front brake: progressive is a stoppie, a full grab goes over the bars', () => {
+  let stoppie = 0;
+  const soft = ride(3, (b) => ({ frontBrake: b.pitch < -0.35 ? 0.35 : 0.75, weight: b.pitch < -0.35 ? -0.5 : 1 }), { speed: 13, each: (b) => { if (b.stoppie) stoppie += DT; } });
+  assert.equal(soft.bike.crashed, null);
+  assert.ok(stoppie > 0.5, `stoppie ${stoppie} s`);
+  assert.equal(ride(3, () => ({ frontBrake: 1, weight: 1 }), { speed: 18 }).bike.crashed, 'over the bars');
+  const look = delayed(0.25); let late = false;
+  const saved = ride(3, (b) => { late ||= look(b).bars > 0.5; return late ? { weight: -1 } : { frontBrake: 0.75, weight: 1 }; }, { speed: 13 });
+  assert.ok(late && !saved.bike.crashed, `the warning leaves time to save it: ${saved.bike.crashed}`);
+});
+
+test('leaned over: too much brake, or chopping a fast slide, crashes; a steady hand does not', () => {
+  const corner = (extra, speed = 12) => ride(4, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer: 0.85, throttle: 0.15, ...(t > 1.2 ? extra(b) : {}) }; }, { speed });
+  assert.equal(corner(() => ({})).bike.crashed, null);
+  assert.equal(corner(() => ({ frontBrake: 0.25 })).bike.crashed, null);
+  assert.equal(corner(() => ({ frontBrake: 1, throttle: 0 })).bike.crashed, 'lowside');
+  let chopped = false;
+  assert.equal(corner((b) => { chopped ||= b.loose > 0.75; return { throttle: chopped ? 0 : 1 }; }, 21).bike.crashed, 'highside');
+});
+
+test('the rear brake in a turn slides the bike to a steady angle, and only leaned far over at speed does it go down', () => {
+  const skid = (steer, speed, sway = 0) => { let most = 0; const r = ride(2.8, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer, ...(t > 0.9 ? { rearBrake: 1, sway } : { throttle: 0.3 }) }; }, { speed, each: (b, t) => { if (t > 0.9 && b.speed > 6) most = Math.max(most, b.slide * 57.3); } }); return { most, end: r.bike.crashed }; };
+  const [little, more, full] = [0.4, 0.7, 1].map((steer) => skid(steer, 13));
+  assert.ok(little.end === null && more.end === null && full.end === null, `${little.end}, ${more.end}, ${full.end}`);
+  assert.ok(little.most > 10 && more.most > little.most + 8 && full.most > more.most + 2 && full.most < 75, `${little.most}, ${more.most}, ${full.most} degrees`);
+  assert.equal(skid(1, 22).end, 'lowside');
+  assert.ok(skid(0.7, 13, 0.7).most < more.most - 10, 'the body in the turn holds it back');
+});
+
+test('a bike that falls while sliding sideways flips over its tires, one that folds its front slides on flat', () => {
+  const tumble = (act) => { let roll = 0; const r = ride(1.2, (b, t) => ({ steer: 1, ...(t > 0.9 ? act : { throttle: 0.3 }) }), { speed: 22 }), b = r.bike;
+    for (let t = 0; t < 6; t += DT) { stepBike(b, { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, clutch: 0, weight: 0, sway: 0, ...(b.crashed ? {} : { steer: 1, ...act }) }, DT); if (b.crashed) roll += b.w.dot(b.F) * DT * 57.3; }
+    return { end: b.crashed, roll: Math.abs(roll) }; };
+  const sideways = tumble({ rearBrake: 1 }), folded = tumble({ frontBrake: 1 });
+  assert.ok(sideways.end === 'lowside' && sideways.roll > 180, `sideways: ${sideways.end}, ${sideways.roll} degrees`);
+  assert.ok(folded.end === 'lowside' && folded.roll < 90, `folded: ${folded.end}, ${folded.roll} degrees`);
+});
+
+test('in a corner the body inside gives grip and a tighter line, outside it costs both, and it catches a slide', () => {
+  const corner = (seconds, extra) => { let turned = 0; const r = ride(seconds, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer: 1, throttle: 0.2, ...extra(b, t) }; }, { speed: 14, each: (b, t) => { if (t > 1) turned += b.rates.turn * DT; } }); return { ...r, turned }; };
+  const [inside, centred, outside] = [1, 0, -1].map((sway) => corner(2.5, () => ({ sway })).turned);
+  assert.ok(inside > centred * 1.06 && outside < centred * 0.92, `${inside}, ${centred}, ${outside} rad`);
+  const gas = corner(5, (b, t) => ({ throttle: t > 1.2 ? 1 : 0.2 }));
+  assert.equal(gas.bike.crashed, 'lowside');
+  assert.ok(gas.t - 1.2 > 1 && gas.t - 1.2 < 2.5, `hard throttle, body centred: down after ${gas.t - 1.2} s`);
+  const look = delayed(0.25);
+  assert.equal(corner(5, (b, t) => ({ throttle: t > 1.2 ? 1 : 0.2, sway: look(b).loose > 0.6 ? 1 : 0 })).bike.crashed, null, 'the body in time brings it back');
+});
+
+test('the warnings come before a fall and stay quiet while the stunt is held', () => {
+  const highest = (kind, rider, from) => { let most = 0; const r = ride(4, rider, { speed: 8, each: (b, t) => { if (t > from(b, t)) most = Math.max(most, b.risk[kind]); } }); return { most, end: r.bike.crashed }; };
+  const look = delayed(0.15), tail = (weight) => (b, t) => (t < 0.5 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : { throttle: 0.5, weight: b.scrape || t > 1.5 ? weight : 0, sway: upright(look(b)) });
+  const later = (_, t) => (t > 0 ? 2 : 0), drift = (sway) => () => ({ throttle: 1, steer: 1, sway });
+  const held = highest('loop', tail(0.5), later), folds = highest('loop', tail(0), () => 1.5);
+  assert.ok(held.end === null && held.most < 0.35, `scraping: ${held.end} ${held.most}`);
+  assert.ok(folds.end === 'looped out' && folds.most > 0.8, `folding: ${folds.end} ${folds.most}`);
+  const slide = highest('slide', drift(0.55), later), lost = highest('slide', drift(0), () => 0);
+  assert.ok(slide.end === null && slide.most < 0.5, `held slide: ${slide.end} ${slide.most}`);
+  assert.ok(lost.end === 'lowside' && lost.most > 0.8, `lost slide: ${lost.end} ${lost.most}`);
+});
+
+test('a rider who reacts late can hold a drift at speed, and easing off ends it', () => {
+  for (const speed of [9, 14, 20]) for (const start of [{}, { rearBrake: 1 }]) { // throttle alone, or backed in with the rear brake
+    const seen = []; let slid = 0;
+    const { bike } = ride(9, (b, t) => {
+      b.pos.set(0, b.pos.y, -30); // stay on open ground
+      const angle = Math.abs(b.slide) * 57.3; seen.push(angle);
+      if (t > 6.5) return { steer: 0.5, throttle: Math.max(0.2, 0.6 - (t - 6.5)) };
+      if (angle > 10) slid += DT;
+      const old = seen[Math.max(0, seen.length - 30)]; // 0.25 s ago
+      return { steer: 0.8, throttle: t < 0.8 ? 0.2 : Math.min(1, Math.max(0.25, 0.62 + (22 - old) * 0.03)), ...(t > 0.8 && t < 1.2 ? start : {}) };
+    }, { speed });
+    assert.equal(bike.crashed, null, `${speed} m/s`);
+    assert.ok(slid > 4.5, `${speed} m/s: slid ${slid} s`);
+    assert.ok(bike.loose < 0.15 && bike.speed > 5, `ended at ${bike.loose}, ${bike.speed} m/s`);
+  }
+});
+
+// ---- the stunts of the two reference clips, played through the real pad mapping ----
+/** Rides with raw pad values: x is the left stick; bx, by (> 0 is right, forward) the right one; lt, rt, lb, a. Turned angles in degrees; > 0 is to the right. */
+function padRide(seconds, speed, hands) {
+  const memory = createInputState(), out = { front: 0, rear: 0, wheelie: 0, turned: 0, slides: [] };
+  const { bike } = ride(seconds, (b, t) => {
+    const { x = 0, bx = 0, by = 0, lt = 0, rt = 0, lb = 0, a = 0 } = hands(b, t, out), l = Math.max(1, Math.hypot(bx, by));
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    buttons[0].pressed = !!a; buttons[4].pressed = !!lb; buttons[6].value = lt; buttons[7].value = rt;
+    return mapInput(new Set(), { axes: [x, 0, bx / l, -by / l], buttons }, memory, DT);
+  }, { speed, each: (b) => {
+    b.pos.x = 0; b.pos.z = -30; // stay on open ground
+    const step = b.rates.turn * DT * 57.3; // no ramps here: the turn is all on the ground
+    if (b.grounded) out.turned += step;
+    if (b.stoppie) out.front += step;
+    if (b.wheelie) { out.rear += step; out.wheelie += DT; }
+    out.slides.push(b.slide * 57.3);
+  } });
+  return { ...out, bike };
+}
+
+test('clip 1: stoppie, half a turn on the front wheel, then a wheelie through the other half', () => {
+  for (const [kmh, lt, side] of [[20, 0.65, 1], [26, 0.65, -1], [32, 0.65, 1], [40, 0.65, -1]]) {
+    let phase = 0, since = 0, lean = 0;
+    const look = delayed(0.12), hands = (body) => (b, t, sofar) => {
+      const next = () => { phase++; since = t; }, seen = look(b), up = t - since;
+      const into = (goal) => body * side * (1.2 * goal - 2.2 * (seen.lean * side - goal) - 0.8 * seen.leanRate * side); // the body holds this much lean into the turn
+      if (phase === 0) { if (seen.pitch + 0.2 * seen.pitchRate < -0.55) next(); return { lt, by: 1 }; }
+      if (phase === 1) { lean = Math.max(lean, b.lean * side); if (Math.abs(sofar.turned) > 115 || up > 1.6) next(); return { lt: up < 0.3 ? 0.4 : 0.2, x: side, bx: into(0.35), by: body * (-2 * (-0.6 - seen.pitch - 0.25 * seen.pitchRate) - 0.2) }; }
+      if (phase === 2) { if (b.wheels.rear.grounded || up > 0.8) next(); return { rt: 1, x: side, bx: into(0.35), by: -body }; }
+      if (phase === 3) {
+        const e = 0.75 - seen.pitch - 0.3 * seen.pitchRate;
+        if (Math.abs(sofar.turned) > 345) next();
+        return e > 0.3 && up < 0.45 ? { rt: 1, a: up < 0.12, x: side, bx: into(0.3), by: -body } : { rt: 0.3 + 0.8 * e, lb: e < -0.35, x: side, bx: into(0.3), by: -1.5 * e * body };
+      }
+      return { lb: b.pitch > 0.5, bx: body * upright(seen) };
+    };
+    const r = padRide(5, kmh / 3.6, hands(1)), name = `${kmh} km/h LT ${lt}: front ${r.front}, rear ${r.rear}, ${r.wheelie} s, ${lean} rad, ${r.bike.crashed}`;
+    assert.equal(r.bike.crashed, null, name);
+    assert.ok(r.front * side > 130 && r.front * side < 240 && lean > 0.15, name);
+    assert.ok(r.rear * side > 90 && r.wheelie > 0.6 && Math.abs(r.turned) > 330, name);
+    phase = since = 0;
+    const lazy = padRide(5, kmh / 3.6, hands(0));
+    assert.ok(Math.abs(lazy.front) < 120, `steering alone turned it ${lazy.front}`);
+  }
+});
+
+test('the 360: roll the right stick from forward over the side to the back and balance it; steering alone or no balance fails', () => {
+  const roll = (side, body, kmh, balance) => { let phase = 0, since = 0; const look = delayed(0.2);
+    return padRide(5, kmh / 3.6, (b, t, sofar) => { const seen = look(b), next = () => { phase++; since = t; }, a = Math.min(1, (t - since) / 0.2) * Math.PI / 2, turned = Math.abs(sofar.turned);
+      const steady = -balance * (2.2 * (seen.lean - 0.3 * side) + 1.2 * seen.leanRate);
+      if (phase === 0) { if (seen.pitch < -0.3) next(); return { lt: 0.85, by: 1 }; }
+      if (phase === 1) { if (turned > 140 || t - since > 1.5) next(); return { lt: 0.3, x: side, bx: body * side * Math.sin(a), by: body * Math.cos(a) }; }
+      if (phase === 2) { if (turned > 330 || t - since > 2.5) next(); return { rt: 1, x: side, bx: body * (side * Math.cos(a) * (1 - balance) + steady), by: -body * Math.sin(a) }; }
+      return { lb: seen.pitch > 0.25, bx: balance * upright(seen) }; }); };
+  const round = (r) => !r.bike.crashed && Math.abs(r.turned) > 330, starts = [[1, 20], [-1, 30], [1, 40], [-1, 50]];
+  const count = (body, balance) => starts.filter(([side, kmh]) => round(roll(side, body, kmh, balance))).length;
+  assert.equal(count(1, 1), 4, 'thrown and balanced it comes round');
+  assert.equal(count(0, 0), 0, 'steering alone does not do it');
+  assert.ok(count(1, 0) < 4, 'thrown but not balanced it does not always');
+});
+
+test('clip 2: burnout, donut with the front brake held, and a slide out when it is released', () => {
+  let spinning = 0;
+  const rolling = padRide(3, 1, (b) => { if (b.wheels.rear.speed - b.speed > 4) spinning += DT; return { rt: 1, lt: 0.3 }; });
+  assert.ok(spinning > 2.5 && rolling.bike.speed > 1 && rolling.bike.speed < 6 && !rolling.bike.crashed, `${spinning} s at ${rolling.bike.speed} m/s`);
+  const donut = padRide(3, 0, () => ({ rt: 1, lt: 0.6, x: -1 }));
+  assert.ok(donut.turned < -360 && !donut.bike.crashed, `turned ${donut.turned}`);
+  const out = padRide(4.5, 1, (b, t) => (t < 1.5 ? { rt: 1, lt: 0.35 } : { rt: 1, x: 0.8, bx: 0.5 }));
+  assert.ok(out.slides.filter((s) => s > 25).length * DT > 1.5 && out.bike.speed > 3 && !out.bike.crashed);
+});
+
+test('a burnout turns the bike to a new direction, and it leaves that way instead of springing back', () => {
+  for (const kmh of [0, 10, 20]) for (const side of [1, -1]) for (const [way, out] of [['let go', {}], ['half throttle', { rt: 0.52 }], ['full throttle', { rt: 1 }]]) {
+    let done, kept;
+    const r = padRide(3.5, kmh / 3.6, (b, t, sofar) => {
+      if (Math.abs(sofar.turned) > 60) done ??= t;
+      if (t > done + 0.3) kept ??= sofar.turned;
+      return done ? out : { rt: 1, lt: 0.6, x: t > 0.3 ? side : 0 };
+    });
+    const name = `${kmh} km/h, ${way}: ${kept} then ${r.turned}`;
+    assert.equal(r.bike.crashed, null, name);
+    assert.ok(kept * side > 60 && Math.abs(r.turned - kept) < 25, name);
+    if (out.rt) assert.ok(r.bike.speed > 5 && Math.abs(r.bike.slide) < 0.2, `${name}, ${r.bike.speed} m/s`);
+  }
+});
+
+test('clip 2: full throttle and full stick hold a wide drift, and it links from side to side', () => {
+  for (const kmh of [12, 30, 45, 60]) {
+    const still = padRide(5, kmh / 3.6, () => ({ rt: 1, x: 1 }));
+    assert.equal(still.bike.crashed, 'lowside', `${kmh} km/h: without the body it slides out`);
+    const look = delayed(0.15), held = padRide(5, kmh / 3.6, (b) => ({ rt: 1, x: 1, bx: 0.5 + 1.2 * (look(b).loose - 0.75) }));
+    assert.equal(held.bike.crashed, null, `${kmh} km/h`);
+    assert.ok(held.slides.filter((s) => s > 35).length * DT > 2.5, `${kmh} km/h: ${held.slides.filter((s) => s > 35).length * DT} s`);
+    assert.ok(Math.max(...held.slides) < 75, `${kmh} km/h spun out`);
+  }
+  const linked = padRide(7.5, 11, (b, t) => { const side = Math.floor(t / 1.5) % 2 ? -1 : 1; return { rt: 1, x: side, bx: 0.45 * side }; });
+  assert.equal(linked.bike.crashed, null);
+  const at = (t) => linked.slides[Math.round(t / DT)];
+  for (const [t, side] of [[1.45, 1], [2.9, -1], [4.4, 1], [5.9, -1], [7.4, 1]]) assert.ok(at(t) * side > 25, `${at(t)}° at ${t} s`);
+});
+
+test('the same throttle upright only spins or lifts, and full brake at 10 km/h just stops', () => {
+  assert.equal(ride(1.5, () => ({ throttle: 1, weight: 1 }), { speed: 12 }).bike.crashed, null);
+  assert.equal(ride(3, () => ({ frontBrake: 1, rearBrake: 1 }), { speed: 3 }).bike.crashed, null);
+});
+
+test('backflip and frontflip off the kicker land', () => {
+  for (const [dir, until] of [[-1, 4.9], [1, 4.6]]) {
+    const { bike, events } = ride(3.6, (b) => ({ throttle: 0.1, weight: b.air && Math.abs(b.air.turned) < until ? dir : 0 }), { speed: 14, at: KICKER });
+    assert.equal(bike.crashed, null);
+    const land = events.find((e) => e.type === 'land');
+    assert.ok(land.turned * -dir > 5, `turned ${land.turned}`);
+  }
+});
+
+test('stopping a flip upside down crashes', () => {
+  const { bike } = ride(3.6, (b) => ({ throttle: 0.1, weight: b.air && b.air.turned < 2.4 ? -1 : 0 }), { speed: 14, at: KICKER });
+  assert.ok(bike.crashed);
+});
+
+test('a whip lays the bike over, and the body has to bring it back', () => {
+  const whip = (sway) => { let lean = 0; const { bike } = ride(3.4, (b) => ({ throttle: 0.1, sway: b.air ? sway(b) : 0 }), { speed: 14, at: KICKER, each: (b) => { if (b.air) lean = Math.max(lean, b.lean); } }); return { bike, lean }; };
+  const { bike, lean } = whip((b) => (b.airTime < 0.7 ? 1 : -3 * b.air.whip));
+  assert.equal(bike.crashed, null);
+  assert.ok(lean > 0.5, `lean ${lean}`);
+  assert.ok(Math.abs(bike.lean) < 0.1);
+  assert.ok(whip(() => 1).bike.crashed, 'held to the ground, it lands crossed up');
+  let left = 0;
+  whip((b) => { if (b.airTime > 0.7) left = b.air.whip; return b.airTime < 0.7 ? 1 : 0; });
+  assert.ok(left > 0.4, `letting go brings back only part of it: ${left} left at landing`);
+  let turned = 0;
+  ride(3.4, (b) => ({ throttle: 0.1, steer: b.air ? 1 : 0 }), { speed: 14, at: KICKER, each: (b) => { if (b.air) turned = Math.max(turned, Math.abs(b.air.whipMax), Math.abs(b.lean)); } });
+  assert.ok(turned < 0.02, `steering only turns the bars: ${turned}`);
+});
+
+test('no wall lets the bike through, whatever the speed and angle', () => {
+  for (let yaw = 0; yaw < 6.28; yaw += 0.37) {
+    const { bike } = ride(6, () => ({ throttle: 1, weight: 1 }), { speed: 34, at: { x: 5, z: -30, yaw } });
+    for (let i = 0; i < 240; i++) stepBike(bike, {}, DT);
+    assert.ok(Math.abs(bike.pos.x) < LOT && Math.abs(bike.pos.z) < LOT, `yaw ${yaw}: ${bike.pos.x}, ${bike.pos.z}`);
+  }
+});
+
+test('random input never gives NaN, sinks through the ground or over-travels the suspension', () => {
+  let seed = 5;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let run = 0; run < 25; run++) {
+    let input = {};
+    const { bike } = ride(12, (b, t) => {
+      if (Math.floor(t / 0.3) !== Math.floor((t - DT) / 0.3)) input = { steer: random() * 2 - 1, weight: random() * 2 - 1, sway: random() * 2 - 1, throttle: random(), frontBrake: random() ** 3, rearBrake: random() ** 3, clutch: random() > 0.8 ? 1 : 0 };
+      return input;
+    }, { speed: 15 * random(), at: { x: random() * 80 - 40, z: random() * 100 - 50, y: 4, yaw: random() * 6 } });
+    for (let i = 0; i < 360; i++) stepBike(bike, input, DT);
+    for (const v of [...bike.pos.toArray(), ...bike.vel.toArray(), ...bike.quat.toArray(), bike.lean, bike.pitch]) assert.ok(Number.isFinite(v));
+    assert.ok(bike.pos.y > 0 && bike.pos.y < 30, `y ${bike.pos.y}`);
+    for (const w of [bike.wheels.front, bike.wheels.rear]) assert.ok(w.compression >= 0 && w.compression <= SUSPENSION_TRAVEL + 1e-9);
+  }
+  const { bike } = ride(0.1, () => ({ steer: NaN, throttle: Infinity, weight: undefined }));
+  assert.ok(Number.isFinite(bike.pos.z));
+});
+
+test('a crashed bike and rider come to rest above the ground', () => {
+  const { bike } = ride(4, (b, t) => ({ steer: 0.85, throttle: 0.15, frontBrake: t > 1.2 ? 1 : 0 }), { speed: 14 });
+  for (let i = 0; i < 120 * 8; i++) stepBike(bike, {}, DT);
+  assert.ok(bike.vel.length() < 0.3 && bike.ragdoll.vel.length() < 0.3, `${bike.vel.length()} ${bike.ragdoll.vel.length()}`);
+  assert.ok(bike.pos.y > 0.05 && bike.ragdoll.pos.y > 0.05);
+});
+
+test('riding over a cone knocks it away and it settles', () => {
+  const cones = createCones(), [cone] = cones, start = { ...cone.pos };
+  const { bike } = ride(1.5, () => ({}), { speed: 10, at: { x: start.x, z: start.z - 6, yaw: 0 }, each: (b) => stepCones(cones, b, DT) });
+  assert.equal(bike.crashed, null);
+  assert.ok(Math.hypot(cone.pos.x - start.x, cone.pos.z - start.z) > 1);
+  for (let i = 0; i < 1200; i++) stepCones([cone], { ...bike, pos: { x: 0, y: 9, z: 0 }, wheels: { front: { pos: { x: 0, y: 9, z: 0 } }, rear: { pos: { x: 0, y: 9, z: 0 } } } }, DT);
+  assert.equal(cone.awake, false);
+});
+
+test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
+  // Numbers from the version on three.js. Change them only together with a deliberate retune.
+  const tuned = [
+    [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
+      [-0.048513234, 0.313644875, -37.798038989, -0.462735478, -0.67445731, 0.382839444, 0.429438208, 1.295621799, 0.02667354]],
+    [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), 'over the bars',
+      [0.48578468, 0.315390325, -54.059391502, -0.622121102, -0.782568892, 0.021838755, 0.008621626, 0.182364724, 0.014663457]],
+    [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,
+      [-27.664806468, 0.509468356, -38.528658245, -0.266985847, -0.709084386, 0.221434029, 0.61390949, 16.025524707, 0.999999974]],
+    [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
+      [-13.711181392, 0.56821408, -30.870484524, -0.14764995, -0.604550388, 0.196281458, 0.757754518, 7.567809903, 0.233725186]],
+    [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'over the bars',
+      [23.307532292, 1.059142275, 10.300759405, -0.597910341, -0.257590176, 0.542414279, 0.53097766, 5.76446255, 0.321196392]],
+    [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
+      [30.849608916, 0.303698978, 37.829153117, 0.036778941, 0.200662659, 0.678603615, 0.705605372, 0.003938682, 0.00076214]],
+  ];
+  for (const [seconds, speed, at, control, crashed, end] of tuned) {
+    const bike = createBike();
+    if (at) resetBike(bike, at);
+    bike.vel.set(Math.sin(at?.yaw ?? 0) * speed, 0, Math.cos(at?.yaw ?? 0) * speed);
+    bike.speed = bike.sim.wheelSpeed = speed;
+    for (let i = 0, t = 0; i < seconds * 120; i++, t += DT) stepBike(bike, control(t), DT);
+    assert.equal(bike.crashed, crashed);
+    [...bike.pos.toArray(), ...bike.quat.toArray(), bike.speed, bike.rpm].forEach((v, i) => assert.ok(Math.abs(v - end[i]) < 1e-8, `number ${i}: ${v}, not ${end[i]}`));
+  }
+});

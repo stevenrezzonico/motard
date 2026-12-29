@@ -1,0 +1,134 @@
+// Ties it together: input -> physics -> stunts -> HUD and picture, once per frame.
+import { createBike, resetBike, stepBike, stepCones } from './physics.js';
+import { createCones, heightAt, walls, SPAWN } from './world.js';
+import { createInput } from './input.js';
+import { createStunts, updateStunts } from './stunts.js';
+import { createScene } from './scene.js';
+import { createBikeModel } from './bike.js';
+
+const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
+const BALANCE = [52, 68]; // degrees, the marked part of the pitch gauge
+
+function createHud() {
+  const cache = new Map();
+  const set = (el, key, value) => { // touch the page only when something changed
+    if (!cache.has(el)) cache.set(el, {});
+    if (cache.get(el)[key] === value) return;
+    cache.get(el)[key] = value;
+    if (key === 'text') el.textContent = value; else if (key === 'class') el.className = value; else el.setAttribute(key, value);
+  };
+  const point = (deg, r) => `${(38 + r * Math.cos(deg / DEG)).toFixed(1)} ${(33 - r * Math.sin(deg / DEG)).toFixed(1)}`;
+  const arc = (from, to, r) => `M${point(from, r)}A${r} ${r} 0 0 0 ${point(to, r)}`;
+  $('pitchTrack').setAttribute('d', arc(-90, 90, 31));
+  $('pitchSweet').setAttribute('d', arc(...BALANCE, 31) + arc(-BALANCE[1], -BALANCE[0], 31));
+  const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push');
+  return (bike, now, connected) => {
+    const lean = Math.round(bike.lean * DEG), pitch = Math.round(bike.pitch * DEG);
+    set(speed, 'text', String(Math.round(Math.hypot(bike.vel.x, bike.vel.z) * 3.6)));
+    set($('gear'), 'text', String(bike.gear));
+    rpm.style.transform = `scaleX(${bike.rpm.toFixed(2)})`;
+    set($('leanText'), 'text', `${Math.abs(lean)}°`);
+    set($('pitchText'), 'text', `${pitch}°`);
+    set($('lean'), 'transform', `rotate(${Math.max(-90, Math.min(90, lean))} 59 60)`);
+    set($('pitch'), 'transform', `rotate(${-Math.max(-90, Math.min(90, pitch))} 38 33)`);
+    const { tip, loop, bars, slide } = bike.risk, danger = bike.crashed ? 0 : Math.max(Math.abs(tip), loop, bars, slide), reach = 17 / Math.max(1, Math.hypot(bike.sway, bike.rider));
+    set(rider, 'transform', `translate(${(bike.sway * reach).toFixed(1)} ${(-bike.rider * reach).toFixed(1)})`);
+    set(push, 'opacity', Math.max(0, Math.min(1, (danger - 0.35) * 5)).toFixed(2));
+    if (danger > 0.35) set(push, 'transform', `rotate(${Math.round(Math.atan2(slide * Math.sign(bike.lean) - tip, loop - bars) * DEG)} 33 33)`); // from the top: the way the body has to go
+    if (now) { set(stuntName, 'text', now.name); set(stuntDetail, 'text', now.detail); }
+    set(stunt, 'class', now ? `hud on ${now.kind}` : 'hud');
+    set($('pad'), 'class', connected ? 'hud on' : 'hud');
+  };
+}
+
+/** Names the camera for a moment after it changes. */
+function createCameraLabel() {
+  const box = $('camera'), [title, hint] = box.children;
+  let left = 0;
+  return (name, dt) => {
+    if (name) {
+      title.textContent = `${name[0].toUpperCase()}${name.slice(1)} camera`;
+      hint.textContent = name === 'custom' ? 'D-pad moves it, RB + up/down zooms (keys: I J K L, U O)' : '';
+      left = name === 'custom' ? 5 : 1.8;
+    }
+    left -= dt;
+    box.classList.toggle('on', left > 0);
+  };
+}
+
+/** Remembers where the bike last rode upright on open ground, to put it back there after a crash. */
+function createRespawn() {
+  let spots = [], wait = 0, sinceReset = 9;
+  const open = ({ x, z }) => { let free = heightAt(x, z) === 0; walls(x, 0.5, z, 2.2, () => { free = false; }); return free; };
+  return {
+    update(bike, dt) {
+      sinceReset += dt;
+      if ((wait -= dt) > 0 || !bike.grounded || bike.crashed || bike.wheelie || bike.stoppie || Math.abs(bike.lean) > 0.35 || !open(bike.pos)) return;
+      wait = 0.5;
+      spots.push({ x: bike.pos.x, z: bike.pos.z, yaw: Math.atan2(bike.F.x, bike.F.z) });
+      if (spots.length > 4) spots.shift(); // the oldest is about 2 s back, clear of the mistake
+    },
+    /** A second press within 2.5 s goes to the start. */
+    next() {
+      const at = sinceReset < 2.5 ? SPAWN : spots[0] ?? SPAWN;
+      sinceReset = 0; spots = []; wait = 0.5;
+      return at;
+    },
+  };
+}
+
+function start() {
+  const bike = createBike(), cones = createCones(), input = createInput(), hud = createHud(), respawn = createRespawn();
+  const model = createBikeModel(), scene = createScene($('view'), cones, model);
+  const showCamera = createCameraLabel();
+  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0;
+
+  function reset(at) {
+    resetBike(bike, at);
+    stunts = createStunts();
+    if (at === SPAWN) createCones().forEach((c, i) => Object.assign(cones[i], c));
+    scene.snapCamera();
+  }
+
+  function tick(dt) {
+    const controls = { ...input(dt), ...game.drive?.(bike) };
+    if (controls.reset) reset(respawn.next());
+    showCamera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(controls.view, dt), dt);
+    stepBike(bike, controls, dt);
+    stepCones(cones, bike, dt);
+    respawn.update(bike, dt);
+    const now = updateStunts(stunts, bike, bike.events.splice(0), dt);
+    if (Math.abs(bike.speed) > 4) $('help').classList.add('off');
+    hud(bike, now, controls.connected);
+    model.update(bike, dt);
+  }
+
+  function frame(time) {
+    requestAnimationFrame(frame);
+    const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
+    last = time;
+    if (game.paused) return;
+    if (dt > 0) tick(dt);
+    scene.render(bike, model.head, dt);
+    // Keep it fluid on slow graphics: after two seconds below about 45 fps, draw fewer pixels.
+    if (++frames > 90 && real < 0.2) slow = Math.max(0, slow + (real > 0.022 ? real : -real));
+    if (slow > 2) { slow = 0; scene.lowerResolution(); }
+  }
+
+  /** For scripts and tests: game.drive = (bike) => ({ throttle: 1 }) overrides the controls; pause and step by hand. */
+  const game = window.__game = {
+    bike, cones, scene, model, reset, drive: null, paused: false,
+    step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); scene.render(bike, model.head, dt); },
+  };
+  model.update(bike, 0); // the first frame's time can lie before `last`: it then draws without a tick
+  requestAnimationFrame(frame);
+}
+
+try {
+  start();
+} catch (error) {
+  console.error(error);
+  const box = $('error');
+  box.style.display = 'grid';
+  box.textContent = `The game could not start: ${error.message}. Turn on hardware acceleration in the browser settings, or try another browser.`;
+}
