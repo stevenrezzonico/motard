@@ -4,16 +4,31 @@ import { createBike, stepBike } from '../src/physics.js';
 import { createCones } from '../src/world.js';
 import { createSound, soundOf } from '../src/sound.js';
 
+const { abs, max, min } = Math;
 const bike = (extra = {}) => Object.assign(createBike(), extra), REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
 
 test('the engine follows the revs, is louder on the gas, stutters at the limiter and stops after a crash', () => {
-  const idle = soundOf(bike({ rpm: 0.15 }), 0), top = soundOf(bike({ rpm: 1, throttle: 1 }), 0), off = soundOf(bike({ rpm: 1 }), 0);
-  assert.ok(idle.fire > 12 && idle.fire < 16 && top.fire > 90 && top.fire < 93, `${idle.fire} to ${top.fire} Hz`);
+  const idle = soundOf(bike({ rpm: 0.15 }), 0), top = soundOf(bike({ rpm: 1, throttle: 1, gear: 5 }), 0), off = soundOf(bike({ rpm: 1 }), 0);
+  assert.ok(idle.fire > 12 && idle.fire < 16 && top.fire > 68 && top.fire < 70, `${idle.fire} to ${top.fire} Hz`);
   assert.ok(top.engine > off.engine && off.engine > idle.engine && idle.engine > 0.2);
   assert.ok(off.pops > 0 && top.pops === 0 && idle.pops === 0, 'pops only off the gas at high revs');
   const over = Array.from({ length: 60 }, (_, i) => soundOf(bike({ rpm: 1.05, throttle: 1 }), i / 60).load);
   assert.ok(over.includes(0) && over.includes(1));
   assert.equal(soundOf(bike({ rpm: 0, crashed: 'lowside' }), 0).engine, 0);
+});
+
+test('the note climbs evenly with road speed, low in town, and a change of gear does not chirp', () => {
+  const b = createBike(), heard = [];
+  let gear = 1;
+  for (let t = 0; t < 14 && b.gear < 4; t += 1 / 60) {
+    stepBike(b, { ...REST, throttle: 0.7, weight: 0.5 }, 1 / 60); gear += (b.gear - gear) * min(1, 8 / 60);
+    heard.push([b.speed * 3.6, soundOf(b, 0, gear).fire * 120, b.gear]);
+  }
+  assert.ok(!b.crashed && b.gear === 4, `gear ${b.gear}`);
+  const at = (kmh) => heard.find(([v]) => v >= kmh)[1];
+  assert.ok(at(30) < 3700, `${at(30)} at 30 km/h`);
+  for (const [v, revs] of heard) if (v > 8) assert.ok(abs(revs - (1650 + 46 * v)) < 700, `${revs | 0} at ${v | 0} km/h`);
+  for (let i = 1; i < heard.length; i++) if (heard[i][2] > heard[i - 1][2]) assert.ok(max(...heard.slice(i, i + 8).map((h) => h[1])) < heard[i - 1][1] * 1.04, 'chirp');
 });
 
 test('tyres howl when they slide on the ground, and only then', () => {

@@ -2,17 +2,20 @@
 import { clamp, smoothstep } from './math.js';
 
 const { PI, abs, exp, hypot, max, min, random, sin, tanh } = Math;
-const REDLINE = 11000; // 1/min at bike.rpm = 1
+const IDLE = 1650, IDLING = 0.15; // 1/min, and bike.rpm there
+/** Engine speed to hear at bike.rpm = 1. Each gear is let a little higher than the last, so that the note climbs evenly with road speed and a single stays in its low, thumping range in town. */
+const ceiling = (gear) => 3300 + 1000 * gear;
 const STORE = 'motard-sound';
 
-/** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter. */
-export function soundOf(bike, clock) {
+/** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter; `gear` may lie between two while it changes. */
+export function soundOf(bike, clock, gear = bike.gear) {
   const { rpm, sim, vel, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.z);
   const cut = sim.shift > 0 || (rpm > 1.02 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
+  const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
   const skid = (wheel) => (wheel.grounded && !crashed ? wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
   const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && bike.pos.y < 1.2;
   return {
-    engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, rpm * REDLINE / 120), load, // a four-stroke single fires every other turn
+    engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
     pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
     skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
     roll: rolling, wind: min(1, (speed / 36) ** 2),
@@ -97,7 +100,7 @@ const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } cat
 
 /** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
 export function createSound() {
-  let ctx = null, voices = null, muted = stored(), clock = 0, retry = 0;
+  let ctx = null, voices = null, muted = stored(), clock = 0, retry = 0, gear = 1;
   const struck = [];
   const settle = (quiet) => { if (ctx) (quiet ? ctx.suspend() : ctx.resume()).catch(() => {}); };
   document.addEventListener('visibilitychange', () => settle(document.hidden || muted));
@@ -113,11 +116,11 @@ export function createSound() {
     update(bike, cones, events, dt) {
       let knock = 0; // the hardest hit on a cone that stood still in the last frame
       for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
-      clock += dt; retry -= dt;
+      clock += dt; retry -= dt; gear += (bike.gear - gear) * min(1, 8 * dt); // as fast as bike.rpm settles, or a change of gear would chirp
       if (muted || !(navigator.userActivation?.hasBeenActive ?? true)) return;
       if (!ctx) { if (!globalThis.AudioContext) return; ctx = new AudioContext({ latencyHint: 'interactive' }); voices = createVoices(ctx, ctx.destination); }
       if (ctx.state !== 'running') { if (retry <= 0) { retry = 0.5; settle(false); } return; }
-      const t = ctx.currentTime, now = soundOf(bike, clock);
+      const t = ctx.currentTime, now = soundOf(bike, clock, gear);
       voices.set(now, t);
       if (random() < now.pops * dt) voices.hit('pop', 0.4 + 0.6 * random(), t);
       if (knock) voices.hit('cone', clamp(knock / 8, 0.2, 1), t);
