@@ -8,14 +8,15 @@ const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, hypot } = Math;
 export const LEATHER = mat('leather', LIVERY.suit), PANEL = mat('leather', LIVERY.panel), STRETCH = mat('cloth', LIVERY.stretch), ARMOUR = mat('paint', LIVERY.armour), PIPING = mat('cloth', LIVERY.piping);
 export const NUMBER = mat('cloth', LIVERY.light), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
 
-/** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1. A ring may shrink to a point.
+/** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
  *  share(i): how much of the second bone ring i follows. */
 export function skin(g, rings, look, share) {
   const n = rings[0].length, ps = rings.flat(), ns = ps.map(() => [0, 0, 0]), faces = new Map(), centre = mul(ps.reduce(add), 1 / ps.length);
   const shut = rings.map((r) => len(sub(r[0], r[n >> 1])) < 1e-6), id = (i, j) => i * n + (shut[i] ? 0 : j % n);
   let volume = 0;
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
-    const m = look(i, j), a = id(i, j), b = id(i, j + 1), c = id(i + 1, j), d = id(i + 1, j + 1);
+    const m = look(i, j); if (!m) continue;
+    const a = id(i, j), b = id(i, j + 1), c = id(i + 1, j), d = id(i + 1, j + 1);
     if (!faces.has(m)) faces.set(m, []);
     for (const t of [[a, b, d], [a, d, c]]) {
       if (t[0] === t[1] || t[1] === t[2]) continue;

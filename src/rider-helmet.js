@@ -1,99 +1,201 @@
-// A motocross helmet and goggles, on the bone of the head: a chin bar that juts out, an opening cut far back at the sides, and a peak that carries on the line of the crown.
-// Origin at the centre of the skull, +Z the front, +X the rider's left. The shell's coordinates are [turn, height]: 0 is the front, and turning goes to the rider's left.
-import { add, sub, mul, cross, norm, mix, curve, sstep, mm, Tr, Ry, TAU } from './builder.js';
+// A motocross helmet and goggles, on the bone of the head: a chin bar that runs far out to a wedge, an opening cut back to the middle of the shell, and a long flat peak on two arms.
+// Origin at the centre of the skull, +Z the front, +X the rider's left. The shell is drawn as its side view, in [depth, height], and given its width by a table.
+// Its own coordinates are [turn, height]: 0 is the front, and turning goes to the rider's left.
+import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } from './builder.js';
 import { BONE } from './bones.js';
 import { LIVERY } from './livery.js';
 import { mat } from './look.js';
-import { STRETCH, PIPING, NUMBER, RUBBER, BUCKLE, profile, panel, skin, letters, power, hump } from './rider-skin.js';
+import { STRETCH, PIPING, NUMBER, RUBBER, BUCKLE, panel, skin, letters, power } from './rider-skin.js';
 
-const { sin, cos, PI, min, max, abs, sqrt, exp, atan2 } = Math;
-const SHELL = mat('paint', LIVERY.helmet), MATT = mat('matt', LIVERY.armour), GRAPHITE = mat('matt', LIVERY.panel), LENS = mat('chrome', 0x8d99a8), HOLLOW = mat('rubber', 0x08090a);
+const { sin, cos, acos, atan2, PI, min, max, abs, exp, floor, hypot } = Math;
+const SHELL = mat('satin', LIVERY.helmet), FIELD = mat('satin', LIVERY.piping), DARK = mat('satin', LIVERY.armour), LENS = mat('chrome', LIVERY.lens), HOLLOW = mat('rubber', 0x08090a);
 
-const section = profile([ // height, half width, depth behind, depth in front, how pointed the front is
-  [-0.14, 0.086, 0.085, 0.16, 1.22], [-0.115, 0.102, 0.104, 0.18, 1.26], [-0.087, 0.112, 0.124, 0.191, 1.26], [-0.055, 0.119, 0.143, 0.197, 1.2], [-0.03, 0.123, 0.153, 0.195, 1.12], [0, 0.125, 0.155, 0.18, 1.02],
-  [0.035, 0.1245, 0.152, 0.16, 0.95], [0.07, 0.118, 0.141, 0.145, 0.9], [0.1, 0.103, 0.119, 0.124, 0.92], [0.122, 0.082, 0.094, 0.098, 0.95], [0.138, 0.055, 0.063, 0.064, 1], [0.147, 0.028, 0.032, 0.032, 1], [0.15, 0, 0, 0, 1],
-]);
+/** A table of rows, straight from one to the next, as a function of its first column. */
+const straight = (rows) => (x) => {
+  let i = 0; while (i < rows.length - 2 && rows[i + 1][0] < x) i++;
+  const a = rows[i], b = rows[i + 1], t = min(max((x - a[0]) / (b[0] - a[0]), 0), 1);
+  return mix(a[1], b[1], t);
+};
+// the outline of the side view: how far front and back reach at each height
+const front = straight([[-0.139, 0.191], [-0.128, 0.206], [-0.0875, 0.197], [-0.053, 0.212], [-0.026, 0.172], [0.0625, 0.137], [0.0745, 0.143], [0.1, 0.1245], [0.12, 0.104], [0.1345, 0.079], [0.143, 0.053], [0.148, 0.014]]);
+const back = straight([[-0.104, -0.115], [-0.076, -0.133], [-0.057, -0.1215], [-0.025, -0.1355], [0.0055, -0.15], [0.04, -0.14], [0.075, -0.13], [0.1, -0.1245], [0.1145, -0.1], [0.1285, -0.067], [0.139, -0.04], [0.1455, -0.012], [0.148, 0.014]]);
+const width = straight([[-0.14, 0.088], [-0.104, 0.103], [-0.065, 0.114], [-0.03, 0.1215], [0.0055, 0.125], [0.04, 0.1255], [0.075, 0.1185], [0.1, 0.105], [0.12, 0.084], [0.1345, 0.059], [0.143, 0.035], [0.148, 0]]);
+const point = straight([[-0.14, 1.45], [-0.0875, 1.3], [-0.053, 1.2], [-0.026, 1.12], [0.0625, 0.92], [0.148, 1]]); // above 1 the front is a wedge, below 1 it is square
+const middle = straight([[0.1, -0.012], [0.148, 0.014]]);
+
+function plain(d, y) {
+  const w = width(y), m = middle(y), e = cos(d) > 0 ? point(y) : 0.86;
+  return [w * power(sin(d), e), y, m + ((cos(d) > 0 ? front(y) - m : m - back(y)) * power(cos(d), e))];
+}
+/** The turn at which the shell passes a point of the side view. */
+function turn(z, y) {
+  const m = middle(y), f = z > m, q = min(1, (z - m) / (f ? front(y) - m : m - back(y)) * (f ? 1 : -1)), d = acos(q ** (1 / (f ? point(y) : 0.86)));
+  return f ? d : PI - d;
+}
+/** A line of the side view, back to front, as the height at each turn. */
+function line(rows) {
+  const at = straight(rows), n = 90, ys = Array.from({ length: n + 1 }, (_, i) => { let y = 0; for (let k = 0; k < 40; k++) y = mix(y, at(plain(i / n * PI, y)[2]), 0.5); return y; });
+  return (d) => { const a = abs(d > PI ? d - TAU : d) / PI * n, i = min(floor(a), n - 1); return mix(ys[i], ys[i + 1], a - i); };
+}
+const RIM = line([[-0.133, -0.076], [-0.1, -0.1], [-0.05, -0.109], [-0.01, -0.11], [0.032, -0.1055], [0.059, -0.1175], [0.191, -0.1385]]);
+const LOW = line([[-0.1215, -0.057], [-0.09, -0.062], [-0.03, -0.074], [0.05, -0.088], [0.12, -0.098], [0.197, -0.0875]]);
+const BELT = line([[-0.15, 0.0055], [-0.08, -0.012], [0, -0.04], [0.06, -0.064], [0.11, -0.079], [0.15, -0.076], [0.212, -0.053]]);
+const LIP = line([[-0.1465, 0.022], [-0.09, 0.01], [-0.03, -0.01], [0.05, -0.037], [0.078, -0.049], [0.1, -0.0575], [0.128, -0.0625], [0.15, -0.049], [0.172, -0.026]]);
+const BROW = line([[-0.136, 0.056], [-0.05, 0.046], [0.03, 0.03], [0.058, 0.028], [0.066, 0.0325], [0.1, 0.0465], [0.137, 0.0625]]);
+const EDGE = line([[-0.129, 0.082], [-0.06, 0.07], [0, 0.056], [0.05, 0.05], [0.075, 0.054], [0.11, 0.0645], [0.143, 0.0745]]);
+const CROWN = line([[-0.1245, 0.1], [-0.06, 0.094], [0, 0.092], [0.06, 0.094], [0.1245, 0.1]]);
+const REAR = straight([[-0.049, 0.078], [-0.038, 0.066], [-0.025, 0.056], [-0.008, 0.05], [0.012, 0.048], [0.022, 0.051], [0.028, 0.058]]); // the rear edge of the opening: its depth at each height
+
+// the roll at the neck
+const NECK = (d) => -0.092 - 0.012 * cos(d);
+
+/** The shell with its relief: tucked in below the belt line, a step up at the crown. */
 function shellAt(d, y) {
-  const [, w, back, front, e] = section(y), k = cos(d) > 0 ? e : 0.95;
-  return [w * power(sin(d), k), y, (cos(d) > 0 ? front : back) * power(cos(d), k)];
+  const p = plain(d, y), under = BELT(d) - y, over = y - CROWN(d), l = hypot(p[0], p[2] + 0.012) || 1;
+  const k = 1 + (0.003 * exp(-((under / 0.012) ** 2)) - 0.008 * sstep(0, 0.02, under) * (1 - sstep(0.02, 0.05, under)) + 0.003 * sstep(-0.004, 0.004, over) * (1 - sstep(0.02, 0.045, over))) / l;
+  return [p[0] * k, y, p[2] * k];
 }
 const onShell = ([d, y]) => [shellAt(d, y), norm(cross(sub(shellAt(d + 0.02, y), shellAt(d - 0.02, y)), sub(shellAt(d, y + 0.002), shellAt(d, y - 0.002))))];
-const rim = (d) => -0.111 - 0.026 * cos(d); // the lower edge: deeper at the chin than at the neck
+/** The shell from above, by [width, depth]. */
+const onTop = ([x, z]) => {
+  const at = (a, b) => { let lo = 0.09, hi = 0.148; for (let k = 0; k < 24; k++) { const y = (lo + hi) / 2; if (z > back(y) && z < front(y) && shellAt(turn(b, y), y)[0] > abs(a)) lo = y; else hi = y; } return [a, lo, b]; }, e = 0.002;
+  return [at(x, z), norm(cross(sub(at(x, z + e), at(x, z - e)), sub(at(x + e, z), at(x - e, z))))];
+};
+/** The shell's coordinates of a point of the side view, on the side s. */
+const seen = (s, z, y) => [s * turn(z, y), y];
 
-const EYES = { wide: 0.93, low: -0.055, high: 0.068 };
-/** Rounds the corners of the opening, and lifts its lip in the middle of the chin bar. The mesh round it goes along. */
-function bend(d, y) {
-  const middle = (EYES.low + EYES.high) / 2, half = (EYES.high - EYES.low) / 2, p = d / EYES.wide, q = (y - middle) / half, a = max(-1, min(1, p)), b = max(-1, min(1, q));
-  const fade = max(0, 1 - 1.6 * (abs(p) - abs(a))) * max(0, 1 - 1.6 * (abs(q) - abs(b)));
-  const lip = q < 0 ? 0.02 * hump(d, 0, 0.42) * max(0, 1 - 0.75 * (abs(q) - abs(b))) * -b : 0.008 * hump(d, 0, 0.5) * b * fade;
-  return [d + a * (sqrt(1 - 0.25 * b * b) - 1) * EYES.wide * fade, y + b * (sqrt(1 - 0.25 * a * a) - 1) * half * fade + lip];
+const DOOR = 8, BEHIND = 15, TALL = 7; // columns over half the opening and from there to the back; rows over its height
+/** One ring round the shell; the opening's rear edge stays on one column. */
+function ring(height, split) {
+  const half = Array.from({ length: DOOR + BEHIND + 1 }, (_, i) => (i <= DOOR ? split * i / DOOR : mix(split, PI, (i - DOOR) / BEHIND)));
+  return [...half, ...half.slice(1, -1).reverse().map((d) => TAU - d)].map((d) => shellAt(d, height(d)));
 }
-
-// The peak, from its tip to its root: middle [depth, height], then its edge [half width, depth, height]. The edge comes down to the temples.
-const PEAK = [[0.252, 0.137, 0.08, 0.234, 0.129], [0.21, 0.147, 0.094, 0.195, 0.12], [0.165, 0.1545, 0.103, 0.156, 0.103], [0.12, 0.157, 0.1075, 0.114, 0.078], [0.08, 0.156, 0.1145, 0.076, 0.063], [0.042, 0.1515, 0.1235, 0.014, 0.073]];
-/** u: across, -1 to 1; raised: metres above the plain shape. */
-const peakAt = (u, [z, y, w, ze, ye], raised = 0) => { const k = abs(u) ** 2.6; return [w * u, mix(y, ye, k) + raised, mix(z, ze, k)]; };
-const onPeak = ([u, t]) => { const at = (a, b) => peakAt(a, curve(PEAK, b)), s = cross(sub(at(u + 0.01, t), at(u - 0.01, t)), sub(at(u, t + 0.01), at(u, t - 0.01))); return [at(u, t), norm(s[1] < 0 ? mul(s, -1) : s)]; };
+const corner = (z, l) => { let d = 1; for (let k = 0; k < 30; k++) d = turn(z, l(d)); return d; }; // where a line passes a depth
+const LOWER = corner(0.078, LIP), UPPER = corner(0.058, BROW), side = (t) => { const y = mix(LIP(LOWER), BROW(UPPER), t); return turn(REAR(y), y); };
 
 function shell(g) {
-  const half = [0.12, 0.26, 0.42, 0.6, 0.76, 0.87, EYES.wide, 1, 1.12, 1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.5, 2.7, 2.92], turns = [0, ...half, PI, ...half.map((d) => TAU - d).reverse()];
-  const { low, high, wide } = EYES, levels = [low, low + 0.005, -0.03, -0.01, 0.01, 0.03, 0.05, high - 0.005, high, 0.079, 0.091, 0.102, 0.113, 0.123, 0.132, 0.14, 0.146, 0.15], CHIN = 7, INSIDE = 2; // rows below the opening, and inside the neck
-  const near = (d) => (d > PI ? d - TAU : d);
-  const rings = [...[[0.8, 0.03], [0.95, 0.004]].map(([k, up]) => turns.map((d) => { const [x, y, z] = shellAt(d, rim(d)); return [x * k, y + up, z * k]; })),
-    ...Array.from({ length: CHIN }, (_, i) => turns.map((d) => shellAt(...bend(near(d), mix(rim(d), low, [0, 0.07, 0.22, 0.4, 0.58, 0.76, 0.9][i]))))),
-    ...levels.map((y, i) => turns.map((d) => { const [x, h, z] = shellAt(...bend(near(d), y)), k = i > 1 && i < 7 && abs(near(d)) < 0.8 ? 0.74 : 1; return [x * k, h, z * k]; }))];
-  skin(g, rings, (i, j) => {
-    const d = abs(near((turns[j] + (turns[j + 1] ?? TAU)) / 2)), row = i - INSIDE - CHIN;
-    return i < INSIDE || (row >= 0 && row < 8 && d < wide) ? HOLLOW : i === INSIDE ? RUBBER : SHELL;
-  });
+  // bands from line to line: a fold stays sharp where two of them meet
+  const band = (a, b, n, sa, sb, look) => skin(g, Array.from({ length: n + 1 }, (_, i) => ring((d) => mix(a(d), b(d), i / n), mix(sa, sb, i / n))), look), all = (m) => () => m;
+  band(RIM, LOW, 3, LOWER, LOWER, all(DARK));
+  band(LOW, BELT, 4, LOWER, LOWER, all(SHELL));
+  band(BELT, LIP, 2, LOWER, LOWER, all(SHELL));
+  const rows = Array.from({ length: TALL + 1 }, (_, i) => i / TALL), n = 2 * (DOOR + BEHIND);
+  skin(g, rows.map((t) => ring((d) => mix(LIP(d), BROW(d), t), side(t))), (i, j) => (j < DOOR || j >= n - DOOR ? null : SHELL));
+  band(BROW, EDGE, 2, UPPER, UPPER, all(DARK));
+  band(EDGE, CROWN, 4, UPPER, UPPER, all(SHELL));
+  band(CROWN, () => 0.148, 8, UPPER, UPPER, all(SHELL));
+  // inside: the lower opening
+  const rim = ring(RIM, LOWER);
+  hole(g, [rim, rim.map(([x, y, z]) => [x * 0.93, y + 0.003, z * 0.94]), rim.map(([x, , z]) => { const d = atan2(x, z); return [0.086 * sin(d), NECK(d), 0.088 * cos(d) - 0.004]; })], [0, -1, 0]);
+  g.casts(false).set(STRETCH).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.088 * sin(d), NECK(d), 0.09 * cos(d) - 0.004]; }), 0.012, { n: 1, seg: 6, caps: false });
+  // and the way in to the face
+  const loop = [];
+  for (let i = -DOOR; i < DOOR; i++) { const d = LOWER * i / DOOR; loop.push([d, LIP(d)]); }
+  for (let i = 0; i < TALL; i++) loop.push([side(i / TALL), mix(LIP(side(i / TALL)), BROW(side(i / TALL)), i / TALL)]);
+  for (let i = DOOR; i > -DOOR; i--) { const d = UPPER * i / DOOR; loop.push([d, BROW(d)]); }
+  for (let i = TALL; i > 0; i--) loop.push([-side(i / TALL), mix(LIP(side(i / TALL)), BROW(side(i / TALL)), i / TALL)]);
+  const edge = loop.map(onShell), low = (y) => sstep(-0.01, -0.045, y);
+  const lip = edge.map(([p, q]) => add(p, mul(q, 0.003))), wall = edge.map(([p, q]) => add(p, add(mul(q, -0.012 - 0.012 * low(p[1])), [0, 0.001 * low(p[1]), -0.003])));
+  hole(g, [lip, wall, wall.map(([x, y, z]) => [x * 0.93, y - 0.035 * low(y), z * 0.9 - 0.004]), wall.map(([x, y, z]) => [x * 0.6, y * 0.7 - 0.02 * low(y), z * 0.4]), wall.map(() => [0, 0, 0])], [0, 0, 1]);
+  g.set(RUBBER).tube([...lip, lip[0]], 0.0035, { n: 1, seg: 5, caps: false });
+}
+
+/** The inside of an opening, from its edge inwards; the edge itself is rubber. way: where one looks in from. */
+function hole(g, rings, way) {
+  const n = rings[0].length, turned = rings[0].reduce((sum, p, i) => add(sum, cross(p, rings[0][(i + 1) % n])), [0, 0, 0]);
+  g.casts(false);
+  for (let i = 1; i < rings.length; i++) g.set(i > 1 ? HOLLOW : RUBBER).surf(n, 1, (u, v) => rings[i - 1 + v][Math.round(u * n) % n], { wrapU: true, flip: dot(turned, way) < 0 });
+}
+
+const mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+/** A sheet between two lines of points, from v0 to v1 along them, with a thickness downwards. */
+function sheet(g, a, b, v0, v1, n, top, under) {
+  const at = (u, v, h) => { const p = mix3(curve(a, mix(v0, v1, v)), curve(b, mix(v0, v1, v)), u); return [p[0] * (1 - h * 8), p[1] - h, p[2]]; }, T = 0.003;
+  const face = (m, nu, nv, f, out) => { const e = 0.02, q = cross(sub(f(0.5 + e, 0.5), f(0.5 - e, 0.5)), sub(f(0.5, 0.5 + e), f(0.5, 0.5 - e))); g.set(m).surf(nu, nv, f, { flip: dot(q, out) < 0 }); };
+  const mid = at(0.5, 0.5, T / 2), away = (p) => sub(p, mid);
+  g.casts(true); face(top, 1, n, (u, v) => at(u, v, 0), [mid[0] * 4, 1, 0]);
+  g.casts(false); face(under, 1, n, (u, v) => at(u, v, T), [-mid[0] * 4, -1, 0]);
+  for (const u of [0, 1]) face(top, n, 1, (v, h) => at(u, v, h * T), away(at(u, 0.5, T / 2)));
+  for (const v of [0, 1]) face(top, 1, 1, (u, h) => at(u, v, h * T), away(at(0.5, v, T / 2)));
+}
+
+function peak(g) {
+  const stand = (z, y, up) => { const [p, n] = onShell(seen(1, z, y)); return add(p, mul(n, up)); };
+  for (const s of [-1, 1]) {
+    // lines from the root to the tip: middle, ridge, valley, then the arm's upper edge, its fold and its lower edge
+    const [middle, ridge, valley, upper, fold, lower] = [
+      [[0, 0.1525, 0.035], [0, 0.1565, 0.09], [0, 0.159, 0.14], [0, 0.159, 0.19], [0, 0.157, 0.241]],
+      [[0.027, 0.151, 0.035], [0.028, 0.1555, 0.09], [0.03, 0.158, 0.14], [0.033, 0.158, 0.19], [0.036, 0.1565, 0.24]],
+      [[0.037, 0.144, 0.035], [0.04, 0.147, 0.09], [0.044, 0.15, 0.14], [0.048, 0.1525, 0.19], [0.051, 0.154, 0.238]],
+      [stand(0.008, 0.1165, 0.005), [0.079, 0.127, 0.06], [0.084, 0.135, 0.11], [0.079, 0.1445, 0.17], [0.067, 0.1525, 0.233]],
+      [stand(-0.012, 0.0955, 0.005), [0.109, 0.096, 0.05], [0.104, 0.113, 0.105], [0.092, 0.1295, 0.165], [0.074, 0.1495, 0.23]],
+      [stand(0.011, 0.0625, 0.005), stand(0.05, 0.0555, 0.006), [0.11, 0.084, 0.095], [0.096, 0.112, 0.155], [0.077, 0.146, 0.226]],
+    ].map((l) => l.map(([x, y, z]) => [s * x, y, z]));
+    sheet(g, middle, ridge, 0, 1, 10, SHELL, DARK);
+    sheet(g, ridge, valley, 0, 1, 10, SHELL, DARK);
+    sheet(g, valley, upper, 0, 0.3, 3, SHELL, DARK); // between these two the air goes through
+    sheet(g, valley, upper, 0.66, 1, 4, SHELL, DARK);
+    sheet(g, upper, fold, 0, 1, 10, SHELL, DARK);
+    sheet(g, fold, lower, 0, 1, 10, FIELD, DARK);
+    const [p, n] = onShell(seen(s, 0.0435, 0.071));
+    g.set(BUCKLE).in(mm(Tr(...add(p, mul(n, 0.009))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0115, -0.006], [0.0115, 0.003], [0.009, 0.005], [0.004, 0.005], [0.003, 0.003], [0, 0.003]], 14)); // its screw
+  }
 }
 
 export function addHelmet(g) {
   const lay = (m, rows, nu, nv, up, o) => { g.set(m); panel(g, onShell, rows, nu, nv, up, o); };
-  g.casts(true).bone(BONE.head);
+  g.bone(BONE.head).casts(true);
   shell(g);
-  const across = [[1, 0], [0.94, 0.001], [0.72, -0.005], [0.44, -0.004], [0.29, 0.009], [0, 0.011]];
-  g.set(SHELL).skin([...across, ...across.slice(0, -1).reverse().map(([u, up]) => [-u, up])].map(([u, up]) => PEAK.map((s, i) => peakAt(u, s, up * [0.2, 0.75, 1, 1, 0.9, 0.35][i]))), { nu: 14, t: 0.0035, hard: 0.1, div: 1, inner: RUBBER });
+  peak(g);
   g.casts(false);
-
-  // chin bar: a shield with the mouth vent, and the lower half of the shell, stepped out along a line that rises to the back
-  lay(GRAPHITE, [[[-0.2, -0.05], [0.2, -0.05]], [[-0.31, -0.075], [0.31, -0.075]], [[-0.25, -0.104], [0.25, -0.104]], [[-0.17, -0.129], [0.17, -0.129]]], 6, 6, 0.008);
-  lay(HOLLOW, [[[-0.1, -0.061], [0.1, -0.061]], [[-0.2, -0.079], [0.2, -0.079]], [[-0.12, -0.104], [0.12, -0.104]]], 4, 4, 0.0084, { rim: false });
-  for (const [y, w] of [[-0.071, 0.15], [-0.082, 0.19], [-0.093, 0.155]]) lay(MATT, [[[-w, y - 0.0016], [w, y - 0.0016]], [[-w, y + 0.0016], [w, y + 0.0016]]], 4, 1, 0.0105, { bevel: 0.0008 });
-  const line = [[0.36, -0.066], [0.6, -0.073], [0.95, -0.058], [1.4, -0.04], [1.95, -0.027], [2.5, -0.022], [PI, -0.026]];
-  lay(MATT, [...line, ...line.slice(0, -1).reverse().map(([d, y]) => [TAU - d, y])].map(([d, y]) => [[d, rim(d) + 0.008], [d, y]]), 4, 42, 0.005);
+  // the wedge of the chin: a shield with a fold down its middle, and mesh behind three-cornered holes
+  lay(FIELD, [[[-0.3, -0.056], [0, -0.054], [0.3, -0.056]], [[-0.62, -0.0875], [0, -0.0875], [0.62, -0.0875]], [[-0.36, -0.13], [0, -0.132], [0.36, -0.13]]], 6, 6, 0.004);
   for (const s of [-1, 1]) {
-    lay(HOLLOW, [[[s * 0.46, -0.083], [s * 0.46, -0.093]], [[s * 0.62, -0.084], [s * 0.6, -0.106]], [[s * 0.78, -0.08], [s * 0.7, -0.108]]], 1, 4, 0.0058, { rim: false }); // cheek vent
-    // the air leaves behind: a dark mouth in a raised frame
-    lay(MATT, [[[s * 1.62, 0.099], [s * 1.62, 0.104]], [[s * 2.1, 0.078], [s * 2.1, 0.114]], [[s * 2.62, 0.066], [s * 2.62, 0.115]], [[s * 2.78, 0.07], [s * 2.78, 0.108]]], 2, 10, 0.006);
-    lay(HOLLOW, [[[s * 1.78, 0.096], [s * 1.78, 0.102]], [[s * 2.15, 0.084], [s * 2.15, 0.108]], [[s * 2.6, 0.073], [s * 2.6, 0.108]], [[s * 2.7, 0.076], [s * 2.7, 0.104]]], 2, 8, 0.0064, { rim: false });
-    g.set(HOLLOW); panel(g, onPeak, [[[s * 0.4, 2 / 5], [s * 0.6, 2.1 / 5]], [[s * 0.42, 3 / 5], [s * 0.68, 3.1 / 5]], [[s * 0.46, 3.7 / 5], [s * 0.6, 3.7 / 5]]], 2, 4, 0.0006, { rim: false }); // scoops in the peak
-    const [p, n] = onPeak([s * 0.95, 3.95 / 5]);
-    g.set(BUCKLE).in(mm(Tr(...p), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.011, -0.004], [0.011, 0.003], [0.008, 0.005], [0.003, 0.005], [0.002, 0.003], [0, 0.003]], 14)); // its screws
+    const cut = (rows, nu = 2, nv = 4, up = 0.0019) => lay(HOLLOW, rows.map((r) => r.map(([z, y]) => seen(s, z, y))), nu, nv, up, { rim: false });
+    lay(HOLLOW, [[[s * 0.14, -0.062], [s * 0.2, -0.063]], [[s * 0.16, -0.083], [s * 0.42, -0.083]]], 2, 3, 0.0046, { rim: false });
+    lay(HOLLOW, [[[s * 0.16, -0.093], [s * 0.44, -0.093]], [[s * 0.18, -0.122], [s * 0.24, -0.121]]], 2, 3, 0.0046, { rim: false });
+    cut([[[0.186, -0.056], [0.183, -0.0615]], [[0.158, -0.0665], [0.162, -0.0735]]]); // beside it
+    cut([[[0.142, -0.09], [0.158, -0.09]], [[0.17, -0.113], [0.178, -0.113]]]);
+    cut([[[0.128, 0.0715], [0.128, 0.0795]], [[0.1, 0.0635], [0.1, 0.0775]], [[0.074, 0.058], [0.078, 0.066]]], 2, 5); // over the eyes
+    cut([[[-0.109, -0.008], [-0.104, -0.006]], [[-0.064, -0.079], [-0.06, -0.077]]], 1, 6); // and behind
+    cut([[[-0.112, 0.064], [-0.108, 0.07]], [[-0.09, 0.08], [-0.09, 0.088]]], 1, 3);
+    const [p, n] = onShell(seen(s, 0.013, -0.031));
+    g.set(BUCKLE).in(mm(Tr(...p), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0065, -0.002], [0.0065, 0.001], [0.005, 0.0022], [0, 0.0022]], 12)); // rivet of the chin strap
   }
-  lay(GRAPHITE, [[[PI - 1.1, 0.146], [PI + 1.1, 0.146]], [[PI - 0.42, 0.125], [PI + 0.42, 0.125]], [[PI - 0.24, 0.09], [PI + 0.24, 0.09]], [[PI - 0.15, 0.036], [PI + 0.15, 0.036]]], 4, 10, 0.007); // ridge down the back
-
-  // seal round the opening, and the roll at the neck
-  const loop = (n, f) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * TAU, c = cos(a), s = sin(a), k = 1 / max(abs(c), abs(s)); return f(c * k, s * k); });
-  g.set(RUBBER).tube(loop(48, (p, q) => shellAt(...bend(p * EYES.wide, mix(EYES.low, EYES.high, (q + 1) / 2)))), 0.0048, { n: 1, seg: 6, caps: false });
-  g.set(STRETCH).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU, [x, y, z] = shellAt(d, rim(d)); return [x * 0.88, y + 0.002, z * 0.88]; }), 0.011, { n: 1, seg: 6, caps: false });
+  // graphics: a grey field with a light edge down each side, and a spine over the top with vents beside it
+  for (const s of [-1, 1]) {
+    const field = [[[0.118, -0.0905], [0.13, -0.083]], [[0.05, -0.08], [0.05, -0.0665]], [[-0.02, -0.066], [-0.02, -0.0385]], [[-0.07, -0.056], [-0.07, -0.021]], [[-0.094, -0.036], [-0.1, -0.0135]], [[-0.128, -0.0085], [-0.13, -0.0055]]], thin = (rows, nv) => lay(NUMBER, rows.map((q) => q.map(([z, y]) => seen(s, z, y))), 1, nv, 0.0022, { rim: false });
+    lay(FIELD, field.map((q) => q.map(([z, y]) => seen(s, z, y))), 4, 14, 0.0014);
+    thin(field.map(([, [z, y]]) => [[z, y + 0.0005], [z, y + 0.0022]]), 16);
+    thin([[[-0.105, 0.052], [-0.105, 0.0537]], [[-0.05, 0.045], [-0.05, 0.0467]]], 4);
+    thin([[[-0.05, 0.045], [-0.05, 0.0467]], [[-0.02, 0.079], [-0.0183, 0.079]]], 4);
+    g.set(HOLLOW); panel(g, onTop, [[[s * 0.036, 0.012], [s * 0.05, 0.008]], [[s * 0.034, -0.012], [s * 0.054, -0.02]], [[s * 0.036, -0.045], [s * 0.042, -0.045]]], 2, 5, 0.0012, { rim: false });
+  }
+  g.set(FIELD); panel(g, onTop, [[0.027, 0.04], [0.026, 0], [0.022, -0.045], [0.016, -0.085], [0.012, -0.108]].map(([x, z]) => [[-x, z], [0, z], [x, z]]), 4, 12, 0.0036);
+  // the face, under a black hood
+  const face = [[-0.115, 0.03, 0.03], [-0.1, 0.05, 0.05], [-0.07, 0.066, 0.07], [-0.03, 0.074, 0.08], [0.02, 0.078, 0.082], [0.06, 0.07, 0.07]];
+  skin(g, face.map(([y, w, d]) => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [w * sin(a), y, 0.032 + d * cos(a) + 0.014 * exp(-(((y + 0.035) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => STRETCH);
   goggles(g, lay);
 }
 
-/** Goggles worn over the helmet: a big mirrored lens in a thick frame, arms that reach out of the opening, and a wide strap round the shell. */
+/** Goggles worn over the helmet: a big mirrored lens in a thick frame that fills the opening, arms that reach out of it, and a wide strap round the shell. */
 function goggles(g, lay) {
-  const lens = (u, v) => { const a = u * 1.2, nose = v < 0 ? 0.024 * exp(-((u / 0.24) ** 2)) * v * v : 0; return [0.088 * sin(a) / sin(1.2), 0.013 + v * (0.044 - 0.007 * u * u) + nose, 0.152 - 0.064 * (1 - cos(a)) / (1 - cos(1.2)) - 0.007 * v * v - 0.01 * v]; };
-  const edge = (n, back = 0, grow = 1) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * TAU, [x, y, z] = lens(power(cos(a), 0.62), power(sin(a), 0.62)); return [x * grow, 0.012 + (y - 0.012) * grow, z - back]; });
-  g.set(LENS).surf(16, 6, (u, v) => { const a = u * 2 - 1, b = v * 2 - 1; return lens(a * sqrt(1 - 0.35 * b * b), b * sqrt(1 - 0.35 * a * a)); }, { flip: false });
-  g.set(GRAPHITE).tube(edge(48), 0.0062, { n: 1, seg: 6, caps: false });
-  g.set(MATT).tube(edge(48, 0.009, 1.075), 0.0095, { n: 1, seg: 6, caps: false });
-  g.set(STRETCH).tube(edge(24, 0.024, 1.03), 0.011, { n: 1, seg: 5, caps: false }); // foam
-  const strap = (from, to, start = 0.96) => Array.from({ length: 15 }, (_, i) => { const d = mix(start, TAU - start, i / 14), y = 0.012 + 0.006 * sstep(0.2, -1, cos(d)); return [[d, y + from], [d, y + to]]; });
+  const Y = 0.004, R = 0.0945, bow = (a, y, r) => [r * sin(a), y, 0.1435 - R + r * cos(a) - (y - Y) * 0.2];
+  // outline of the lens as [angle, height], and the same grown by k
+  const half = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]];
+  const out = [...half, ...half.slice(1, -1).reverse().map(([a, y]) => [-a, y])], n = out.length, grown = (k, r) => out.map(([a, y], i) => { const [b, c] = out[(i + n - 1) % n], [d, e] = out[(i + 1) % n], t = norm([(d - b) * R, e - c, 0]); return bow(a - t[1] * k / R, Y + y + t[0] * k, r); });
+  const rings = (m, list) => { for (let i = 1; i < list.length; i++) skin(g, [list[i - 1], list[i]], () => m[(i - 1) % m.length]); };
+  g.set(LENS);
+  const top = half.slice(0, 5), low = half.slice(4), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
+  g.surf(28, 6, (u, v) => { const a = mix(-1.115, 1.115, u), y = mix(at(low, abs(a)), at(top, abs(a)), v); return bow(a, Y + y, R); });
+  // the frame, from the lens outwards and back to the face
+  rings([DARK, DARK, SHELL, SHELL, STRETCH], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0125, R - 0.016), grown(0.01, R - 0.034)]);
   for (const s of [-1, 1]) {
-    const [out] = onShell([s * 1.02, 0.012]);
-    g.set(MATT).sweep([[s * 0.088, 0.012, 0.083], [s * 0.1, 0.012, 0.09], add(out, [s * 0.004, 0, 0.006]), add(onShell([s * 1.16, 0.012])[0], [s * 0.004, 0, 0])], () => [[-0.004, -0.017], [0.004, -0.017], [0.004, 0.017], [-0.004, 0.017]], { n: 3, up: [0, 1, 0] });
-    g.set(NUMBER); letters(g, 'MOTARD', 0.02, 0.0042, (u, v) => { const [p, n] = onShell([s * 1.72 + u / 0.142, 0.005 + v]); return [add(p, mul(n, 0.0052)), n]; });
+    const arm = [bow(s * 1.12, Y, R - 0.004), add(onShell(seen(s, 0.062, 0))[0], [s * 0.004, 0, 0]), add(onShell(seen(s, 0.045, 0))[0], [s * 0.005, 0, 0]), add(onShell(seen(s, 0.026, 0.001))[0], [s * 0.004, 0, 0])];
+    g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: 3, up: [0, 1, 0] });
+    g.set(NUMBER); letters(g, 'MOTARD', 0.022, 0.0045, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
   }
-  lay(STRETCH, strap(-0.021, 0.021), 2, 34, 0.0042, { bevel: 0.0012 });
-  for (const h of [-0.0165, 0.0165]) lay(PIPING, strap(h - 0.0012, h + 0.0012), 1, 30, 0.0047, { rim: false }); // rubber lines that keep it from slipping
+  const from = turn(0.032, 0), web = (a, b) => Array.from({ length: 17 }, (_, i) => { const d = mix(from, TAU - from, i / 16), y = mix(0, 0.034, sstep(0.4, -1, cos(d))); return [[d, y + a], [d, y + b]]; });
+  lay(STRETCH, web(-0.0225, 0.0225), 2, 40, 0.004, { bevel: 0.0012 });
+  for (const h of [-0.018, 0.018]) lay(PIPING, web(h - 0.0012, h + 0.0012), 1, 36, 0.0046, { rim: false }); // rubber lines that keep it from slipping
 }
