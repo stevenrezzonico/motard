@@ -1,0 +1,74 @@
+// The rider's trunk: a leather suit with a back protector, on two bones. +Z is the front, +X the rider's left.
+import { add, sub, mul, cross, norm, mix, sstep, TAU } from './builder.js';
+import { BONE } from './bones.js';
+import { LIVERY } from './livery.js';
+import { mat } from './look.js';
+import { LEATHER, PANEL, STRETCH, ARMOUR, PIPING, NUMBER, RUBBER, BUCKLE, FRONT, BACK, profile, panel, skin, letters, loft, around, power, hump, near, zone } from './rider-skin.js';
+
+const { sin, cos, PI, abs, acos } = Math;
+const MATT = mat('matt', LIVERY.armour);
+
+// ---- trunk: one skin over two bones, in the pelvis' space, straight up from the hip joints to the neck ----
+const TRUNK = [ // y, half width, half depth, depth centre
+  [-0.092, 0, 0, -0.03], [-0.088, 0.09, 0.07, -0.03], [-0.06, 0.15, 0.115, -0.03], [-0.015, 0.178, 0.137, -0.028], [0.04, 0.181, 0.137, -0.02], [0.095, 0.168, 0.126, -0.007], [0.15, 0.158, 0.119, 0.002],
+  [0.205, 0.16, 0.12, 0.002], [0.26, 0.171, 0.127, -0.003], [0.315, 0.187, 0.134, -0.009], [0.37, 0.199, 0.134, -0.016], [0.42, 0.203, 0.125, -0.022], [0.455, 0.197, 0.113, -0.026], [0.483, 0.18, 0.102, -0.027],
+  [0.503, 0.144, 0.093, -0.022], [0.52, 0.108, 0.083, -0.013], [0.535, 0.08, 0.072, -0.004], [0.55, 0.066, 0.063, 0.002], [0.64, 0.058, 0.056, 0.016], [0.642, 0, 0, 0.016],
+];
+const steps = (from, to, n) => Array.from({ length: n }, (_, i) => mix(from, to, i / n)), LEVELS = [-0.092, -0.088, -0.076, ...steps(-0.06, 0.03, 5), ...steps(0.03, 0.2, 15), ...steps(0.2, 0.46, 12), ...steps(0.46, 0.55, 8), 0.55, 0.64, 0.642]; // its rings, closest where the waist folds and round the neck
+const SQUARE = 0.84, trunk = profile(TRUNK), share = (y) => sstep(0.08, 0.24, y);
+function trunkLift(y, a) {
+  const side = (w, v) => near(a, w - v, 0.36) + near(a, w + v, 0.36);
+  return 0.013 * hump(y, -0.025, 0.05) * side(BACK, 0.55) - 0.007 * near(a, BACK, 0.16) * (1 - sstep(0.02, 0.06, y)) // the seat
+    + 0.009 * hump(y, 0.365, 0.05) * side(FRONT, 0.55) - 0.004 * near(a, FRONT, 0.14) * zone(y, 0.28, 0.43, 0.03) // chest
+    + 0.011 * hump(y, 0.375, 0.065) * side(BACK, 0.72) - 0.02 * hump(y, 0.512, 0.024) * near(a, BACK, 0.8) // shoulder blades, and room for the helmet at the nape
+    - 0.008 * (hump(y, 0.052 + 0.02 * cos(a), 0.012) + 0.8 * hump(y, 0.108 - 0.03 * cos(a), 0.013) + 0.6 * hump(y, 0.165 + 0.022 * cos(a), 0.014)) * near(a, FRONT, 0.75); // the leather folds in front of a bent waist
+}
+const trunkAt = (y, a) => around(trunk(y), a, SQUARE, 0, trunkLift(y, a));
+/** The trunk as a surface for panels: [angle, height]. */
+function onTrunk([a, y]) {
+  const p = trunkAt(y, a), n = norm(cross(sub(trunkAt(y + 0.003, a), trunkAt(y - 0.003, a)), sub(trunkAt(y, a + 0.02), trunkAt(y, a - 0.02))));
+  return [p, n];
+}
+/** The angle at which the trunk is x wide, in front or behind. */
+const angle = (x, y, behind) => { const a = acos(power(x / trunk(y)[1], 1 / SQUARE)); return behind ? TAU - a : a; };
+
+export function addTrunk(g) {
+  const on = { share: (p) => share(p[1]) }, lay = (m, rows, nu, nv, up, o) => { g.set(m); panel(g, onTrunk, rows, nu, nv, up, { ...on, ...o }); };
+  g.casts(true).bone(BONE.pelvis, BONE.torso);
+  loft(g, 'y', LEVELS.map(trunk), 36, (y) => (y > 0.53 ? RUBBER : LEATHER), { e: SQUARE, share, lift: trunkLift });
+  // standing collar, open at the top and lower in front
+  skin(g, [[0.512, 0.098, 0.09], [0.53, 0.087, 0.081], [0.552, 0.081, 0.077], [0.566, 0.079, 0.0755], [0.57, 0.076, 0.073], [0.566, 0.073, 0.07], [0.54, 0.071, 0.068]].map(([y, w, d]) => Array.from({ length: 26 }, (_, j) => {
+    const a = (j + 0.5) / 26 * TAU; return [w * cos(a), y - 0.012 * sin(a), 0.001 + d * sin(a)];
+  })), (i) => (i > 1 ? STRETCH : LEATHER), () => 1);
+  g.casts(false);
+
+  const ribbed = (rows, nu, n) => lay(STRETCH, rows, nu, 3 * n, 0.0006, { more: (u, v) => 0.0042 * abs(sin(v * n * PI)) }); // three rows a rib: two would shade flat
+  for (const s of [-1, 1]) {
+    const f = (d, y) => [FRONT - s * d, y], b = (d, y) => [(s > 0 ? BACK - TAU : BACK) + s * d, y]; // d: the angle away from the middle, to the rider's left for s = 1
+    lay(PANEL, [[f(1.2, -0.01), f(1.95, -0.02)], [f(1.24, 0.06), f(1.9, 0.06)], [f(1.32, 0.14), f(1.84, 0.14)], [f(1.32, 0.22), f(1.86, 0.22)], [f(1.22, 0.3), f(1.96, 0.3)], [f(1.28, 0.37), f(1.93, 0.37)], [f(1.45, 0.43), f(1.72, 0.43)]], 5, 12, 0.0024, { edge: PIPING }); // flank
+    ribbed([[f(0.46, 0.05), f(1.16, 0.04)], [f(0.5, 0.14), f(1.24, 0.14)], [f(0.62, 0.225), f(1.24, 0.25)]], 4, 9); // belly
+    lay(LEATHER, [[b(0.02, 0.022), b(1.05, 0.008)], [b(0.02, -0.018), b(1.02, -0.022)], [b(0.02, -0.055), b(0.8, -0.055)]], 5, 4, 0.003); // seat
+    lay(PANEL, [[f(0.2, 0.292), f(0.62, 0.268), f(1.04, 0.29)], [f(0.17, 0.36), f(0.6, 0.35), f(1.02, 0.36)], [f(0.17, 0.43), f(0.62, 0.436), f(0.92, 0.42)]], 6, 5, 0.004, { edge: PIPING }); // chest
+    lay(PANEL, [[f(1.4, 0.462), b(0.72, 0.462)], [f(1.4, 0.485), b(0.64, 0.485)], [f(1.4, 0.508), b(0.54, 0.508)]], 6, 5, 0.003); // yoke over the shoulder
+    ribbed([[b(0.7, 0.26), b(1.12, 0.26)], [b(0.76, 0.35), b(1.1, 0.35)], [b(0.7, 0.45), b(1.0, 0.45)]], 3, 8); // behind the shoulder blade
+    ribbed([[b(0.32, 0.04), b(1.14, 0.03)], [b(0.44, 0.13), b(1.22, 0.13)], [b(0.57, 0.205), b(1.2, 0.225)]], 4, 8); // lumbar
+  }
+  // back protector: a leather field for the number, and hard plates that overlap like shingles down to the tail bone
+  const B = (d, y) => [BACK + d, y];
+  lay(LEATHER, [[B(-0.24, 0.05), B(0.24, 0.05)], [B(-0.36, 0.14), B(0.36, 0.14)], [B(-0.52, 0.235), B(0.52, 0.235)], [B(-0.68, 0.31), B(0.68, 0.31)], [B(-0.68, 0.39), B(0.68, 0.39)], [B(-0.54, 0.45), B(0.54, 0.45)]], 8, 12, 0.005);
+  for (let i = 0; i < 5; i++) {
+    const y = 0.236 - i * 0.036, w = 0.33 - i * 0.028;
+    lay(MATT, [[B(-w, y), B(0, y - 0.01), B(w, y)], [B(-w * 0.8, y - 0.033), B(0, y - 0.046), B(w * 0.8, y - 0.033)]], 4, 2, 0.0065, { more: (u, v) => 0.006 * v });
+  }
+  lay(ARMOUR, [[B(-0.36, 0.447), B(0, 0.436), B(0.36, 0.447)], [B(-0.42, 0.474), B(0, 0.47), B(0.42, 0.474)], [B(-0.34, 0.494), B(0, 0.498), B(0.34, 0.494)]], 6, 5, 0.006, { more: (u, v) => 0.012 * sin(v * PI) * sin(u * PI) }); // hump at the nape
+
+  // zip with its flap
+  g.set(BUCKLE).tube(Array.from({ length: 16 }, (_, i) => { const [p, n] = onTrunk([FRONT + 0.05, 0.075 + i / 15 * 0.44]); return add(p, mul(n, 0.002)); }), 0.0028, { n: 1, seg: 5, wt: (t) => share(0.075 + t * 0.44) });
+  lay(LEATHER, [[B(PI - 0.13, 0.07), B(PI + 0.03, 0.07)], [B(PI - 0.13, 0.3), B(PI + 0.03, 0.3)], [B(PI - 0.17, 0.515), B(PI + 0.05, 0.515)]], 2, 16, 0.0042, { edge: PIPING });
+
+  g.bone(BONE.torso).set(PANEL);
+  panel(g, ([a, y]) => [[0.084 * cos(a), y - 0.012 * sin(a), 0.001 + 0.08 * sin(a)], [cos(a), 0, sin(a)]], [[[FRONT - 0.3, 0.533], [FRONT + 0.3, 0.533]], [[FRONT - 0.3, 0.553], [FRONT + 0.3, 0.553]]], 4, 1, 0.003); // collar tab
+  g.set(NUMBER);
+  const mark = (text, x, y0, height, weight, up, behind) => letters(g, text, height, weight, (u, v) => { const [p, n] = onTrunk([angle(behind ? x - u : x + u, y0 + v, behind), y0 + v]); return [add(p, mul(n, up)), n]; });
+  mark('45', 0, 0.296, 0.128, 0.0225, 0.0078, true); mark('MOTARD', 0, 0.255, 0.027, 0.0052, 0.0072, true); mark('MOTARD', 0.085, 0.395, 0.013, 0.0027, 0.0052);
+}

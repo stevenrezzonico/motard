@@ -187,14 +187,14 @@ export function createRider() {
   }
 
   function placeRider(bike) {
-    waist.copy(hips).lerp(chest, 0.36).addScaledVector(t3.crossVectors(lat, up), -0.035); // rounded back
+    waist.copy(hips).lerp(chest, 0.36).addScaledVector(t3.crossVectors(lat, up), -0.055); // rounded back
     placeLimb(BONE.pelvis, hips, waist, front);
     orient(dir.subVectors(chest, waist), front);
     by.multiplyScalar(waist.distanceTo(chest) / (TORSO - WAIST)); // the skin starts at the hips: its bone lies below the waist
     place(BONE.torso, t3.copy(waist).addScaledVector(by, -WAIST));
 
     orient(headUp, headFwd);
-    head.position.copy(chest).addScaledVector(up, 0.05).addScaledVector(by, 0.14).addScaledVector(bz, 0.035);
+    head.position.copy(chest).addScaledVector(up, 0.05).addScaledVector(by, 0.12).addScaledVector(bz, 0.038);
     head.quaternion.setFromRotationMatrix(m4.makeBasis(bx, by, bz)).premultiply(bike.quat);
     if (!head.visible) { bx.set(0, 0, 0); by.set(0, 0, 0); bz.set(0, 0, 0); }
     place(BONE.head, head.position);

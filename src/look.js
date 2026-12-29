@@ -26,6 +26,7 @@ const TABLE = {
   rubber: { layer: DETAIL.rubber, tile: 0.16, bump: 1, tone: 1, rough: 1 },
   cloth: { layer: DETAIL.rubber, tile: 0.05, bump: 1, rough: 0.82 },
   leather: { layer: DETAIL.rubber, tile: 0.09, bump: 0.7, tone: 0.8, rough: 0.68 },
+  matt: { rough: 0.6 },
   // playground
   asphalt: { layer: DETAIL.asphalt, tile: 1.5, bump: 0.55, tone: 1, rough: 1 },
   concrete: { layer: DETAIL.concrete, tile: 2.6, bump: 1, tone: 1, rough: 1 },

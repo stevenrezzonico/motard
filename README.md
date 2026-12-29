@@ -41,7 +41,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `src/` | |
 |---|---|
 | `physics.js`, `world.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, scoring, controls |
-| `motard-body.js`, `motard-rolling.js`, `chain.js`, `rider-shape.js`, `rider.js`, `bike.js` | the Motard 450, its rider and how they move |
+| `motard-body.js`, `motard-rolling.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
 | `playground.js`, `props.js` | the lot, ramps, track, containers, barriers, cones |
 | `sound.js` | engine, tyres, wind and impacts |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |

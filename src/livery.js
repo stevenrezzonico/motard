@@ -5,7 +5,7 @@ export const LIVERY = {
   body: 0x0c0d0f, accent: 0x2c2f34, dark: 0x050506, light: 0xf2f1ec, // paint, its graphics, and the numbers
   tank: 0x141518, frame: 0x17181b, arm: 0x26282b, ano: 0x2a2c30, rim: 0x0d0e10, spring: 0x1c1d20, outer: 0x131417, seat: 0x0d0e0f,
   engine: 0x6d6f72, cover: 0x34353a, trim: 0x54575b, pipe: 0x3a3c40, chain: 0x3b3d40,
-  suit: 0x191a1d, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x0c0d0f, slider: 0x6a6d72, boot: 0x1b1c1f, // the rider
+  suit: 0x191a1d, panel: 0x303338, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x0c0d0f, slider: 0x44474c, boot: 0x1b1c1f, // the rider
 };
 
 // Each glyph is a few polylines, cap height 1, baseline at 0, about 0.65 wide.

@@ -37,7 +37,7 @@ function hold(state) {
 test('the rider stays within its triangle budget, on its own bones', () => {
   const g = Builder(); addRider(g);
   const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
-  assert.ok(indices.length / 3 < 27000 && casters / 3 < 20000, `${indices.length / 3} triangles, ${casters / 3} cast`);
+  assert.ok(indices.length / 3 < 37000 && casters / 3 < 16500, `${indices.length / 3} triangles, ${casters / 3} cast`);
   for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
   assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
   assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
