@@ -69,6 +69,7 @@ export const TUNING = {
   airPitch: 3.8, // flip rate at full stick, rad/s
   airHold: 6, flipHold: 2, // how firmly the rider sets that rate, 1/s, and what is left of it once the bike is turning fast: a flip has to be stopped early
   flipSpin: 2, flipAngle: 0.6, // a flip has to be stopped before it lands: the spin, rad/s, and the angle, rad, the rider can still catch
+  levelSpin: 2.8, // more spin than that, rad/s, which the two wheels stop when they come down level together
   hardLanding: 13, highLanding: 20, // the hardest landing the rider stands, m/s: anyhow, and on both wheels
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
@@ -528,7 +529,7 @@ function land(bike, T) {
   else if (abs(bike.lean) > 0.55) crash(bike, 'lowside');
   else if (abs(twist) > 0.55) crash(bike, 'highside');
   else if (bike.pitch < -0.8) crash(bike, 'over the bars');
-  else if (flipped && (abs(rates.pitch) > T.flipSpin || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
+  else if (flipped && (abs(rates.pitch) > T.flipSpin + T.levelSpin * (1 - smoothstep(abs(bike.pitch + 0.03 * rates.pitch), 0.25, T.flipAngle)) || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
   else if (impact > T.highLanding - (T.highLanding - T.hardLanding) * smoothstep(abs(bike.pitch), 0.35, 0.7)) crash(bike, 'hard landing');
   else bike.events.push({ type: 'land', airTime, impact, turned });
 }

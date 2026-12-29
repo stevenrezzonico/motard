@@ -353,6 +353,20 @@ test('backflip and frontflip off the kicker land when they are fast enough and s
   }
 });
 
+test('a backflip from a wheelie up the quarter-pipe, body back all the way, rides on when it comes down level, and not upside down', () => {
+  const flip = (z, speed, gas) => { // onto the flat top, or past it
+    let spin = 0, landed = false;
+    const r = ride(8, (b) => ({ throttle: landed ? 0 : b.pos.z > 44 ? 0.2 : gas, weight: landed ? 0 : b.pos.z > 40 ? -1 : b.pitch > 0.7 ? -0.2 : -0.3 }), { speed, at: { x: 0, z, yaw: 0 }, each: (b) => { if (b.air && !landed) spin = -b.air.w.x; landed ||= !b.air && spin > 3; } });
+    return { ...r, spin, land: r.events.find((e) => e.type === 'land' && e.turned > 4) };
+  };
+  for (const [z, speed, gas] of [[36, 6, 0.3], [40, 7, 0.3]]) {
+    const { bike, spin, land } = flip(z, speed, gas);
+    assert.ok(land && spin > 3.5 && bike.crashed === null, `from ${z}: spin ${spin}, ${bike.crashed}`);
+    assert.ok(Math.abs(bike.pitch) < 0.1, `ends at ${bike.pitch} rad`);
+  }
+  assert.equal(flip(36, 11, 0.6).bike.crashed, 'landed on your head');
+});
+
 test('a high jump lands on both wheels, but not steeply on one, nor from any height', () => {
   const drop = (height, pitch) => {
     const bike = createBike();
