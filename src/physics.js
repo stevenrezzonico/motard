@@ -65,10 +65,13 @@ export const TUNING = {
   spinScrub: 0.6, // share of the front brake that still bites while the bike spins round on that wheel
   fling: 0.1, // a stoppie spin throws the rear wheel out and down, rad/s² per (rad/s)²
   pushDown: 5, // past the balance point with the throttle shut, rad/s²
-  airPitch: 5.4, // flip rate at full stick, rad/s
+  airPitch: 3.8, // flip rate at full stick, rad/s
+  airHold: 6, flipHold: 2, // how firmly the rider sets that rate, 1/s, and what is left of it once the bike is turning fast: a flip has to be stopped early
+  flipSpin: 2, flipAngle: 0.6, // a flip has to be stopped before it lands: the spin, rad/s, and the angle, rad, the rider can still catch
+  hardLanding: 13, highLanding: 20, // the hardest landing the rider stands, m/s: anyhow, and on both wheels
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
-  airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s
+  airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s; after a flip the player has to level it
 };
 
 export const CROWN = 0.07; // tire profile radius
@@ -76,7 +79,7 @@ const HALF = WHEELBASE / 2, DROP = COM_HEIGHT - WHEEL_RADIUS;
 const PITCH_INERTIA = 0.3, YAW_INERTIA = 0.25; // radii of gyration squared, m²
 const SUBSTEP = 1 / 480, ROLLING = 0.2;
 const GEAR_TOP = [0.3, 0.47, 0.64, 0.82, 1], OVERREV = 1.08; // redline speed per gear as a share of the 5th gear redline
-const LOOP_OUT = 1.8, OVER_BARS = 1.38; // rad
+const LOOP_OUT = 1.8, OVER_BARS = 1.38, FLIPPED = 3; // rad
 const WHIP_AXIS = new Vector3(0, -0.72, 0.69).normalize(); // nose right and laid over to the right
 
 const { min, max, abs, sign, sin, cos, tan, atan, atan2, asin, sqrt } = Math;
@@ -505,7 +508,7 @@ function land(bike, T) {
   rates.lean = w.dot(way);
   rates.pitch = w.dot(S);
   rates.turn = -w.dot(n);
-  const { airTime } = bike;
+  const { airTime } = bike, turned = bike.air?.turned ?? 0, flipped = abs(turned) > FLIPPED;
   bike.airTime = 0;
   bike.sim.wheelSpeed = max(bike.sim.wheelSpeed, 0);
   if (airTime < 0.25) return;
@@ -516,8 +519,9 @@ function land(bike, T) {
   else if (abs(bike.lean) > 0.55) crash(bike, 'lowside');
   else if (abs(twist) > 0.55) crash(bike, 'highside');
   else if (bike.pitch < -0.8) crash(bike, 'over the bars');
-  else if (impact > 13) crash(bike, 'hard landing');
-  else bike.events.push({ type: 'land', airTime, impact, turned: bike.air?.turned ?? 0 });
+  else if (flipped && (abs(rates.pitch) > T.flipSpin || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
+  else if (impact > T.highLanding - (T.highLanding - T.hardLanding) * smoothstep(abs(bike.pitch), 0.35, 0.7)) crash(bike, 'hard landing');
+  else bike.events.push({ type: 'land', airTime, impact, turned });
 }
 
 function air(bike, T, dt) {
@@ -534,11 +538,11 @@ function air(bike, T, dt) {
   const rightY = -2 * (a.ref.x * a.ref.y + a.ref.z * a.ref.w);
   const upright = upY > 0.25 && abs(F.y) < 0.85;
   const path = clamp(0.6 * atan2(vel.y, max(flat, 3)), -0.45, 0.45);
-  const settle = upright ? T.airSettle * (path - asin(clamp(F.y, -1, 1))) * (1 - min(1, abs(bike.rider) * 3)) : 0;
+  const settle = upright && abs(a.turned) < FLIPPED ? T.airSettle * (path - asin(clamp(F.y, -1, 1))) * (1 - min(1, abs(bike.rider) * 3)) : 0;
   const pitch = -T.airPitch * bike.rider + 0.5 * bike.throttle - 0.7 * inp.rear + settle;
   const twist = upright && flat > 3 && vel.x * F.x + vel.z * F.z > 0 ? atan2(vel.z * F.x - vel.x * F.z, vel.x * F.x + vel.z * F.z) : 0;
-  const ease = min(1, 6 * control * dt);
-  a.w.x += (-pitch - a.w.x) * ease; // local +X points left, so nose up is negative
+  const ease = min(1, T.airHold * control * dt), flipping = smoothstep(abs(a.w.x), 1.5, 3) * smoothstep(bike.airTime, 0.3, 0.6); // the turn a ramp gives at take-off is still soaked up
+  a.w.x += (-pitch - a.w.x) * ease * (1 - flipping * (1 - T.flipHold / T.airHold)); // local +X points left, so nose up is negative
   a.w.y += (-T.airSettle * twist - a.w.y) * ease;
   a.w.z += ((upright ? T.airSettle * asin(clamp(rightY, -1, 1)) : 0) - a.w.z) * ease;
   a.turned -= a.w.x * dt;
