@@ -415,6 +415,16 @@ test('riding over a cone knocks it away and it settles', () => {
   assert.equal(cone.awake, false);
 });
 
+test('brake, throttle and the body back never roll the bike backwards on its rear wheel, nor hold it up standing still', () => {
+  for (const speed of [0, 3]) for (const clutch of [0, 1]) for (const brake of [{ frontBrake: 1 }, { rearBrake: 1 }, { frontBrake: 0.5, rearBrake: 0.5 }]) for (const throttle of [0.3, 1]) {
+    let slowest = 0, last = 0;
+    ride(3, (b) => ({ throttle, clutch, ...brake, weight: b.pitch < 0.3 ? -1 : 2 * (b.pitch - 0.8) + 0.8 * b.rates.pitch }), { speed, each: (b) => { slowest = Math.min(slowest, b.speed); last = b.pitch; } });
+    const name = `${speed} m/s, clutch ${clutch}, throttle ${throttle}, ${JSON.stringify(brake)}`;
+    assert.ok(slowest > -0.3, `${name}: ${slowest} m/s`);
+    if (clutch) assert.ok(last < 0.1, `${name}: nose at ${last} rad`);
+  }
+});
+
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   // Numbers from the version on three.js. Change them only together with a deliberate retune.
   const tuned = [

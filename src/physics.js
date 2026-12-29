@@ -423,7 +423,8 @@ function ground(bike, T, riderMove, dt) {
   // ---- pitch ----
   rates.pitch -= T.riderPull * riderMove;
   if (rear.grounded) rates.pitch += T.clutchTwist * sim.kick * dt;
-  if (rear.grounded) swing(bike, rear, T.noseLift * bike.throttle * max(0, -bike.rider) * (1 - smoothstep(pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt);
+  const pulls = 1 - inp.clutch * (1 - smoothstep(speed, 0, 1)); // standing still with the clutch in, the throttle lifts nothing
+  if (rear.grounded) swing(bike, rear, T.noseLift * pulls * bike.throttle * max(0, -bike.rider) * (1 - smoothstep(pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt);
   if (front.grounded && speed > 0.8) rates.pitch -= T.tailLift * inp.front * max(0, bike.rider) * (1 - smoothstep(-pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt;
   if (onRear || onFront) {
     // Near the balance point part of the tipping torque is cancelled, so there is time to react. The body moves that point.
@@ -489,10 +490,13 @@ function scrapeTail(bike, T, v, dt) {
 /** Pitch acceleration by gravity about the one wheel the bike stands on. Rider weight stays out: the player steers with it. */
 const tipping = (wheel, g) => g * tmp.crossVectors(wheel.arm, wheel.n).dot(S) / (PITCH_INERTIA + wheel.arm.lengthSq());
 
-/** Pitches the bike about that wheel, so the push does not lift it off the ground. */
+/** Pitches the bike about that wheel, so the push does not lift it off the ground. On the rear wheel it can stop the bike, never roll it backwards: there is nothing to push against. */
 function swing(bike, wheel, by) {
   bike.rates.pitch += by;
   bike.vel.addScaledVector(tmp2.crossVectors(wheel.arm, S), by);
+  if (wheel !== bike.wheels.rear) return;
+  const v = bike.vel.dot(wheel.t), push = by * tmp2.dot(wheel.t);
+  if (v < 0 && push < 0) bike.vel.addScaledVector(wheel.t, min(-v, -push));
 }
 
 /** Applies one contact's load, lengthways and sideways force, and the pitch torque of the first two. */
