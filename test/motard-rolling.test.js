@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { BONE } from '../src/bones.js';
 import { HEAD, HUB_FRONT, HUB_REAR, SCALE, SHOCK_LOW, SHOCK_TOP } from '../src/fit.js';
+import { LIVERY, PARTS, SHAPES, paintOf } from '../src/livery.js';
 import { SURFACE } from '../src/look.js';
 import { CROWN, RAKE, TUNING, WHEEL_RADIUS } from '../src/physics.js';
 import { addBody } from '../src/motard-body.js';
@@ -65,4 +66,36 @@ test('fork and shock stay joined over the whole stroke', () => {
 test('lines bend between the right bones', () => {
   const pairs = new Set(verts.filter((v) => v.share > 0 && v.share < 255).map((v) => `${v.bone} ${v.second}`));
   assert.deepEqual(pairs, new Set([['steer', 'lower'], ['steer', 'chassis'], ['chassis', 'swing']].map(([a, b]) => `${BONE[a]} ${BONE[b]}`)));
+});
+
+test('every wheel one can choose turns clear of the brakes, joins hub and rim, and stays in the budget', () => {
+  const [, , designs] = SHAPES.Wheels.frontWheel;
+  try {
+    for (const shape of Object.keys(designs)) for (const fine of [0, 1]) {
+      LIVERY.shape = { frontWheel: shape, rearWheel: shape };
+      const g = Builder(); g.fine = fine; addRolling(g);
+      const { vertices, indices, casters, owners } = g.mesh(), f = new Float32Array(vertices), ids = new Uint8Array(vertices);
+      assert.ok(indices.length / 3 < 60000 && casters / 3 < 25000 + fine * 5000, `${shape}: ${indices.length / 3} triangles, ${casters / 3} cast a shadow`);
+      for (const [bone, held, hub] of [['front', 'lower', HUB_FRONT], ['rear', 'swing', HUB_REAR]]) {
+        const of = (part, bone) => { const out = []; owners.forEach((o, t) => { if (PARTS[o - 1] === part) for (let k = 0; k < 3; k++) { const v = indices[t * 3 + k]; if (ids[v * 28 + 25] === BONE[bone]) out.push([Math.abs(f[v * 7]), Math.hypot(f[v * 7 + 1] - hub.y, f[v * 7 + 2] - hub.z)]); } }); return out; };
+        const spokes = of(`${bone}Spokes`, bone), brake = of('calipers', held), r = spokes.map((p) => p[1]), near = Math.min(...brake.map((p) => p[1]));
+        assert.ok(Math.min(...r) < 0.067 * SCALE && Math.max(...r) > 0.184 * SCALE && Math.max(...r) < 0.2159 * SCALE, `${shape} ${bone}: from ${Math.min(...r)} to ${Math.max(...r)}`);
+        const wide = Math.max(...spokes.filter((p) => p[1] > near - 0.005).map((p) => p[0])), gap = Math.min(...brake.map((p) => p[0])) - wide;
+        assert.ok(gap > 0.004, `${shape} ${bone}: ${(gap * 1000).toFixed(1)} mm to the caliper`);
+      }
+    }
+  } finally { LIVERY.shape = {}; }
+});
+
+test('a cast wheel has one colour until its spokes get their own', () => {
+  try {
+    LIVERY.paint = { rearRim: 0x123456 };
+    const wire = [paintOf('rearSpokes'), paintOf('rearHub')];
+    LIVERY.shape = { rearWheel: 'five' };
+    assert.deepEqual([paintOf('rearSpokes'), paintOf('rearHub'), paintOf('frontSpokes')], [0x123456, 0x123456, wire[0]]);
+    LIVERY.paint.rearSpokes = 0xffffff;
+    assert.equal(paintOf('rearSpokes'), 0xffffff);
+    LIVERY.shape = {}; delete LIVERY.paint.rearSpokes;
+    assert.deepEqual([paintOf('rearSpokes'), paintOf('rearHub')], wire);
+  } finally { LIVERY.shape = {}; LIVERY.paint = {}; }
 });

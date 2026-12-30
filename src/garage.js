@@ -1,13 +1,13 @@
-// The page of the menu that paints the bike: its parts by group, a palette, and the bike itself, to turn, to zoom and to click on.
-import { BIKE, css, paintOf } from './livery.js';
+// The page of the menu that changes the bike: the shapes of its pieces, its parts by group, a palette, and the bike itself, to turn, to zoom and to click on.
+import { BIKE, SHAPES, css, paintOf, shapeOf } from './livery.js';
 
 const TURN = 0.008, STEP = 0.2, CLOSER = 0.9, CLICK = 5; // rad per pixel dragged; rad per key press; zoom per key press or notch of the wheel; px a click may wander
 const KEYS = { KeyJ: [-STEP, 0, 1], KeyL: [STEP, 0, 1], KeyI: [0, STEP / 2, 1], KeyK: [0, -STEP / 2, 1], KeyU: [0, 0, CLOSER], KeyO: [0, 0, 1 / CLOSER] };
 const SETTLE = 120; // ms the choice rests on a part before the bike turns to it: one may be on the way to another
 
-/** box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. colors(): those chosen so far; choose(colors): the new ones. */
-export function createGarage(box, page, palette, studio, colors, choose) {
-  const $ = (id) => document.getElementById(id), rows = [], make = (tag, own) => Object.assign(document.createElement(tag), own);
+/** box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. now(): the settings so far; choose({ colors }) or choose({ shapes }): new ones. */
+export function createGarage(box, page, palette, studio, now, choose) {
+  const $ = (id) => document.getElementById(id), rows = [], pieces = [], make = (tag, own) => Object.assign(document.createElement(tag), own);
   let first, chosen = null, wait = 0, held = null;
 
   function add(list, fold, label, parts, title = label) {
@@ -23,6 +23,15 @@ export function createGarage(box, page, palette, studio, colors, choose) {
     const summary = make('summary', { textContent: group });
     first ??= summary;
     fold.append(summary, list);
+    for (const [piece, [label, part, shapes]] of Object.entries(SHAPES[group] ?? {})) {
+      const line = make('label', { className: 'shape' }), input = make('select', {});
+      for (const [value, text] of Object.entries(shapes)) input.append(make('option', { value, text }));
+      line.append(label, input);
+      list.append(line);
+      input.addEventListener('change', () => choose({ shapes: { ...now().shapes, [piece]: input.value } }));
+      input.addEventListener('focus', () => studio.look([part]));
+      pieces.push({ piece, input, names: Object.keys(shapes) });
+    }
     add(list, fold, 'All of these', Object.keys(parts), `${group}: all`);
     for (const [part, [label]] of Object.entries(parts)) add(list, fold, label, [part]);
     $('parts').append(fold);
@@ -36,6 +45,7 @@ export function createGarage(box, page, palette, studio, colors, choose) {
   }
 
   function fill() {
+    for (const { piece, input } of pieces) input.value = shapeOf(piece);
     for (const { parts, input } of rows) input.value = css(paintOf(parts[0]));
     $('partName').textContent = chosen ? chosen.title : 'Choose a part';
     $('paintbox').hidden = !chosen;
@@ -52,14 +62,14 @@ export function createGarage(box, page, palette, studio, colors, choose) {
   }
   /** color: 0xrrggbb, or null for the part's own. */
   function paint(color, row = chosen) {
-    const next = { ...colors() };
+    const next = { ...now().colors };
     for (const part of row.parts) if (color === null) delete next[part]; else next[part] = color;
     clearTimeout(wait);
-    choose(next);
+    choose({ colors: next });
     fill();
   }
   $('ownPart').addEventListener('click', () => paint(null));
-  $('ownBike').addEventListener('click', () => paint(null, { parts: Object.values(BIKE).flatMap(Object.keys) }));
+  $('ownBike').addEventListener('click', () => { choose({ shapes: {} }); paint(null, { parts: Object.values(BIKE).flatMap(Object.keys) }); });
 
   // ---- the bike ---- the pointer's events beside the page land on the dialog
   const outside = (e) => !page.hidden && e.target === box && e.clientX > box.offsetWidth;
@@ -88,8 +98,15 @@ export function createGarage(box, page, palette, studio, colors, choose) {
     fill,
     /** Where the page starts. */
     focus() { first.focus(); },
-    /** The next colour of the palette for the part this field belongs to; false when it is no part's. */
+    /** The next shape or colour of the palette for the piece or part this field belongs to; false when it is of neither. */
     step(el, by) {
+      const one = pieces.find((p) => p.input === el);
+      if (one) {
+        const { names, piece } = one;
+        choose({ shapes: { ...now().shapes, [piece]: names[(names.indexOf(shapeOf(piece)) + by + names.length) % names.length] } });
+        fill();
+        return true;
+      }
       const row = rows.find((r) => r.input === el);
       if (!row) return false;
       const at = palette.indexOf(paintOf(row.parts[0]));

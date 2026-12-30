@@ -22,7 +22,8 @@ export function createMenu(settings, change, studio, show) {
     swatches.push({ key, input });
   }
 
-  const garage = createGarage(box, pages[2], PALETTE, studio, () => settings.colors, (colors) => apply({ ...settings, colors }));
+  const garage = createGarage(box, pages[2], PALETTE, studio, () => settings, (chosen) => apply({ ...settings, ...chosen }));
+  const turns = (el) => el.type === 'color' || el.type === 'select-one'; // what left and right change
 
   const stops = () => [...box.querySelectorAll('button, input, select, summary')].filter((el) => el.offsetParent && el.tabIndex !== -1 && !el.closest?.('details:not([open]) > div'));
   function open(page) {
@@ -76,12 +77,12 @@ export function createMenu(settings, change, studio, show) {
   $('resume').addEventListener('click', () => box.close());
   for (const i of [1, 2]) doors[i].addEventListener('click', () => open(pages[i]));
   for (const id of ['back', 'painted']) $(id).addEventListener('click', back);
-  $('defaults').addEventListener('click', () => { apply({ ...clean(), colors: Object.fromEntries(Object.entries(settings.colors).filter(([key]) => PARTS.includes(key))) }); fill(); }); // the bike has a button of its own
+  $('defaults').addEventListener('click', () => { apply({ ...clean(), shapes: settings.shapes, colors: Object.fromEntries(Object.entries(settings.colors).filter(([key]) => PARTS.includes(key))) }); fill(); }); // the bike has a button of its own
   box.addEventListener('cancel', (e) => { e.preventDefault(); back(); }); // the browser's own Escape, when nothing on the page has the focus
   box.addEventListener('close', () => show(false));
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && (e.target.type === 'color' || e.target === graphics)) step(e.target, side); else if (pages[2].hidden || !garage.key(e.code)) return;
+    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && turns(e.target)) step(e.target, side); else if (pages[2].hidden || !garage.key(e.code)) return;
     e.preventDefault(); e.stopPropagation(); // or the Escape that closes the menu would also reach the game, which opens it
   });
 
@@ -105,7 +106,7 @@ export function createMenu(settings, change, studio, show) {
       if (reset) return back();
       if (!pages[2].hidden) garage.update(controls, dt);
       const el = document.activeElement, way = `${nav.x},${nav.y}`;
-      if (ok) { if (el.type === 'color' || el === graphics) step(el, 1); else if (el.type !== 'text') el.click(); }
+      if (ok) { if (turns(el)) step(el, 1); else if (el.type !== 'text') el.click(); }
       if (way !== held) { held = way; wait = FIRST_REPEAT; } else if ((wait -= dt) > 0) return; else wait = REPEAT;
       if (nav.y) move(-nav.y); else if (nav.x) step(el, nav.x);
     },

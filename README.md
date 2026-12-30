@@ -27,7 +27,7 @@ A slow wheelie in small circles: roll at walking pace, pop the clutch with the w
 
 ## Your own bike
 
-Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers.
+Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. Front and rear wheel come in five shapes each; they change the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers.
 
 The settings change the rider's colours, the number, the name on both, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. The browser remembers them.
 
@@ -78,7 +78,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `src/` | |
 |---|---|
 | `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, controls |
-| `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
+| `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `sound.js` | engine, tyres, wind and impacts |

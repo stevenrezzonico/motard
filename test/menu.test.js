@@ -49,7 +49,7 @@ test('the whole menu by gamepad: move, choose, change to the side, back, close',
   const press = (controls) => { menu.update({ ...REST, ...controls }, 1 / 60); menu.update(REST, 1 / 60); };
   const list = ['resume', 'toSettings', 'number', 'graphics', 'back'].map((id) => Object.assign(el(id), { offsetParent: {} }));
   el('menu').querySelectorAll = () => list;
-  Object.assign(el('graphics'), { options: ['auto', 'fast', 'high'].map((value) => ({ value })), selectedIndex: 0 });
+  Object.assign(el('graphics'), { type: 'select-one', options: ['auto', 'fast', 'high'].map((value) => ({ value })), selectedIndex: 0 });
   Object.defineProperty(el('graphics'), 'value', { get() { return this.options[this.selectedIndex].value; }, set(v) { this.selectedIndex = this.options.findIndex((o) => o.value === v); } });
   menu.open();
   press({ nav: { x: 0, y: -1 } }); assert.equal(at(), 'toSettings');
@@ -88,10 +88,13 @@ test("the bike's page paints one part, a whole group and what was clicked on the
   const at = { target: elements.menu, clientX: 700, clientY: 200, preventDefault: none };
   elements.menu.on.pointerdown(at); elements.menu.on.pointerup(at);
   assert.deepEqual([elements.partName.textContent, document.activeElement === input('cases')], ['Cases', true]);
+  const rear = made.select[1]; rear.focus(); rear.type = 'select-one'; menu.update({ nav: { x: -1, y: 0 } }, 1 / 60); menu.update({ nav: { x: 0, y: 0 } }, 1 / 60);
+  assert.deepEqual([now.shapes, rear.value], [{ rearWheel: 'disc' }, 'disc'], 'one back from the first is the last');
+  made.select[0].value = 'five'; made.select[0].on.change(); assert.deepEqual(now.shapes, { rearWheel: 'disc', frontWheel: 'five' });
   made.button[4].on.click(); assert.equal(now.colors.cases, 0xd4141c);
   elements.ownPart.on.click(); assert.ok(!('cases' in now.colors) && now.colors.tank === 7);
-  elements.defaults.on.click(); assert.deepEqual([now.colors.suit, now.colors.tank], [undefined, 7], "the settings' own button leaves the bike alone");
-  elements.ownBike.on.click(); assert.deepEqual(now.colors, {});
+  elements.defaults.on.click(); assert.deepEqual([now.colors.suit, now.colors.tank, now.shapes.frontWheel], [undefined, 7, 'five'], "the settings' own button leaves the bike alone");
+  elements.ownBike.on.click(); assert.deepEqual([now.colors, now.shapes], [{}, {}]);
   elements.painted.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
 });

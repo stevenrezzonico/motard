@@ -3,9 +3,10 @@
 import { TAU, rad, mix, sstep, add, sub, mul, norm, mm, Tr, Rx, Ry, Rz, ID, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { DRAWN, FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
-import { plateUV, tyreUV } from './livery.js';
+import { plateUV, shapeOf, tyreUV } from './livery.js';
 import { mat } from './look.js';
 import { BRAKE, DUST, LUBE, around, banjo, block, bolt, dusty, spatter, tie, weld } from './motard-parts.js';
+import { CAST } from './motard-wheels.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 
 const { sin, cos, abs, PI, hypot, atan2 } = Math;
@@ -22,7 +23,7 @@ const FENDER = mat('paint', 'fender'), GUARD = mat('plastic', 'guards'), PLATE =
 const ARM_CAST = mat('anod', 'swingarm'), BLOCK = mat('anod', 'blocks'), SLIDER = mat('paint', 'sliders'), GUIDE = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
 const SHOCK = mat('anod', 'shock'), SHOCK_FOOT = mat('bright', 0x54575b, 'shock'), SHOCK_CAP = mat('bright', 0x7d6a45, 'shock'), SHOCK_ROD = mat('chrome', 0xc4c6c9, 'shock'), SPRING = mat('paint', 'spring');
 const OUTER = mat('anod', 'fork'), WIPER = mat('rubber', 0x111112, 'fork'), CHROME = mat('chrome', 'stanchions'), FORK_CAP = mat('anod', 'forkCaps'), CLAMP = mat('anod', 'clamps'), FOOT = mat('anod', 'forkFeet');
-const RIMS = [mat('anod', 'rearRim'), mat('anod', 'frontRim')], SPOKES = [mat('bright', 'rearSpokes'), mat('bright', 'frontSpokes')], NIPPLES = [mat('bright', 0x7d8184, 'rearSpokes'), mat('bright', 0x7d8184, 'frontSpokes')], HUBS = [mat('bright', 'rearHub'), mat('bright', 'frontHub')], TYRE = mat('tyre', 0xffffff, 'tyres'); // rear, front
+const RIMS = [mat('anod', 'rearRim'), mat('anod', 'frontRim')], SPOKES = [mat('bright', 'rearSpokes'), mat('bright', 'frontSpokes')], NIPPLES = [mat('bright', 0x7d8184, 'rearSpokes'), mat('bright', 0x7d8184, 'frontSpokes')], HUBS = [mat('bright', 'rearHub'), mat('bright', 'frontHub')], CASTINGS = [mat('anod', 'rearSpokes'), mat('anod', 'frontSpokes')], TYRE = mat('tyre', 0xffffff, 'tyres'); // rear, front
 const DISCS = mat('bright', 'discs'), CARRIERS = [mat('bright', 0x54575b, 'carriers'), mat('anod', 'carriers')], SPROCKET = mat('anod', 'sprocket'), GEAR = mat('bright', 0x7d8184, 'sprocket');
 const BAR = mat('anod', 'bar'), BAR_PAD = mat('rubber', 'barPad'), GRIP = mat('rubber', 'grips'), GRIP_END = mat('metal', 0x8b8d8f, 'grips'), LEVER = mat('bright', 'levers'), SWITCH = mat('plastic', 'switches'), MASTER = mat('anod', 0x1d1e21, 'switches'), BANJO = mat('bright', 0x7d6a45, 'switches');
 const CALIPER = mat('anod', 'calipers'), CALIPER_REAR = mat('anod', 0x1d1e21, 'calipers'), BRACKET = mat('anod', 0x26282b, 'calipers'), PISTON = mat('bright', 0x54575b, 'calipers'), PAD = mat('rubber', 0x18191a, 'calipers');
@@ -142,17 +143,23 @@ function wheel(g, front) {
   if (g.fine) { g.dirt().set(WEIGHT); for (let i = 0; i < 4; i++) { const a = 2.2 + i * 0.062; g.in(mm(Rz(a), Tr(h - 0.0265, 0, -z * 0.52), Ry(0.25)), () => block(g, 0.004, 0.0105, 0.017)); } } // balance weights
   g.dirt(DUST, () => 0.12);
   // hub
-  const hr = front ? 0.040 : 0.062, hz = front ? 0.036 : 0.046, b = front ? 0.020 : 0.034;
-  const flange = [[0.013, hz + 0.022], [b + 0.006, hz + 0.022], [b + 0.008, hz + 0.008], [hr - 0.004, hz + 0.004], [hr + 0.006, hz + 0.002], [hr + 0.006, hz - 0.004], [hr - 0.004, hz - 0.007], [b + 0.004, hz - 0.020]];
-  g.casts(true).set(HUBS[+front]).lathe([...flange.map(([r, w]) => [r, -w]), [b, 0], ...flange.reverse()], 20);
-  g.casts(false);
-  // spokes, laced three-cross, with nipples
-  around(SPEC.spokes, (a, i) => {
-    const s = i % 2 ? 1 : -1, k = (i >> 1) % 2 ? 1 : -1, p = [...polar(hr, a + k * rad(front ? 66 : 58)), s * (hz - 0.001 + k * 0.0035)], q = [...polar(h - 0.030, a), s * z * 0.13], d = norm(sub(p, q));
-    g.set(SPOKES[+front]).tube([p, q], 0.0021, { seg: 4, caps: false });
-    g.set(NIPPLES[+front]).in(aim(add(q, mul(d, -0.004)), d), () => g.lathe([[0.0040, 0], [0.0036, 0.013], [0.0026, 0.0145]], 5));
-  });
-  g.set(STEEL).rod([0.030 - h, 0, 0.006], [0.056 - h, 0, 0.006], 0.0032, 6, 0); g.set(VALVE).rod([0.054 - h, 0, 0.006], [0.066 - h, 0, 0.006], 0.0046, 6, 0); // valve
+  const hr = front ? 0.040 : 0.062, hz = front ? 0.036 : 0.046, b = front ? 0.020 : 0.034, end = [[0.013, hz + 0.022], [b + 0.006, hz + 0.022], [b + 0.008, hz + 0.008]], shape = shapeOf(front ? 'frontWheel' : 'rearWheel');
+  if (shape === 'wire') {
+    const flange = [...end, [hr - 0.004, hz + 0.004], [hr + 0.006, hz + 0.002], [hr + 0.006, hz - 0.004], [hr - 0.004, hz - 0.007], [b + 0.004, hz - 0.020]];
+    g.casts(true).set(HUBS[+front]).lathe([...flange.map(([r, w]) => [r, -w]), [b, 0], ...flange.reverse()], 20);
+    g.casts(false);
+    // spokes, laced three-cross, with nipples
+    around(SPEC.spokes, (a, i) => {
+      const s = i % 2 ? 1 : -1, k = (i >> 1) % 2 ? 1 : -1, p = [...polar(hr, a + k * rad(front ? 66 : 58)), s * (hz - 0.001 + k * 0.0035)], q = [...polar(h - 0.030, a), s * z * 0.13], d = norm(sub(p, q));
+      g.set(SPOKES[+front]).tube([p, q], 0.0021, { seg: 4, caps: false });
+      g.set(NIPPLES[+front]).in(aim(add(q, mul(d, -0.004)), d), () => g.lathe([[0.0040, 0], [0.0036, 0.013], [0.0026, 0.0145]], 5));
+    });
+  } else {
+    g.casts(true).set(CASTINGS[+front]).lathe([...end.map(([r, w]) => [r, -w]), [hr - 0.002, -hz], [hr - 0.002, hz], ...end.reverse()], 24);
+    CAST[shape](g, { from: hr - 0.006, to: h - 0.0265, hub: hz - 0.006, rim: z * 0.36 });
+    g.casts(false);
+  }
+  if (shape !== 'disc') { g.set(STEEL).rod([0.030 - h, 0, 0.006], [0.056 - h, 0, 0.006], 0.0032, 6, 0); g.set(VALVE).rod([0.054 - h, 0, 0.006], [0.066 - h, 0, 0.006], 0.0046, 6, 0); } // valve
   g.dirt().in(Tr(0, 0, front ? -0.0700 : 0.0900), () => brakeDisc(g, front));
   if (front) { g.set(HUBS[1]); for (const s of [-1, 1]) g.in(s < 0 ? Ry(PI) : ID, () => g.lathe([[0.026, 0.052], [0.022, 0.075], [0.013, 0.075]], 14)); } else sprocket(g);
 }

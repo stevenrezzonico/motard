@@ -1,11 +1,11 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
 import { wearTyre } from './tyre-wear.js';
 
-/** The colours of the rider, the race number and the name, and what the player changed on the bike: paint, a colour for each part of BIKE that has another than its own. Black on black, unless the player chose otherwise (settings.js). */
+/** The colours of the rider, the race number and the name, and what the player changed on the bike: paint, a colour for each part of BIKE that has another than its own; shape, one for each piece of SHAPES that has another than its first. Black on black, unless the player chose otherwise (settings.js). */
 export const LIVERY = {
   light: 0xf2f1ec, // numbers and letters, on the rider and the bike
   suit: 0x191a1d, panel: 0x303338, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x232427, lens: 0x3a78ff, slider: 0x44474c, boot: 0x1b1c1f,
-  number: '45', name: 'MOTARD', paint: {},
+  number: '45', name: 'MOTARD', paint: {}, shape: {},
 };
 const BODY = 0x0c0d0f, DARK = 0x050506, BLACK = 0x131415, CARBON = 0x141517, CAST = 0x26282b, ANO = 0x2a2c30, TRIM = 0x54575b;
 /** Every part of the bike that takes a colour, as the editor lists them: [what it is called, its own colour or an entry of LIVERY]. Gloss, grain and a few shades of grey keep the shapes apart. */
@@ -20,11 +20,20 @@ export const BIKE = {
   Exhaust: { header: ['Header', 0x7b6f63], shield: ['Heat shield', CARBON], can: ['Silencer', 0x3a3c40], canEnds: ['Silencer ends', CARBON] },
   Controls: { bar: ['Handlebar', 0x131417], barPad: ['Bar pad', 0x18191a], grips: ['Grips', 0x141415], levers: ['Levers', TRIM], switches: ['Switches', BLACK], calipers: ['Calipers', ANO], pegs: ['Foot pegs', ANO], pedals: ['Pedals', TRIM], bolts: ['Bolts, axles', 0xa3a6a9] },
 };
+const WHEELS = { wire: 'Wire spokes', five: 'Five spokes', three: 'Three spokes', fork: 'Y spokes', disc: 'Closed disc' };
+/** The pieces that come in several shapes, by the group of BIKE they are listed with: [what the piece is called, the part to look at, its shapes]. The first shape is the bike's own. */
+export const SHAPES = {
+  Wheels: { frontWheel: ['Front wheel', 'frontRim', WHEELS], rearWheel: ['Rear wheel', 'rearRim', WHEELS] },
+};
+const FIRST = Object.fromEntries(Object.values(SHAPES).flatMap(Object.entries).map(([piece, [, , shapes]]) => [piece, Object.keys(shapes)[0]]));
+/** The shape of a piece. */
+export const shapeOf = (piece) => LIVERY.shape[piece] ?? FIRST[piece];
 const OWN = Object.fromEntries(Object.values(BIKE).flatMap(Object.entries).map(([part, [, color]]) => [part, color]));
 /** Their names. The mesh builder's owners count from 1 in this order. */
 export const PARTS = Object.keys(OWN);
 /** The colour of a part. own: where a piece of it is not the colour of the rest, until the player paints the part. */
-export const paintOf = (part, own = OWN[part]) => LIVERY.paint[part] ?? LIVERY[own] ?? own;
+export const paintOf = (part, own = OWN[part]) => LIVERY.paint[part] ?? (CASTING[part] && shapeOf(`${CASTING[part]}Wheel`) !== 'wire' ? paintOf(`${CASTING[part]}Rim`) : LIVERY[own] ?? own);
+const CASTING = { frontSpokes: 'front', frontHub: 'front', rearSpokes: 'rear', rearHub: 'rear' }; // one piece with the rim in a cast wheel
 
 // Each glyph is a few polylines, cap height 1, baseline at 0, about 0.65 wide.
 const GLYPH = {
