@@ -1,4 +1,5 @@
-// The bike on show for the editor: upright at the start place and without its rider, turned and zoomed by hand, with every part to point at.
+// The bike on show for its editor, upright at the start place and without its rider, or the rider on it for the other one: turned and zoomed by hand, with every part to point at.
+import { createBikeModel } from './bike.js';
 import { bones, BONE } from './bones.js';
 import { LIVERY, PARTS, paintOf } from './livery.js';
 import { SUN } from './look.js';
@@ -7,15 +8,19 @@ import { createBike } from './physics.js';
 const { atan2, cos, exp, hypot, max, min, sign, sin, tan, PI } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
 const PAINTED_ON = { stripes: 'shroud', end: 'shroud', name: 'shroud', line: 'side', field: 'side', number: 'side', letters: 'tyres', seams: 'seat', lamp: 'plate' }; // parts that are no shape of their own, or not on every bike, and where one sees them then
-const WHOLE = { x: 0, y: 0, z: 0, size: 1.1 }, FAR = [0.7, 4.5], TILT = [-0.12, 1.45], FOV = 40; // m from the middle of the bike; m; rad; degrees
+const WHOLE = { bike: { x: 0, y: 0, z: 0, size: 1.1 }, rider: { x: 0, y: 0.32, z: -0.1, size: 1.1 } }, SETTLED = 90; // pictures until the rider sits still
+const FAR = [0.7, 4.5], TILT = [-0.12, 1.45], FOV = 40; // m from the middle of the bike; m; rad; degrees
 const FLASH = 0xff5a14, OTHER = 0xffffff, SHINE = 260; // ms a part lights up when it is chosen
 
-/** Every corner of the mesh where its bone has it now: { mesh, at }, three numbers a vertex. */
+/** Every corner of the mesh where its bones have it now: { mesh, at }, three numbers a vertex. */
 export function posed(mesh) {
   const p = new Float32Array(mesh.vertices), ids = new Uint8Array(mesh.vertices), n = p.length / 7, at = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const x = p[i * 7], y = p[i * 7 + 1], z = p[i * 7 + 2], o = ids[i * 28 + 25] * 12;
-    for (let r = 0; r < 3; r++) at[i * 3 + r] = bones[o + r * 4] * x + bones[o + r * 4 + 1] * y + bones[o + r * 4 + 2] * z + bones[o + r * 4 + 3];
+    const x = p[i * 7], y = p[i * 7 + 1], z = p[i * 7 + 2], k = i * 28 + 25, share = ids[k + 2] / 255;
+    for (let b = 0; b < (share ? 2 : 1); b++) {
+      const o = ids[k + b] * 12, much = b ? share : 1 - share;
+      for (let r = 0; r < 3; r++) at[i * 3 + r] += much * (bones[o + r * 4] * x + bones[o + r * 4 + 1] * y + bones[o + r * 4 + 2] * z + bones[o + r * 4 + 3]);
+    }
   }
   return { mesh, at };
 }
@@ -37,42 +42,48 @@ export function hit({ mesh: { indices, owners }, at }, from, way) {
   return PARTS[owner - 1];
 }
 
-/** Where a part lies: { x, y, z, size }, its middle and half its length. */
+/** Where a part lies: { x, y, z, size, out }, its middle, half its length, and the way it looks: [x, y, z], 1 long for a flat piece and 0 for one that is the same all round. */
 export function place({ mesh: { indices, owners }, at }, part) {
-  const drawn = PARTS.indexOf(part) + 1, owner = owners.includes(drawn) ? drawn : PARTS.indexOf(PAINTED_ON[part]) + 1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  owners.forEach((o, t) => { if (o === owner) for (let k = 0; k < 9; k++) { const x = at[indices[t * 3 + (k / 3 | 0)] * 3 + k % 3]; lo[k % 3] = min(lo[k % 3], x); hi[k % 3] = max(hi[k % 3], x); } });
+  const drawn = PARTS.indexOf(part) + 1, owner = owners.includes(drawn) ? drawn : PARTS.indexOf(PAINTED_ON[part]) + 1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], out = [0, 0, 0];
+  let area = 0;
+  owners.forEach((o, t) => {
+    if (o !== owner) return;
+    const [a, b, c] = [0, 1, 2].map((i) => at.subarray(indices[t * 3 + i] * 3, indices[t * 3 + i] * 3 + 3));
+    for (const p of [a, b, c]) for (let k = 0; k < 3; k++) { lo[k] = min(lo[k], p[k]); hi[k] = max(hi[k], p[k]); }
+    const n = [0, 1, 2].map((k) => { const i = (k + 1) % 3, j = (k + 2) % 3; return (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]); });
+    area += hypot(...n); n.forEach((v, k) => { out[k] += v; });
+  });
   const [x, y, z] = lo.map((a, i) => (a + hi[i]) / 2);
-  return { x, y, z, size: hypot(...lo.map((a, i) => hi[i] - a)) / 2 };
+  return { x, y, z, size: hypot(...lo.map((a, i) => hi[i] - a)) / 2, out: out.map((v) => v / area) };
 }
 
+/** model: of the bike that is ridden, which goes back to its place when the show is over. */
 export function createStudio(scene, model) {
-  const bike = createBike(), { x: X, y: Y, z: Z } = bike.pos, home = 2 * atan2(bike.quat.y, bike.quat.w); // which way it stands
+  const bike = createBike(), still = createBikeModel(), { x: X, y: Y, z: Z } = bike.pos, home = 2 * atan2(bike.quat.y, bike.quat.w); // which way it stands
   const goal = { x: 0, y: 0, z: 0, turn: sin(atan2(SUN.x, SUN.z) - home) < 0 ? -0.95 : 0.95, tilt: 0.16, far: 3.3 }, now = { ...goal };
-  let on = false, bare, seen; // bare: the mesh `seen` was made from
+  let on = '', bare, seen; // bare: the mesh `seen` was made from
   const mesh = () => { if (bare !== scene.movers) seen = posed(bare = scene.movers); return seen; };
 
   return {
-    get on() { return on; },
-    /** Puts the bike there, or gives the place back to the one that is ridden. */
-    show(yes, ridden) {
-      if (on === yes) return;
-      on = yes;
-      model.update(yes ? bike : ridden, 0);
-      scene.bare(yes);
+    get on() { return !!on; },
+    /** what: 'bike', 'rider', or '' to give the place back to the one that is ridden. */
+    show(what, ridden) {
+      if (on === what) return;
+      on = what;
+      if (on) { for (let i = 0; i < SETTLED; i++) still.update(bike, 1 / 60); Object.assign(goal, WHOLE[on]); seen = bare = undefined; } else model.update(ridden, 0);
+      scene.bare(on === 'bike');
     },
     turn(around, up) { goal.turn += around; goal.tilt = clamp(goal.tilt + up, ...TILT); },
     zoom(by) { goal.far = clamp(goal.far * by, ...FAR); },
     /** Goes to where one sees these parts. */
     look(parts) {
-      const at = parts.length > 1 ? WHOLE : place(mesh(), parts[0]);
-      if (at !== WHOLE) { // from the world into the bike's own directions
-        const x = at.x - X, z = at.z - Z;
-        Object.assign(at, { x: x * cos(home) - z * sin(home), y: at.y - Y, z: x * sin(home) + z * cos(home) });
-      }
-      const share = clamp(1.25 - at.size, 0, 0.9), side = Math.abs(at.x) > 0.03 ? sign(at.x) : sign(sin(goal.turn)) || 1;
-      Object.assign(goal, { x: at.x * share, y: at.y * share, z: at.z * share, far: clamp(at.size * 3.2 + 0.7, 1.1, 3.3), tilt: 0.16 });
-      if (at === WHOLE) return;
-      const turn = atan2(side, clamp(at.z * 1.4, -1, 1));
+      const whole = WHOLE[on || 'bike'], own = (x, z) => [x * cos(home) - z * sin(home), x * sin(home) + z * cos(home)]; // from the world into the bike's own directions
+      if (parts.length > 1) return void Object.assign(goal, whole, { far: 3.3, tilt: 0.16 });
+      const { x: px, y: py, z: pz, size, out } = place(mesh(), parts[0]), [x, z] = own(px - X, pz - Z), y = py - Y, [ox, oz] = own(out[0], out[2]);
+      const share = clamp(1.25 - size, 0, 0.9), side = Math.abs(x) > 0.03 ? sign(x) : sign(sin(goal.turn)) || 1, to = (a, b) => b + (a - b) * share;
+      Object.assign(goal, { x: to(x, whole.x), y: to(y, whole.y), z: to(z, whole.z), far: clamp(size * 3.2 + 0.7, 1.1, 3.3), tilt: 0.16 });
+      let turn = atan2(side, clamp(z * 1.4, -1, 1));
+      if (on === 'rider' && hypot(ox, oz) > 0.25) { turn = atan2(ox, oz); goal.tilt = clamp(out[1] * 0.7, 0.05, 0.6); } // to a number on the back from behind
       goal.turn += atan2(sin(turn - goal.turn), cos(turn - goal.turn)); // the short way round
     },
     /** Lights parts up for a moment. */

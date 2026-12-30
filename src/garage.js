@@ -1,17 +1,17 @@
-// The page of the menu that changes the bike: the shapes of its pieces, its parts by group, a palette, and the bike itself, to turn, to zoom and to click on.
-import { BIKE, SHAPES, css, paintOf, shapeOf } from './livery.js';
+// A page of the menu that changes the bike or the rider: the shapes of the pieces, the parts by group, a palette, and the bike or the rider itself, to turn, to zoom and to click on.
+import { SHAPES, css, paintOf, shapeOf } from './livery.js';
 
 const TURN = 0.008, STEP = 0.2, CLOSER = 0.9, CLICK = 5; // rad per pixel dragged; rad per key press; zoom per key press or notch of the wheel; px a click may wander
 const KEYS = { KeyJ: [-STEP, 0, 1], KeyL: [STEP, 0, 1], KeyI: [0, STEP / 2, 1], KeyK: [0, -STEP / 2, 1], KeyU: [0, 0, CLOSER], KeyO: [0, 0, 1 / CLOSER] };
 const MIXED = ''; // what the select of a whole set holds while its pieces are of several shapes
-const SETTLE = 120; // ms the choice rests on a part before the bike turns to it: one may be on the way to another
+const SETTLE = 120; // ms the choice rests on a part before the picture turns to it: one may be on the way to another
 
-/** box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. now(): the settings so far; choose({ colors }) or choose({ shapes }): new ones. */
-export function createGarage(box, page, palette, studio, now, choose) {
-  const $ = (id) => document.getElementById(id), rows = [], pieces = [], make = (tag, own) => Object.assign(document.createElement(tag), own);
+/** id: the page's, which the ids of all that is on it begin with. groups: BIKE or RIDER of livery.js. box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. now(): the settings so far; choose({ colors }) or choose({ shapes }): new ones. */
+export function createGarage(id, groups, box, palette, studio, now, choose) {
+  const $ = (name) => document.getElementById(id + name), page = $(''), rows = [], pieces = [], make = (tag, own) => Object.assign(document.createElement(tag), own);
   let first, chosen = null, wait = 0, held = null;
 
-  function add(list, fold, label, parts, title = label) {
+  function add(list, fold, label, parts, title) {
     const line = make('label', {}), input = make('input', { type: 'color' }), row = { parts, title, line, input, fold };
     line.append(label, input);
     list.append(line);
@@ -19,8 +19,8 @@ export function createGarage(box, page, palette, studio, now, choose) {
     input.addEventListener('focus', () => select(row));
     rows.push(row);
   }
-  for (const [group, parts] of Object.entries(BIKE)) {
-    const fold = make('details', { name: 'parts' }), list = make('div', {});
+  for (const [group, parts] of Object.entries(groups)) {
+    const fold = make('details', { name: id }), list = make('div', {});
     const summary = make('summary', { textContent: group });
     first ??= summary;
     fold.append(summary, list);
@@ -37,15 +37,15 @@ export function createGarage(box, page, palette, studio, now, choose) {
       pieces.push({ own: set, input, names });
     }
     add(list, fold, 'All of these', Object.keys(parts), `${group}: all`);
-    for (const [part, [label]] of Object.entries(parts)) add(list, fold, label, [part]);
-    $('parts').append(fold);
+    for (const [part, [label]] of Object.entries(parts)) add(list, fold, label, [part], `${group}: ${label}`);
+    $('Parts').append(fold);
   }
   for (const color of palette) {
     const chip = make('button', { type: 'button', title: css(color), tabIndex: -1 });
     chip.style.background = css(color);
     chip.addEventListener('mousedown', (e) => e.preventDefault()); // the part keeps the focus, for the arrow keys
     chip.addEventListener('click', () => paint(color));
-    $('palette').append(chip);
+    $('Palette').append(chip);
   }
 
   /** The one shape all these pieces have. */
@@ -54,10 +54,10 @@ export function createGarage(box, page, palette, studio, now, choose) {
   function fill() {
     for (const { own, input } of pieces) input.value = worn(own);
     for (const { parts, input } of rows) input.value = css(paintOf(parts[0]));
-    $('partName').textContent = chosen ? chosen.title : 'Choose a part';
-    $('paintbox').hidden = !chosen;
+    $('PartName').textContent = chosen ? chosen.title : 'Choose a part';
+    $('Paintbox').hidden = !chosen;
   }
-  /** by: 'bike' when it was clicked there, where one sees it already. */
+  /** by: 'click' when it was clicked in the picture, where one sees it already. */
   function select(row, by) {
     if (row === chosen) return;
     chosen?.line.classList.remove('on');
@@ -65,7 +65,7 @@ export function createGarage(box, page, palette, studio, now, choose) {
     chosen = row;
     fill();
     clearTimeout(wait);
-    wait = setTimeout(() => { if (by !== 'bike') studio.look(row.parts); studio.flash(row.parts); }, by ? 0 : SETTLE);
+    wait = setTimeout(() => { if (by !== 'click') studio.look(row.parts); studio.flash(row.parts); }, by ? 0 : SETTLE);
   }
   /** color: 0xrrggbb, or null for the part's own. */
   function paint(color, row = chosen) {
@@ -75,10 +75,10 @@ export function createGarage(box, page, palette, studio, now, choose) {
     choose({ colors: next });
     fill();
   }
-  $('ownPart').addEventListener('click', () => paint(null));
-  $('ownBike').addEventListener('click', () => { choose({ shapes: {} }); paint(null, { parts: Object.values(BIKE).flatMap(Object.keys) }); });
+  $('OwnPart').addEventListener('click', () => paint(null));
+  $('OwnAll').addEventListener('click', () => { const mine = pieces.flatMap(({ own }) => own); choose({ shapes: Object.fromEntries(Object.entries(now().shapes).filter(([piece]) => !mine.includes(piece))) }); paint(null, { parts: Object.values(groups).flatMap(Object.keys) }); });
 
-  // ---- the bike ---- the pointer's events beside the page land on the dialog
+  // ---- the bike or the rider ---- the pointer's events beside the page land on the dialog
   const outside = (e) => !page.hidden && e.target === box && e.clientX > box.offsetWidth;
   box.addEventListener('mousedown', (e) => { if (outside(e)) e.preventDefault(); }); // or the part would lose the focus
   box.addEventListener('pointerdown', (e) => { if (outside(e)) { held = { x: e.clientX, y: e.clientY, far: 0 }; box.setPointerCapture(e.pointerId); } });
@@ -95,7 +95,7 @@ export function createGarage(box, page, palette, studio, now, choose) {
     const part = studio.pick(e.clientX / innerWidth, e.clientY / innerHeight), row = rows.find((r) => r.parts.length === 1 && r.parts[0] === part);
     if (!row) return;
     row.fold.open = true;
-    select(row, 'bike');
+    select(row, 'click');
     row.input.focus();
   });
   box.addEventListener('pointercancel', () => { held = null; });
@@ -125,7 +125,7 @@ export function createGarage(box, page, palette, studio, now, choose) {
       studio.turn(around, up); studio.zoom(zoom);
       return true;
     },
-    /** The right stick turns the bike, the triggers zoom. */
+    /** The right stick turns the picture, the triggers zoom. */
     update({ sway = 0, weight = 0, throttle = 0, frontBrake = 0 }, dt) {
       studio.turn(sway * dt * 2.6, weight * dt * 1.6);
       studio.zoom(Math.exp((frontBrake - throttle) * dt * 1.4));

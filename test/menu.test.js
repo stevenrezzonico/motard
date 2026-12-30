@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../src/input.js';
 import { createMenu } from '../src/menu.js';
-import { BIKE, css, paintOf } from '../src/livery.js';
-import { RIDER, clean, wear } from '../src/settings.js';
+import { BIKE, RIDER, css, paintOf } from '../src/livery.js';
+import { clean, wear } from '../src/settings.js';
 
 const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {}, turn() {}, zoom() {} }, none = () => {};
 /** Just enough of a page for the menu: its elements by id, and what listens to the window. */
 function page() {
   const game = {}, elements = {};
-  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { this.on[type] = f; }, append() {}, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
+  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { const first = this.on[type]; this.on[type] = first ? (e) => { first(e); f(e); } : f; }, append() {}, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
   Object.assign(globalThis, { document: { getElementById: (id) => (elements[id] ??= element()), createElement: element }, addEventListener: (type, f) => { game[type] = f; } });
   return { game, elements };
 }
@@ -56,11 +56,8 @@ test('the whole menu by gamepad: move, choose, change to the side, back, close',
   press({ nav: { x: 0, y: 1 } }); press({ nav: { x: 0, y: 1 } }); assert.equal(at(), 'back', 'from the first on to the last');
   el('toSettings').focus(); press({ ok: true });
   assert.ok(!el('settings').hidden && el('paused').hidden);
-  assert.equal(document.activeElement.type, 'color', 'the first colour');
-  const seen = new Set();
-  for (let i = 0; i < 13; i++) { press({ nav: { x: 1, y: 0 } }); assert.ok(Object.values(now.colors).every(Number.isInteger)); seen.add(JSON.stringify(now.colors)); }
-  assert.ok(seen.size >= 12, `${seen.size} colours, round and round`);
-  el('number').focus(); press({ nav: { x: 1, y: 0 } }); assert.equal(+now.number, 0, '999 goes on to 0');
+  assert.equal(at(), 'number');
+  press({ nav: { x: 1, y: 0 } }); assert.equal(+now.number, 0, '999 goes on to 0');
   press({ nav: { x: -1, y: 0 } }); assert.equal(+now.number, 999);
   menu.update({ nav: { x: -1, y: 0 } }, 1 / 60);
   for (let i = 0; i < 60; i++) menu.update({ nav: { x: -1, y: 0 } }, 1 / 60);
@@ -72,22 +69,39 @@ test('the whole menu by gamepad: move, choose, change to the side, back, close',
   wear(clean());
 });
 
+test("the rider's page paints the rider, and its own button leaves the bike alone", () => {
+  const { elements } = page(), made = [], { createElement } = document; let now = clean({ colors: { tank: 7 }, shapes: { tail: 'edge' } }), shown;
+  document.createElement = (tag) => { const el = Object.assign(createElement(), { tag }); made.push(el); return el; };
+  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, studio, (what) => { shown = what; }), rest = { nav: { x: 0, y: 0 } };
+  menu.open(); elements.toWardrobe.on.click();
+  assert.deepEqual([shown, elements.wardrobe.hidden, elements.garage.hidden], ['rider', false, true]);
+  const inputs = made.filter(({ tag, type }) => tag === 'input' && type === 'color'), shell = inputs[inputs.length - Object.values(RIDER).reduce((sum, parts) => sum + 1 + Object.keys(parts).length, 0) + 1], seen = new Set();
+  shell.focus();
+  assert.deepEqual([elements.wardrobePartName.textContent, elements.garagePartName.textContent], ['Helmet: Shell', 'Choose a part']);
+  for (let i = 0; i < 13; i++) { menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update(rest, 1 / 60); assert.ok(Number.isInteger(now.colors.shell)); seen.add(now.colors.shell); }
+  assert.ok(seen.size >= 12, `${seen.size} colours, round and round`);
+  elements.wardrobeOwnAll.on.click();
+  assert.deepEqual([now.colors, now.shapes], [{ tank: 7 }, { tail: 'edge' }]);
+  elements.wardrobeDone.on.click(); assert.ok(!shown && !elements.paused.hidden);
+  wear(clean());
+});
+
 test("the bike's page paints one part, a whole group and what was clicked on the bike, and puts it all back", () => {
-  const { elements } = page(), made = {}, { createElement } = document; let now = clean({ colors: { suit: 5, tank: 7 } }), shown = false;
+  const { elements } = page(), made = {}, { createElement } = document; let now = clean({ colors: { boots: 5, tank: 7 } }), shown;
   document.createElement = (tag) => { const el = createElement(); (made[tag] ??= []).push(el); el.closest = () => null; el.offsetParent = {}; return el; };
   document.getElementById('menu').offsetWidth = 390; elements.menu.setPointerCapture = none; Object.assign(globalThis, { innerWidth: 1000, innerHeight: 500 });
   wear(now);
-  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, { ...studio, pick: () => 'cases' }, (on) => { shown = on; });
-  const input = (part) => made.input[Object.keys(RIDER).length + Object.values(BIKE).flatMap((parts) => [null, ...Object.keys(parts)]).indexOf(part)]; // each group starts with the row for all of it
+  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, { ...studio, pick: () => 'cases' }, (what) => { shown = what; });
+  const input = (part) => made.input[Object.values(BIKE).flatMap((parts) => [null, ...Object.keys(parts)]).indexOf(part)]; // each group starts with the row for all of it
   menu.open(); elements.toGarage.on.click();
-  assert.ok(shown && !elements.garage.hidden && document.activeElement === made.summary[0]);
+  assert.ok(shown === 'bike' && !elements.garage.hidden && document.activeElement === made.summary[0]);
   input('fork').focus(); menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update({ nav: { x: 0, y: 0 } }, 1 / 60);
-  assert.deepEqual([now.colors, elements.partName.textContent, input('fork').value], [{ suit: 5, tank: 7, fork: paintOf('fork') }, 'Fork tubes', css(paintOf('fork'))]);
+  assert.deepEqual([now.colors, elements.garagePartName.textContent, input('fork').value], [{ boots: 5, tank: 7, fork: paintOf('fork') }, 'Suspension: Fork tubes', css(paintOf('fork'))]);
   input(null).value = '#ff0000'; input(null).on.input(); // the first group
   for (const part of Object.keys(BIKE.Plastics)) assert.equal(now.colors[part], 0xff0000);
   const at = { target: elements.menu, clientX: 700, clientY: 200, preventDefault: none };
   elements.menu.on.pointerdown(at); elements.menu.on.pointerup(at);
-  assert.deepEqual([elements.partName.textContent, document.activeElement === input('cases')], ['Cases', true]);
+  assert.deepEqual([elements.garagePartName.textContent, document.activeElement === input('cases')], ['Engine: Cases', true]);
   const [set, fender, , , , , wheels, front, rear] = made.select, step = (el, x) => { el.focus(); el.type = 'select-one'; menu.update({ nav: { x, y: 0 } }, 1 / 60); menu.update({ nav: { x: 0, y: 0 } }, 1 / 60); };
   step(rear, -1);
   assert.deepEqual([now.shapes, rear.value, wheels.value], [{ rearWheel: 'disc' }, 'disc', ''], 'one back from the first is the last; the two are no set now');
@@ -96,9 +110,9 @@ test("the bike's page paints one part, a whole group and what was clicked on the
   assert.deepEqual([set.value, fender.value, now.shapes], ['edge', 'edge', { rearWheel: 'disc', frontWheel: 'disc', fender: 'edge', plate: 'edge', shroud: 'edge', side: 'edge', tail: 'edge' }], 'a whole set at once');
   step(fender, 1); assert.equal(set.value, ''); step(set, 1); assert.equal(fender.value, 'motard', 'from a mixed set to the first');
   made.button[4].on.click(); assert.equal(now.colors.cases, 0xd4141c);
-  elements.ownPart.on.click(); assert.ok(!('cases' in now.colors) && now.colors.tank === 7);
-  elements.defaults.on.click(); assert.deepEqual([now.colors.suit, now.colors.tank, now.shapes.frontWheel], [undefined, 7, 'disc'], "the settings' own button leaves the bike alone");
-  elements.ownBike.on.click(); assert.deepEqual([now.colors, now.shapes], [{}, {}]);
-  elements.painted.on.click(); assert.ok(!shown && !elements.paused.hidden);
+  elements.garageOwnPart.on.click(); assert.ok(!('cases' in now.colors) && now.colors.tank === 7);
+  elements.defaults.on.click(); assert.deepEqual([now.colors.boots, now.colors.tank, now.shapes.frontWheel], [5, 7, 'disc'], "the settings' own button leaves the bike and the rider alone");
+  elements.garageOwnAll.on.click(); assert.deepEqual([now.colors, now.shapes], [{ boots: 5 }, {}]);
+  elements.garageDone.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
 });

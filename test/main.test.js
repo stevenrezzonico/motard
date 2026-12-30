@@ -34,8 +34,10 @@ test('the page starts, rides, crashes, goes back to the start and opens its menu
   assert.ok(els.menu.open);
   key('Escape', 'keyup'); els.toGarage.on.click[0](); run(20);
   assert.ok(!els.garage.hidden && els.paused.hidden && window.__game.scene.camera.position.x !== undefined);
-  els.painted.on.click[0](); run(3);
+  els.garageDone.on.click[0](); run(3);
   assert.ok(els.garage.hidden && !els.paused.hidden);
+  els.toWardrobe.on.click[0](); run(20); assert.ok(!els.wardrobe.hidden && els.paused.hidden);
+  els.wardrobeDone.on.click[0](); run(3); assert.ok(els.wardrobe.hidden && !els.paused.hidden);
   assert.deepEqual(errors, []);
 });
 

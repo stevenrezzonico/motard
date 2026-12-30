@@ -105,11 +105,11 @@ function start() {
     if (waiting && studio.on) return; // it will show this colour too
     clearTimeout(repaint);
     waiting = true;
-    repaint = setTimeout(() => { // takes about 0.15 s, other graphics 0.6 s: once for a drag across the colour picker, not for every step of it. The bike alone is quicker, and follows
+    repaint = setTimeout(() => { // takes about 0.15 s, other graphics 0.6 s: once for a drag across the colour picker, not for every step of it. In the editors the picture follows at once
       waiting = false;
       if (!other || !graphics.choose(chosenGraphics = chosen.graphics)) scene.repaint();
     }, other ? 200 : studio.on ? 0 : 60);
-  }, studio, (on) => studio.show(on, bike));
+  }, studio, (what) => studio.show(what, bike));
 
   scene.setSwing(settings.swing);
   sound.setVolume(volume);

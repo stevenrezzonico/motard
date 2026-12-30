@@ -2,17 +2,14 @@
 import { MASKS, PLASTICS, STYLES } from './styles.js';
 import { wearTyre } from './tyre-wear.js';
 
-/** The colours of the rider, the race number and the name, and what the player changed on the bike: paint, a colour for each part of BIKE that has another than its own; shape, one for each piece of SHAPES that has another than its first. Black on black, unless the player chose otherwise (settings.js). */
-export const LIVERY = {
-  light: 0xf2f1ec, // numbers and letters, on the rider and the bike
-  suit: 0x191a1d, panel: 0x303338, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x232427, lens: 0x3a78ff, slider: 0x44474c, boot: 0x1b1c1f,
-  number: '45', name: 'MOTARD', paint: {}, shape: {},
-};
+/** The race number and the name, and what the player changed on the bike and the rider: paint, a colour for each part of BIKE and RIDER that has another than its own; shape, one for each piece of SHAPES that has another than its first (settings.js). */
+export const LIVERY = { number: '45', name: 'MOTARD', paint: {}, shape: {} };
+const LIGHT = 0xf2f1ec; // numbers and letters, on the rider and the bike
 const BODY = 0x0c0d0f, DARK = 0x050506, BLACK = 0x131415, CARBON = 0x141517, CAST = 0x26282b, ANO = 0x2a2c30, TRIM = 0x54575b;
-/** Every part of the bike that takes a colour, as the editor lists them: [what it is called, its own colour or an entry of LIVERY]. Gloss, grain and a few shades of grey keep the shapes apart. */
+/** Every part of the bike that takes a colour, as the editor lists them: [what it is called, its own colour]. Black on black: gloss, grain and a few shades of grey keep the shapes apart. */
 export const BIKE = {
   Plastics: { fender: ['Front fender', BODY], shroud: ['Shrouds', BODY], blade: ['Lower blades', 0x101113], side: ['Side panels', BODY], tail: ['Tail', BODY], guards: ['Fork guards', BODY], plate: ['Number plate', DARK], lamp: ['Headlight', BLACK], belly: ['Belly pan', CARBON], inside: ['Insides', BLACK] },
-  Graphics: { stripes: ['Stripes', 0x2c2f34], line: ['Thin line', 'light'], end: ['Shroud ends', DARK], field: ['Number field', DARK], number: ['Number', 'light'], name: ['Name', 'light'] },
+  Graphics: { stripes: ['Stripes', 0x2c2f34], line: ['Thin line', LIGHT], end: ['Shroud ends', DARK], field: ['Number field', DARK], number: ['Number', LIGHT], name: ['Name', LIGHT] },
   'Tank and seat': { tank: ['Tank', 0x141518], caps: ['Filler caps', ANO], seat: ['Seat', 0x0d0e0f], seams: ['Seams', BLACK] },
   Frame: { frame: ['Frame', 0x17181b], subframe: ['Subframe', TRIM], frameGuards: ['Frame guards', BLACK], swingarm: ['Swingarm', CAST], blocks: ['Axle blocks', ANO], sliders: ['Axle sliders', BODY], chainGuide: ['Chain guide', BLACK] },
   Suspension: { fork: ['Fork tubes', 0x131417], stanchions: ['Inner tubes', 0xc4c6c9], forkCaps: ['Fork caps', ANO], clamps: ['Fork clamps', ANO], forkFeet: ['Fork feet', CAST], spring: ['Spring', 0x1c1d20], shock: ['Shock', ANO] },
@@ -21,8 +18,17 @@ export const BIKE = {
   Exhaust: { header: ['Header', 0x7b6f63], shield: ['Heat shield', CARBON], can: ['Silencer', 0x3a3c40], canEnds: ['Silencer ends', CARBON] },
   Controls: { bar: ['Handlebar', 0x131417], barPad: ['Bar pad', 0x18191a], grips: ['Grips', 0x141415], levers: ['Levers', TRIM], switches: ['Switches', BLACK], calipers: ['Calipers', ANO], pegs: ['Foot pegs', ANO], pedals: ['Pedals', TRIM], bolts: ['Bolts, axles', 0xa3a6a9] },
 };
+const LEATHER = 0x191a1d, PANEL = 0x303338, STRETCH = 0x292b30, PIPING = 0x4a4d53, ARMOUR = 0x111214, SHELL = 0x232427, SLIDER = 0x44474c, METAL = 0x6c7074, RUBBER = 0x101113;
+/** And every part of the rider. */
+export const RIDER = {
+  Helmet: { shell: ['Shell', SHELL], peak: ['Peak', SHELL], fields: ['Fields', PIPING], chin: ['Chin shield', PIPING], helmetLines: ['Thin lines', LIGHT], helmetTrim: ['Edges', ARMOUR], padding: ['Padding', STRETCH], screws: ['Screws', METAL], glass: ['Lens', 0x3a78ff], goggles: ['Goggle frame', SHELL], strap: ['Goggle strap', STRETCH], strapName: ['Name on it', LIGHT] },
+  Top: { jacket: ['Leather', LEATHER], jacketPanels: ['Panels', PANEL], jacketStretch: ['Stretch parts', STRETCH], jacketSeams: ['Seams', PIPING], jacketArmour: ['Armour', ARMOUR], elbows: ['Elbow sliders', SLIDER], plates: ['Back plates', ARMOUR], zip: ['Zip', METAL], backNumber: ['Number', LIGHT], backName: ['Name', LIGHT] },
+  Legs: { trousers: ['Leather', LEATHER], trouserPanels: ['Panels', PANEL], trouserStretch: ['Stretch parts', STRETCH], trouserSeams: ['Seams', PIPING], kneeArmour: ['Knee armour', ARMOUR], kneeSliders: ['Knee sliders', SLIDER] },
+  Gloves: { gloves: ['Leather', LEATHER], glovePanels: ['Panels', PANEL], gloveArmour: ['Armour', ARMOUR], palms: ['Palms', RUBBER] },
+  Shoes: { boots: ['Boots', 0x1b1c1f], bootPanels: ['Panels', PANEL], bootPlates: ['Plates', ARMOUR], straps: ['Straps', RUBBER], buckles: ['Buckles', METAL], gaiters: ['Gaiters', LEATHER], soles: ['Soles', 0x141516], welts: ['Welts', PIPING] },
+};
 const WHEELS = { wire: 'Wire spokes', five: 'Five spokes', three: 'Three spokes', fork: 'Y spokes', disc: 'Closed disc' };
-/** The pieces that come in several shapes, by the group of BIKE they are listed with: [what the piece is called, the part to look at, its shapes]. The first shape is the bike's own. */
+/** The pieces that come in several shapes, by the group they are listed with: [what the piece is called, the part to look at, its shapes]. The first shape is the bike's own. */
 export const SHAPES = {
   Plastics: { fender: ['Front fender', 'fender', STYLES], plate: ['Number plate', 'plate', { ...STYLES, ...MASKS }], shroud: ['Shrouds', 'shroud', STYLES], side: ['Side panels', 'side', STYLES], tail: ['Tail', 'tail', STYLES] },
   Wheels: { frontWheel: ['Front wheel', 'frontRim', WHEELS], rearWheel: ['Rear wheel', 'rearRim', WHEELS] },
@@ -30,11 +36,11 @@ export const SHAPES = {
 const FIRST = Object.fromEntries(Object.values(SHAPES).flatMap(Object.entries).map(([piece, [, , shapes]]) => [piece, Object.keys(shapes)[0]]));
 /** The shape of a piece. */
 export const shapeOf = (piece) => LIVERY.shape[piece] ?? FIRST[piece];
-const OWN = Object.fromEntries(Object.values(BIKE).flatMap(Object.entries).map(([part, [, color]]) => [part, color]));
+const OWN = Object.fromEntries([BIKE, RIDER].flatMap(Object.values).flatMap(Object.entries).map(([part, [, color]]) => [part, color]));
 /** Their names. The mesh builder's owners count from 1 in this order. */
 export const PARTS = Object.keys(OWN);
 /** The colour of a part. own: where a piece of it is not the colour of the rest, until the player paints the part. */
-export const paintOf = (part, own = OWN[part]) => LIVERY.paint[part] ?? (CASTING[part] && shapeOf(`${CASTING[part]}Wheel`) !== 'wire' ? paintOf(`${CASTING[part]}Rim`) : LIVERY[own] ?? own);
+export const paintOf = (part, own = OWN[part]) => LIVERY.paint[part] ?? (CASTING[part] && shapeOf(`${CASTING[part]}Wheel`) !== 'wire' ? paintOf(`${CASTING[part]}Rim`) : own);
 const CASTING = { frontSpokes: 'front', frontHub: 'front', rearSpokes: 'rear', rearHub: 'rear' }; // one piece with the rim in a cast wheel
 
 // Each glyph is a few polylines, cap height 1, baseline at 0, about 0.65 wide.

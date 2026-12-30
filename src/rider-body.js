@@ -3,10 +3,11 @@ import { add, sub, mul, cross, norm, mix, sstep, TAU } from './builder.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
 import { LIVERY, fit } from './livery.js';
-import { LEATHER, WORN, PANEL, STRETCH, ARMOUR, PIPING, PRINT, RUBBER, BUCKLE, FRONT, BACK, profile, panel, skin, letters, loft, around, power, hump, near, zone, folds, inFold } from './rider-skin.js';
+import { JACKET, TROUSERS, RUBBER, FRONT, BACK, profile, panel, skin, letters, loft, around, power, hump, near, zone, folds, inFold } from './rider-skin.js';
 
 const { sin, cos, PI, abs, acos } = Math;
-const MATT = mat('matt', 'armour'), CHEST = 0.007; // m the chest panel lies above the suit, whose folds stay under it
+const { LEATHER, PANEL, STRETCH, PIPING } = JACKET, ARMOUR = mat('paint', 'jacketArmour'), PLATE = mat('matt', 'plates'), WORN = mat('worn', 'trousers'), BELT = 0.1; // m above the hips, where the trousers end
+const CHEST = 0.007; // m the chest panel lies above the suit, whose folds stay under it
 
 // ---- trunk: one skin over two bones, in the pelvis' space, straight up from the hip joints to the neck ----
 const TRUNK = [ // y, half width, half depth, depth centre
@@ -46,7 +47,7 @@ const angle = (x, y, behind) => { const a = acos(power(x / trunk(y)[1], 1 / SQUA
 export function addTrunk(g, fine) {
   const on = { share: (p) => share(p[1]), open: ([a, y]) => open(y, a) }, more = fine ? 2 : 1, lay = (m, rows, nu, nv, up, o) => { g.set(m); panel(g, onTrunk, rows, nu, nv, up, { ...on, ...o }); };
   g.casts(true).bone(BONE.pelvis, BONE.torso);
-  loft(g, 'y', (fine ? LEVELS.flatMap((y, i) => (i && y - LEVELS[i - 1] > 0.0099 ? [(y + LEVELS[i - 1]) / 2, y] : [y])) : LEVELS).map(trunk).concat([TRUNK.at(-1)]), fine ? 48 : 36, (y) => (y > 0.53 ? RUBBER : LEATHER), { e: SQUARE, share, lift: trunkLift, open });
+  loft(g, 'y', (fine ? LEVELS.flatMap((y, i) => (i && y - LEVELS[i - 1] > 0.0099 ? [(y + LEVELS[i - 1]) / 2, y] : [y])) : LEVELS).map(trunk).concat([TRUNK.at(-1)]), fine ? 48 : 36, (y) => (y > 0.53 ? RUBBER : y > BELT ? LEATHER : TROUSERS.LEATHER), { e: SQUARE, share, lift: trunkLift, open });
   // standing collar, open at the top and lower in front
   skin(g, [[0.512, 0.098, 0.09], [0.53, 0.087, 0.081], [0.552, 0.081, 0.077], [0.566, 0.079, 0.0755], [0.57, 0.076, 0.073], [0.566, 0.073, 0.07], [0.54, 0.071, 0.068]].map(([y, w, d]) => Array.from({ length: 26 }, (_, j) => {
     const a = (j + 0.5) / 26 * TAU; return [w * cos(a), y - 0.012 * sin(a), 0.001 + d * sin(a)];
@@ -69,18 +70,18 @@ export function addTrunk(g, fine) {
   lay(LEATHER, [[B(-0.24, 0.05), B(0.24, 0.05)], [B(-0.36, 0.14), B(0.36, 0.14)], [B(-0.52, 0.235), B(0.52, 0.235)], [B(-0.68, 0.31), B(0.68, 0.31)], [B(-0.68, 0.39), B(0.68, 0.39)], [B(-0.54, 0.45), B(0.54, 0.45)]], 8 * more, fine ? 34 : 12, 0.005, { edge: PIPING });
   for (let i = 0; i < 5; i++) {
     const y = 0.236 - i * 0.036, w = 0.33 - i * 0.028;
-    lay(MATT, [[B(-w, y), B(0, y - 0.01), B(w, y)], [B(-w * 0.8, y - 0.033), B(0, y - 0.046), B(w * 0.8, y - 0.033)]], 4 * more, 2 * more, 0.0085, { more: (u, v) => 0.006 * v });
+    lay(PLATE, [[B(-w, y), B(0, y - 0.01), B(w, y)], [B(-w * 0.8, y - 0.033), B(0, y - 0.046), B(w * 0.8, y - 0.033)]], 4 * more, 2 * more, 0.0085, { more: (u, v) => 0.006 * v });
   }
   lay(ARMOUR, [[B(-0.36, 0.447), B(0, 0.436), B(0.36, 0.447)], [B(-0.42, 0.474), B(0, 0.47), B(0.42, 0.474)], [B(-0.34, 0.494), B(0, 0.498), B(0.34, 0.494)]], 6, 5, 0.006, { more: (u, v) => 0.012 * sin(v * PI) * sin(u * PI) }); // hump at the nape
 
   // zip with its flap
-  g.set(BUCKLE).tube(Array.from({ length: 16 }, (_, i) => { const [p, n] = onTrunk([FRONT + 0.05, 0.075 + i / 15 * 0.44]); return add(p, mul(n, 0.002)); }), 0.0028, { n: 1, seg: 5, wt: (t) => share(0.075 + t * 0.44) });
+  g.set(mat('bright', 'zip')).tube(Array.from({ length: 16 }, (_, i) => { const [p, n] = onTrunk([FRONT + 0.05, 0.075 + i / 15 * 0.44]); return add(p, mul(n, 0.002)); }), 0.0028, { n: 1, seg: 5, wt: (t) => share(0.075 + t * 0.44) });
   lay(LEATHER, [[B(PI - 0.13, 0.07), B(PI + 0.03, 0.07)], [B(PI - 0.13, 0.3), B(PI + 0.03, 0.3)], [B(PI - 0.17, 0.515), B(PI + 0.05, 0.515)]], 2, 16, 0.0042, { edge: PIPING });
 
   g.bone(BONE.torso).set(PANEL);
   panel(g, ([a, y]) => [[0.084 * cos(a), y - 0.012 * sin(a), 0.001 + 0.08 * sin(a)], [cos(a), 0, sin(a)]], [[[FRONT - 0.3, 0.533], [FRONT + 0.3, 0.533]], [[FRONT - 0.3, 0.553], [FRONT + 0.3, 0.553]]], 4, 1, 0.003); // collar tab
-  g.set(PRINT);
   const mark = (text, x, y0, height, weight, up, behind) => letters(g, text, height, weight, (u, v) => { const [p, n] = onTrunk([angle(behind ? x - u : x + u, y0 + v, behind), y0 + v]); return [add(p, mul(n, up)), n]; }, fine ? 0.012 : 0.04);
   const { name, number } = LIVERY, wide = fit(number, '45', 1.25), small = fit(name, 'MOTARD', 1.4), tiny = fit(name, 'MOTARD');
-  mark(number, 0, 0.296, 0.128 * wide, 0.0225 * wide, fine ? 0.0064 : 0.0078, true); mark(name, 0, 0.255, 0.027 * small, 0.0052 * small, fine ? 0.0064 : 0.0072, true); mark(name, 0.085, 0.395, 0.013 * tiny, 0.0027 * tiny, CHEST + 0.0014);
+  g.set(mat('print', 'backNumber')); mark(number, 0, 0.296, 0.128 * wide, 0.0225 * wide, fine ? 0.0064 : 0.0078, true);
+  g.set(mat('print', 'backName')); mark(name, 0, 0.255, 0.027 * small, 0.0052 * small, fine ? 0.0064 : 0.0072, true); mark(name, 0.085, 0.395, 0.013 * tiny, 0.0027 * tiny, CHEST + 0.0014);
 }

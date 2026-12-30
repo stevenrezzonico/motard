@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBikeModel } from '../src/bike.js';
 import { createCamera } from '../src/camera.js';
-import { LIVERY, PARTS } from '../src/livery.js';
+import { BIKE, LIVERY, PARTS, RIDER } from '../src/livery.js';
 import { fitParts } from '../src/parts.js';
 import { createBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
@@ -12,20 +12,37 @@ import { createCones } from '../src/world.js';
 const parts = {}, model = createBikeModel(), cones = createCones(), ART = ['stripes', 'line', 'end', 'field', 'number', 'name', 'letters', 'lamp']; // the headlight is on no more than the masks (styles.test.js)
 model.update(createBike(), 0);
 fitParts(parts, model, cones, PROFILES.high, true);
-const seen = posed(parts.movers), { mesh: { indices, owners }, at } = seen, X = 0, Z = -66; // where the bike stands
+const bike = posed(parts.movers), seen = bike, { mesh: { indices, owners }, at } = seen, X = 0, Z = -66; // where the bike stands
+const worn = {}, sitting = createBikeModel(), names = (groups) => Object.values(groups).flatMap(Object.keys);
+for (let i = 0; i < 90; i++) sitting.update(createBike(), 1 / 60);
+fitParts(worn, sitting, cones, PROFILES.high);
+const rider = posed(worn.movers);
+model.update(createBike(), 0);
 
-test('every part has a shape one can click on, or is a drawing on one', () => {
+test('every part has a shape one can click on, or is a drawing on one', () => { for (const [seen, groups] of [[bike, BIKE], [rider, RIDER]]) {
+  const { mesh: { indices, owners }, at } = seen;
   const mean = (t, k) => (at[indices[t * 3] * 3 + k] + at[indices[t * 3 + 1] * 3 + k] + at[indices[t * 3 + 2] * 3 + k]) / 3;
-  for (const part of PARTS) {
+  for (const part of names(groups)) {
     const own = [...owners.keys()].filter((t) => PARTS[owners[t] - 1] === part), some = own.filter((_, i) => i % Math.ceil(own.length / 300) === 0);
     if (ART.includes(part)) { assert.equal(own.length, 0, part); continue; }
     assert.ok(own.length, `${part} has no shape`);
     const free = some.some((t) => { // seen from outside, from the side or from ahead, behind or above
       const p = [mean(t, 0), mean(t, 1), mean(t, 2)];
-      return [[3, 0.3, 0], [-3, 0.3, 0], [2, 0.8, 2], [-2, 0.8, 2], [2, 0.8, -2], [-2, 0.8, -2], [0, 3, 0.5]].some((d) => hit(seen, [p[0] + d[0], p[1] + d[1], p[2] + d[2]], d.map((v) => -v)) === part);
+      return [[3, 0.3, 0], [-3, 0.3, 0], [2, 0.8, 2], [-2, 0.8, 2], [2, 0.8, -2], [-2, 0.8, -2], [0, 3, 0.5], [0, 1, 3], [0, 0.6, -3], [0, -1, 1]].some((d) => hit(seen, [p[0] + d[0], p[1] + d[1], p[2] + d[2]], d.map((v) => -v)) === part);
     });
     assert.ok(free, `${part} cannot be clicked`);
   }
+} });
+
+test('an arm and a leg are where both their bones have them, and the number on the back looks backwards', () => {
+  const knee = place(rider, 'kneeSliders'), number = place(rider, 'backNumber'), { mesh: { indices, owners }, at } = rider; let gap = 0;
+  for (let t = 0; t < owners.length; t++) if (['trousers', 'trouserStretch'].includes(PARTS[owners[t] - 1])) for (let k = 0; k < 3; k++) { // no triangle is torn where the bones change
+    const [a, b] = [k, (k + 1) % 3].map((i) => indices[t * 3 + i] * 3);
+    gap = Math.max(gap, Math.hypot(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]));
+  }
+  assert.ok(gap < 0.12, `a side ${gap} m long`);
+  assert.ok(Math.abs(knee.x - X) < 0.1 && knee.y > 0.3 && knee.y < 0.9, JSON.stringify(knee));
+  assert.ok(number.out[2] < -0.5 && Math.abs(number.out[0]) < 0.2, JSON.stringify(number));
 });
 
 test('where a part lies: one of each side in the middle, a drawing where it is drawn', () => {
@@ -40,7 +57,7 @@ test('a click finds what the camera sees there, from wherever it looks', () => {
     camera.position.set(middle[0] + Math.sin(turn) * Math.cos(up) * far, middle[1] + Math.sin(up) * far, middle[2] + Math.cos(turn) * Math.cos(up) * far);
     camera.fov = fov; camera.aspect = 1.8; camera.lookAt({ x: middle[0], y: middle[1], z: middle[2] }); camera.update();
   } }, studio = createStudio(scene, model);
-  studio.show(true);
+  studio.show('bike');
   for (const part of ['shroud', 'plate', 'frontRim', 'can', 'swingarm']) {
     studio.look([part]);
     for (let i = 0; i < 200; i++) studio.draw(1 / 60, 0);

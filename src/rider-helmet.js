@@ -2,15 +2,15 @@
 // Origin at the centre of the skull, +Z the front, +X the rider's left. The shell is drawn as its side view, in [depth, height], and given its width by a table.
 // Its own coordinates are [turn, height]: 0 is the front, and turning goes to the rider's left.
 import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } from './builder.js';
-import { LIVERY, fit } from './livery.js';
+import { LIVERY, fit, paintOf } from './livery.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
-import { STRETCH, RUBBER, BUCKLE, panel, skin, letters, power } from './rider-skin.js';
+import { RUBBER, panel, skin, letters, power } from './rider-skin.js';
 
 const { sin, cos, acos, atan2, PI, min, max, abs, exp, floor, hypot } = Math;
-const SHELL = mat('paint', 'helmet'), FIELD = mat('matt', 'piping'), DARK = mat('matt', 'armour'), DECAL = mat('satin', 'light'), HOLLOW = mat('rubber', 0x08090a);
+const SHELL = mat('paint', 'shell'), PEAK = mat('paint', 'peak'), FIELD = mat('matt', 'fields'), DARK = mat('matt', 'helmetTrim'), DECAL = mat('satin', 'helmetLines'), PADDING = mat('cloth', 'padding'), SCREW = mat('bright', 'screws'), HOLLOW = mat('rubber', 0x08090a);
 /** The lens: a thin mirror on smoked glass, with no more than a tint of the colour chosen. */
-const smoked = (c) => mat('lens', [16, 8, 0].reduce((sum, at) => sum | 44 + (c >> at & 255) * 0.26 << at, 0));
+const LENS = { ...mat('lens', 0, 'glass'), get color() { return [16, 8, 0].reduce((sum, at) => sum | 44 + (paintOf('glass') >> at & 255) * 0.26 << at, 0); } };
 
 /** A table of rows, straight from one to the next, as a function of its first column. */
 const straight = (rows) => (x) => {
@@ -89,7 +89,7 @@ function shell(g) {
   // inside: the lower opening
   const rim = ring(RIM, LOWER);
   hole(g, [rim, rim.map(([x, y, z]) => [x * 0.93, y + 0.003, z * 0.94]), rim.map(([x, , z]) => { const d = atan2(x, z); return [0.086 * sin(d), NECK(d), 0.088 * cos(d) - 0.004]; })], [0, -1, 0]);
-  g.casts(false).set(STRETCH).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.088 * sin(d), NECK(d), 0.09 * cos(d) - 0.004]; }), 0.012, { n: 1, seg: 6, caps: false });
+  g.casts(false).set(PADDING).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.088 * sin(d), NECK(d), 0.09 * cos(d) - 0.004]; }), 0.012, { n: 1, seg: 6, caps: false });
   // and the way in to the face
   const loop = [];
   for (let i = -DOOR; i < DOOR; i++) { const d = LOWER * i / DOOR; loop.push([d, LIP(d)]); }
@@ -134,14 +134,14 @@ function peak(g) {
       [stand(-0.012, 0.0955, 0.005), [0.109, 0.096, 0.05], [0.104, 0.113, 0.105], [0.092, 0.1295, 0.165], [0.074, 0.1495, 0.23]],
       [stand(0.011, 0.0625, 0.005), stand(0.05, 0.0555, 0.006), [0.11, 0.084, 0.095], [0.096, 0.112, 0.155], [0.077, 0.146, 0.226]],
     ].map((l) => l.map(([x, y, z]) => [s * x, y, z]));
-    sheet(g, middle, ridge, 0, 1, 10, SHELL, DARK);
-    sheet(g, ridge, valley, 0, 1, 10, SHELL, DARK);
-    sheet(g, valley, upper, 0, 0.3, 3, SHELL, DARK); // between these two the air goes through
-    sheet(g, valley, upper, 0.66, 1, 4, SHELL, DARK);
-    sheet(g, upper, fold, 0, 1, 10, SHELL, DARK);
+    sheet(g, middle, ridge, 0, 1, 10, PEAK, DARK);
+    sheet(g, ridge, valley, 0, 1, 10, PEAK, DARK);
+    sheet(g, valley, upper, 0, 0.3, 3, PEAK, DARK); // between these two the air goes through
+    sheet(g, valley, upper, 0.66, 1, 4, PEAK, DARK);
+    sheet(g, upper, fold, 0, 1, 10, PEAK, DARK);
     sheet(g, fold, lower, 0, 1, 10, FIELD, DARK);
     const [p, n] = onShell(seen(s, 0.0435, 0.071));
-    g.set(BUCKLE).in(mm(Tr(...add(p, mul(n, 0.009))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0115, -0.006], [0.0115, 0.003], [0.009, 0.005], [0.004, 0.005], [0.003, 0.003], [0, 0.003]], 14)); // its screw
+    g.set(SCREW).in(mm(Tr(...add(p, mul(n, 0.009))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0115, -0.006], [0.0115, 0.003], [0.009, 0.005], [0.004, 0.005], [0.003, 0.003], [0, 0.003]], 14)); // its screw
   }
 }
 
@@ -159,7 +159,7 @@ export function addHelmet(g, fine) {
   peak(g);
   g.casts(false);
   // the wedge of the chin: a shield with a fold down its middle, and mesh behind three-cornered holes
-  lay(FIELD, [[[-0.3, -0.056], [0, -0.054], [0.3, -0.056]], [[-0.62, -0.0875], [0, -0.0875], [0.62, -0.0875]], [[-0.36, -0.13], [0, -0.132], [0.36, -0.13]]], 6, 6, 0.004);
+  lay(mat('matt', 'chin'), [[[-0.3, -0.056], [0, -0.054], [0.3, -0.056]], [[-0.62, -0.0875], [0, -0.0875], [0.62, -0.0875]], [[-0.36, -0.13], [0, -0.132], [0.36, -0.13]]], 6, 6, 0.004);
   for (const s of [-1, 1]) {
     const cut = (rows, nu = 2, nv = 4) => vent(rows.map((r) => r.map(([z, y]) => seen(s, z, y))), nu, nv, 0.0019);
     vent([[[s * 0.14, -0.062], [s * 0.2, -0.063]], [[s * 0.16, -0.083], [s * 0.42, -0.083]]], 2, 3, 0.0046);
@@ -170,7 +170,7 @@ export function addHelmet(g, fine) {
     cut([[[-0.109, -0.008], [-0.104, -0.006]], [[-0.064, -0.079], [-0.06, -0.077]]], 1, 6); // and behind
     cut([[[-0.112, 0.064], [-0.108, 0.07]], [[-0.09, 0.08], [-0.09, 0.088]]], 1, 3);
     const [p, n] = onShell(seen(s, 0.013, -0.031));
-    g.set(BUCKLE).in(mm(Tr(...p), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0065, -0.002], [0.0065, 0.001], [0.005, 0.0022], [0, 0.0022]], 12)); // rivet of the chin strap
+    g.set(SCREW).in(mm(Tr(...p), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0065, -0.002], [0.0065, 0.001], [0.005, 0.0022], [0, 0.0022]], 12)); // rivet of the chin strap
   }
   // graphics: a grey field with a light edge down each side, and a spine over the top with vents beside it
   for (const s of [-1, 1]) {
@@ -184,32 +184,32 @@ export function addHelmet(g, fine) {
   g.set(FIELD); panel(g, onTop, [[0.027, 0.04], [0.026, 0], [0.022, -0.045], [0.016, -0.085], [0.012, -0.108]].map(([x, z]) => [[-x, z], [0, z], [x, z]]), 4, 12, 0.0036);
   // the face, under a black hood
   const face = [[-0.115, 0.03, 0.03], [-0.1, 0.05, 0.05], [-0.07, 0.066, 0.07], [-0.03, 0.074, 0.08], [0.02, 0.078, 0.082], [0.06, 0.07, 0.07]];
-  skin(g, face.map(([y, w, d]) => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [w * sin(a), y, 0.032 + d * cos(a) + 0.014 * exp(-(((y + 0.035) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => STRETCH);
+  skin(g, face.map(([y, w, d]) => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [w * sin(a), y, 0.032 + d * cos(a) + 0.014 * exp(-(((y + 0.035) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => PADDING);
   goggles(g, lay, fine);
   g.set(RUBBER).tube([[0, -0.18, -0.05], [0, -0.165, -0.047], [0, -0.12, -0.038], [0, -0.03, -0.012]], [0.02, 0.045, 0.061, 0.058], fine ? { n: 3, seg: 16 } : { n: 1, seg: 10 }); // the neck: on the head's own bone, so that it stays in the helmet, and round at the lower end, so that it stays in the collar however the head nods
 }
 
 /** Goggles worn over the helmet: a big smoked lens in a thick frame that fills the opening, arms that reach out of it, and a wide strap round the shell. */
 function goggles(g, lay, fine) {
-  const Y = 0.004, R = 0.0945, bow = (a, y, r) => [r * sin(a), y, 0.1435 - R + r * cos(a) - (y - Y) * 0.2];
+  const FRAME = mat('paint', 'goggles'), Y = 0.004, R = 0.0945, bow = (a, y, r) => [r * sin(a), y, 0.1435 - R + r * cos(a) - (y - Y) * 0.2];
   // outline of the lens as [angle, height], and the same grown by k
   const corners = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]], F = fine ? 3 : 1, half = Array.from({ length: 11 * F + 1 }, (_, i) => curve(corners, i / 11 / F));
   const out = [...half, ...half.slice(1, -1).reverse().map(([a, y]) => [-a, y])], n = out.length, grown = (k, r) => out.map(([a, y], i) => { const [b, c] = out[(i + n - 1) % n], [d, e] = out[(i + 1) % n], t = norm([(d - b) * R, e - c, 0]); return bow(a - t[1] * k / R, Y + y + t[0] * k, r); });
   const rings = (m, list) => skin(g, list.slice(1).flatMap((r, i) => [list[i], r]), (i) => (i % 2 ? null : m[i / 2])); // each ring twice: crisp edges, and all of it decides which side is out
   const top = half.slice(0, 4 * F + 1), low = half.slice(4 * F), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
-  g.set(smoked(LIVERY.lens)).surf(...(fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
+  g.set(LENS).surf(...(fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
     const a = mix(-1.115, 1.115, u), y0 = at(low, abs(a)), y1 = at(top, abs(a));
     return bow(a, Y + mix(y0, y1, v), R + 0.36 * (y1 - y0) * v * (1 - v) * (1 - (a / 1.115) ** 4));
   });
   // the frame, from the lens outwards and back to the face
-  rings([DARK, DARK, SHELL, SHELL, STRETCH, STRETCH], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0115, R - 0.013), grown(0.0145, R - 0.02), grown(0.01, R - 0.036)]); // last the foam
+  rings([DARK, DARK, FRAME, FRAME, PADDING, PADDING], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0115, R - 0.013), grown(0.0145, R - 0.02), grown(0.01, R - 0.036)]); // last the foam
   const small = fit(LIVERY.name, 'MOTARD');
   for (const s of [-1, 1]) {
     const arm = [bow(s * 1.12, Y, R - 0.004), add(onShell(seen(s, 0.062, 0))[0], [s * 0.004, 0, 0]), add(onShell(seen(s, 0.045, 0))[0], [s * 0.005, 0, 0]), add(onShell(seen(s, 0.026, 0.001))[0], [s * 0.004, 0, 0])];
     g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: 3, up: [0, 1, 0] });
-    g.set(DECAL); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
+    g.set(mat('satin', 'strapName')); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
   }
   const from = turn(0.032, 0), web = (a, b) => Array.from({ length: 17 }, (_, i) => { const d = mix(from, TAU - from, i / 16), y = mix(0, 0.034, sstep(0.4, -1, cos(d))); return [[d, y + a], [d, y + b]]; });
-  lay(STRETCH, web(-0.0225, 0.0225), 2, 40, 0.004, { bevel: 0.0012 });
+  lay(mat('cloth', 'strap'), web(-0.0225, 0.0225), 2, 40, 0.004, { bevel: 0.0012 });
   for (const h of [-0.018, 0.018]) lay(RUBBER, web(h - 0.0012, h + 0.0012), 1, 36, 0.0056, { rim: false }); // rubber lines that keep it from slipping
 }

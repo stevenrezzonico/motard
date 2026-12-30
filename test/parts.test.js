@@ -23,6 +23,7 @@ for (const profile of ['fast', 'ultra']) test(`made in shares, the meshes for ${
     const [a, b] = [shares[name], whole[name]];
     assert.deepEqual([a.casters, a.solids, a.cutCasters], [b.casters, b.solids, b.cutCasters], name);
     assert.ok(corners(a).equals(corners(b)), `${name}: other triangles`);
+    if (b.owners) assert.deepEqual(a.owners, b.owners, 'the editor asks whose each triangle is');
   }
   if (profile === 'fast') assert.ok(Buffer.from(shares.detail.data).equals(Buffer.from(createDetail().data)), 'the layers');
 });

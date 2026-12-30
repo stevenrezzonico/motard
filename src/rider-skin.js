@@ -1,13 +1,14 @@
-// What every part of the rider is made with: skins over rings of points, seams, and the materials more than one part uses.
+// What every part of the rider is made with: skins over rings of points, panels and seams.
 import { add, sub, mul, dot, cross, norm, len, curve, mix, sstep, TAU } from './builder.js';
 import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 
 const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, round, hypot } = Math;
 
-export const LEATHER = mat('leather', 'suit'), WORN = mat('worn', 'suit'), PANEL = mat('leather', 'panel'), STRETCH = mat('cloth', 'stretch'), ARMOUR = mat('paint', 'armour'), PIPING = mat('cloth', 'piping');
-export const PRINT = mat('print', 'light'), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
-const THREAD = mat('matt', 'slider');
+export const RUBBER = mat('rubber', 0x101113);
+/** What the jacket and the trousers of the suit are sewn from. */
+const leathers = (name, main) => ({ LEATHER: mat('leather', main), PANEL: mat('leather', name + 'Panels'), STRETCH: mat('cloth', name + 'Stretch'), PIPING: mat('cloth', name + 'Seams'), THREAD: mat('matt', 0x44474c, name + 'Seams') });
+export const JACKET = leathers('jacket', 'jacket'), TROUSERS = leathers('trouser', 'trousers');
 
 /** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
  *  share(i): how much of the second bone ring i follows. open(i, j): how much of the sky point j of ring i sees. */
@@ -55,11 +56,11 @@ export function loft(g, axis, list, seg, look, { e = 1, arch = 0, share, lift, o
   }));
   skin(g, rings, typeof look === 'function' ? (i, j) => look((list[i][0] + list[i + 1][0]) / 2, (j + 1) / seg * TAU) : () => look, share && ((i) => share(list[i][0])), open && ((i, j) => open(list[i][0], (j + 0.5) / seg * TAU)));
 }
-/** A piped seam along the rings of a loft at one angle, with a row of stitches on either side where `stitched`. */
-export function seam(g, rings, a, stitched, { e = 1, share, lift = () => 0 } = {}) {
+/** A piped seam along the rings of a loft at one angle, with a row of stitches on either side where there is a `thread`. */
+export function seam(g, rings, a, piping, thread, { e = 1, share, lift = () => 0 } = {}) {
   const at = (s, a, h) => around(s, a, e, 0, lift(s[0], a) + h), piece = (t) => rings[round(t * (rings.length - 1))][0];
-  g.set(PIPING).tube(rings.map((s) => at(s, a, 0.0004)), 0.0021, { n: 1, seg: 4, caps: false, wt: share && ((t) => share(piece(t))) });
-  if (!stitched) return;
+  g.set(piping).tube(rings.map((s) => at(s, a, 0.0004)), 0.0021, { n: 1, seg: 4, caps: false, wt: share && ((t) => share(piece(t))) });
+  if (!thread) return;
   const ps = [], ns = [], ws = [], is = [];
   for (let i = 1; i < rings.length; i++) for (const side of [-1, 1]) {
     const [p, q] = [rings[i - 1], rings[i]].map((s) => at(s, a + side * 0.0055 / s[1], 0.0006)), n = round((rings[i][0] - rings[i - 1][0]) / 0.0055), out = norm([p[0], 0, p[2]]), wide = mul([-out[2], 0, out[0]], 0.0005);
@@ -68,7 +69,7 @@ export function seam(g, rings, a, stitched, { e = 1, share, lift = () => 0 } = {
       const u = (k + t) / n; ps.push(add(p.map((v, c) => mix(v, q[c], u)), mul(wide, w))); ns.push(out); ws.push(share ? share(mix(rings[i - 1][0], rings[i][0], u)) : 0);
     }
   }
-  g.set(THREAD).emit(ps, ns, ps.map(() => [0, 0]), is, ws);
+  g.set(thread).emit(ps, ns, ps.map(() => [0, 0]), is, ws);
 }
 /** 1 at the middle, fading out over `w`. For angles too: the shorter way round. */
 export const hump = (x, at, w) => exp(-(((x - at) / w) ** 2));

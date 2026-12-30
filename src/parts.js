@@ -25,24 +25,26 @@ const JOBS = {
 if (inbox) inbox.onmessage = ({ data: [[name, input], port] }) => {
   Object.assign(LIVERY, input.livery);
   const made = JOBS[name](input);
-  port.postMessage(made, [made.vertices, made.indices?.buffer, made.data?.buffer].filter(Boolean));
+  port.postMessage(made, [made.vertices, made.indices?.buffer, made.owners?.buffer, made.data?.buffer].filter(Boolean));
 };
 
 /** Meshes as one: the same triangles in the same order as if one builder had made them all. */
 function join(meshes) {
-  const all = (size) => meshes.reduce((sum, mesh) => sum + size(mesh), 0), vertices = new Uint8Array(all((m) => m.vertices.byteLength)), indices = new Uint32Array(all((m) => m.indices.length)), ends = [];
+  const all = (size) => meshes.reduce((sum, mesh) => sum + size(mesh), 0), vertices = new Uint8Array(all((m) => m.vertices.byteLength)), indices = new Uint32Array(all((m) => m.indices.length)), owners = new Uint8Array(indices.length / 3), ends = [];
   let n = 0;
   for (const range of [(m) => [0, m.casters], (m) => [m.casters, m.solids], (m) => [m.solids, m.solids + m.cutCasters], (m) => [m.solids + m.cutCasters, m.indices.length]]) {
     let first = 0; // vertex of this mesh in the whole
     for (const mesh of meshes) {
-      for (let [i, end] = range(mesh); i < end; i++) indices[n++] = first + mesh.indices[i];
+      const [from, end] = range(mesh);
+      if (mesh.owners) owners.set(mesh.owners.subarray(from / 3, end / 3), n / 3);
+      for (let i = from; i < end; i++) indices[n++] = first + mesh.indices[i];
       first += mesh.vertices.byteLength / VERTEX_SIZE;
     }
     ends.push(n);
   }
   let at = 0;
   for (const mesh of meshes) { vertices.set(new Uint8Array(mesh.vertices), at); at += mesh.vertices.byteLength; }
-  return { vertices: vertices.buffer, indices, casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
+  return { vertices: vertices.buffer, indices, casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1], owners };
 }
 
 const kind = ({ fine, ao }) => `${fine} ${!!ao}`, dress = (bare) => JSON.stringify([LIVERY, !!bare]); // all that the meshes take from the profile, and the movers from the settings
