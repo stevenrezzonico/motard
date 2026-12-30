@@ -7,7 +7,7 @@ import { shapeOf, shroudUV, sideUV } from './livery.js';
 import { mat } from './look.js';
 import { BARE, DUST, around, block, bolt, bothWays, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
-import { PLASTICS } from './styles.js';
+import { PIPES, PLASTICS } from './styles.js';
 
 const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round } = Math;
 const { HEAD, PIVOT, SPROCKET } = DRAWN, CRANK = [0.835, 0.405], CLUTCH = [0.735, 0.424];
@@ -206,7 +206,7 @@ function crankcase(g) {
   if (g.fine) { // ribs on the case, oil filler, and the loom from the ignition up to the frame
     g.set(CAST); for (let i = 0; i < 5; i++) g.in(mm(Tr(0.905 - i * 0.004, 0.470 - i * 0.034, 0), Rz(rad(38 - i * 17))), () => block(g, 0.016, 0.004, 0.118));
     g.set(CAPS).in(Tr(0.777, 0.452, 0.094), () => { g.lathe([[0.0135, 0], [0.0135, 0.006], [0.0115, 0.008], [0, 0.008]], 12); g.in(Tr(0, 0, 0.0095), () => block(g, 0.022, 0.0045, 0.006)); });
-    const loom = [[0.792, 0.452, -0.090], [0.782, 0.486, -0.098], [0.752, 0.524, -0.094], [0.728, 0.590, -0.092], [0.716, 0.680, -0.094], [0.700, 0.760, -0.086]];
+    const loom = [[0.792, 0.452, -0.090], [0.782, 0.486, -0.098], [0.752, 0.524, -0.106], [0.728, 0.590, -0.112], [0.716, 0.680, -0.104], [0.700, 0.760, -0.086]]; // clear of a second pipe on this side
     g.dirt().set(HOSE).tube(loom, 0.0042, { n: 4, seg: 6, caps: false }); g.set(TIE); for (const t of [0.35, 0.6, 0.85]) tie(g, curve(loom, t), sub(curve(loom, t + 0.02), curve(loom, t)), 0.0042);
   }
   g.dirt();
@@ -255,50 +255,76 @@ function heat(run) {
     return color * 256 + round((1.055 * pow(c, 1 / 2.4) - 0.055) * 255);
   }, 0), 'header');
 }
-/** A titanium pipe along `path`, one colour per ring of faces; section(t) gives its outline. */
-function titanium(g, path, section) {
+/** A titanium pipe along `path`, one colour per ring of faces; section(t) gives its outline; run: how far from the engine it begins. */
+function titanium(g, path, section, run = 0) {
   const n = path.length - 1, rings = path.map((p, i) => { const m = aim(p, sub(path[min(i + 1, n)], path[max(i - 1, 0)])); return section(i / n).map(([x, y]) => xf(m, [x, y, 0])); }), k = rings[0].length, faces = [];
   const normals = rings.map((ring, i) => ring.map((_, j) => norm(cross(sub(ring[(j + 1) % k], ring[(j + k - 1) % k]), sub(rings[min(i + 1, n)][j], rings[max(i - 1, 0)][j])))));
   for (let j = 0; j < k; j++) { const next = (j + 1) % k; faces.push(j, next, next + k, j, next + k, j + k); }
-  for (let i = 0, run = 0; i < n; i++) {
+  for (let i = 0; i < n; i++) {
     const step = len(sub(path[i + 1], path[i])), ps = [...rings[i], ...rings[i + 1]];
     g.set(heat(run + step / 2)).emit(ps, [...normals[i], ...normals[i + 1]], ps, faces); run += step;
   }
 }
 
-function exhaust(g) {
-  // tight round the cylinder, inside the right frame rail, between rail and shock, and out behind the rider's leg
-  const port = xf(CYLINDER, [0.066, 0.204, 0]), way = [port, [0.950, 0.598, 0.005], [0.969, 0.576, 0.044], [0.946, 0.558, 0.085], [0.890, 0.555, 0.1005], [0.820, 0.564, 0.0995], [0.738, 0.586, 0.083], [0.648, 0.613, 0.0655], [0.580, 0.638, 0.0720], [0.512, 0.660, 0.0735], [0.450, 0.679, 0.0960], [0.385, 0.7005, 0.1240]];
-  const radius = [0.0205, 0.0205, 0.0205, 0.0205, 0.0207, 0.0210, 0.0212, 0.0212, 0.0212, 0.0215, 0.0230, 0.0245], along = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
-  const d = norm([-0.944, 0.330, 0.036]), at = (k) => add(way[11], mul(d, k)), up = [0, 1, 0]; // along the silencer
-  g.casts(true); titanium(g, [...along(55, (t) => curve(way, t)), at(0.015)], (t) => circle(0, 0, curve(radius, t), 14));
-  g.casts(false).set(STEEL).in(aim(add(port, [0.004, 0, 0]), [1, -0.12, 0]), () => { g.ext(hull([[0, 0.030, 0.010], [0, -0.030, 0.010], [0, 0, 0.028]], 16), 0.008, 0.001); for (const y of [-0.031, 0.031]) bolt(g, [0, y, 0.004], [0, 0, 1], 0.005, true); });
-  const joint = curve(way, 0.885); g.in(aim(joint, sub(curve(way, 0.895), joint)), () => { g.lathe([[0.0240, -0.007], [0.0262, -0.007], [0.0262, 0.007], [0.0240, 0.007]], 16); block(g, 0.010, 0.062, 0.010); });
+const along = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+
+/** The header, from the cylinder to the silencer. */
+function pipe(g, way) {
+  const radius = [0.0205, 0.0205, 0.0205, 0.0205, 0.0207, 0.0210, 0.0212, 0.0212, 0.0212, 0.0215, 0.0230, 0.0245], last = way.length - 1, on = (k) => curve(way, k / last), end = last - 1.265; // on: at a point of the way, by its number
+  g.casts(true); titanium(g, along(last * 5, (t) => curve(way, t)), (t) => circle(0, 0, curve(radius, t), 14));
+  g.casts(false).set(STEEL); const joint = on(end); g.in(aim(joint, sub(on(end + 0.11), joint)), () => { g.lathe([[0.0240, -0.007], [0.0262, -0.007], [0.0262, 0.007], [0.0240, 0.007]], 16); block(g, 0.010, 0.062, 0.010); });
   if (g.fine) { // two springs hold the joint, and beads close the bends
-    const along = norm(sub(curve(way, 0.90), curve(way, 0.87))), side = norm(cross(along, [0, 1, 0]));
+    const along = norm(sub(on(end + 0.165), on(end - 0.165))), side = norm(cross(along, [0, 1, 0]));
     for (const s of [-1, 1]) {
       const m = aim(add(joint, add(mul(side, s * 0.0315), mul(along, -0.026))), along);
       g.in(m, () => { for (const z of [-0.001, 0.053]) g.in(Tr(0.004 * s, 0, z), () => block(g, 0.013, 0.006, 0.0018)); }); // hooked into an ear at either end
       g.tube(Array.from({ length: 61 }, (_, i) => xf(m, [0.0038 * cos(i * TAU / 8), 0.0038 * sin(i * TAU / 8), i / 60 * 0.052])), 0.0009, { n: 1, seg: 3, caps: false });
     }
-    g.set(SEAM); for (const t of [0.2, 0.62, 0.8]) weld(g, ring(curve(way, t), sub(curve(way, t + 0.01), curve(way, t - 0.01)), curve(radius, t) - 0.0010), 0.0021);
+    g.set(SEAM); for (const k of [2.2, 6.82, 8.8]) weld(g, ring(on(k), sub(on(k + 0.11), on(k - 0.11)), curve(radius, k / last) - 0.0010), 0.0021);
   }
   // heat shield where the header passes the rider's shin; its lower edge stands 3 mm further out than drawn, clear of the pipe
   g.set(SHIELD).skin([[[0.905, 0.582, 0.114], [0.840, 0.586, 0.1155], [0.768, 0.600, 0.1045]], [[0.905, 0.562, 0.1255], [0.840, 0.570, 0.1265], [0.766, 0.586, 0.1150]], [[0.905, 0.534, 0.1160], [0.838, 0.540, 0.1180], [0.762, 0.558, 0.1075]]], { nu: 8, nv: 8, t: 0.0015 });
+}
 
-  // silencer: a six-sided can
-  const six = (s) => rpoly([[-0.044, -0.056], [0.026, -0.060], [0.054, -0.016], [0.054, 0.020], [0.030, 0.058], [-0.044, 0.054]].map(([x, y]) => [x * s, y * s]), 0.014 * s, 3);
-  g.casts(true); titanium(g, along(6, (t) => at(t * 0.062)), (t) => six(1).map(([x, y]) => { const a = atan2(y, x), k = sstep(0.1, 1, t); return [mix(0.0250 * cos(a), x, k), mix(0.0250 * sin(a), y, k)]; }));
-  g.set(CAN).sweep([at(0.058), at(0.268)], (t) => six(mix(0.96, 1.03, t)), { up, caps: false });
-  g.set(CAN_END).sweep([at(0.268), at(0.288), at(0.312), at(0.332)], (t) => six(mix(1.03, 0.62, pow(t, 1.5))), { n: 3, up });
-  g.casts(false).sweep([at(0.090), at(0.150)], () => six(1.03).map(([x, y]) => [max(x, 0.012), y * 0.86]), { up });
-  g.set(BAND).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262), at(0.270)], () => six(1.06), { up }); g.sweep([at(0.160), at(0.180)], () => six(1.035), { up });
-  if (g.fine) { // rivets round both ends of the can
-    const a = norm(cross(up, d)), b = cross(d, a), edge = [[-0.044, -0.056], [0.026, -0.060], [0.054, -0.016], [0.054, 0.020], [0.030, 0.058], [-0.044, 0.054]];
-    g.set(STEEL); for (const [k, s] of [[0.061, 1], [0.266, 1.06]]) edge.forEach((p, i) => { const q = edge[(i + 1) % 6], l = hypot(q[0] - p[0], q[1] - p[1]), n = add(mul(a, (q[1] - p[1]) / l), mul(b, (p[0] - q[0]) / l)); for (const t of l > 0.05 ? [0.3, 0.7] : [0.5]) g.in(aim(add(at(k), add(mul(a, mix(p[0], q[0], t) * s), mul(b, mix(p[1], q[1], t) * s))), n), () => g.lathe([[0.0032, 0], [0.0026, 0.0012], [0, 0.0016]], 6)); });
+/** A silencer from the end of the pipe on; see PIPES. */
+function silencer(g, from, { to, long, six: size, round: [r0, r1] = [], open }) {
+  const d = norm(to), at = (k) => add(from, mul(d, k)), up = [0, 1, 0];
+  g.casts(true); titanium(g, [from, at(0.015)], () => circle(0, 0, 0.0245, 14), 0.9);
+  if (!size) {
+    const lip = open ? r1 - 0.004 : r1 * 0.55, deep = open ? [lip * 0.5, long - 0.150] : [lip, long - 0.050], wide = (k) => mix(r0, r1, (k - 0.050) / (long - 0.095)), band = (k) => g.lathe([[wide(k), k - 0.006], [wide(k) + 0.0016, k - 0.005], [wide(k) + 0.0016, k + 0.005], [wide(k), k + 0.006]], 24);
+    titanium(g, along(6, (t) => at(t * 0.050)), (t) => circle(0, 0, mix(0.0250, r0, sstep(0.1, 1, t)), 24));
+    return void g.in(aim(from, d), () => {
+      g.set(CAN).lathe([[r0, 0.050], [r1, long - 0.045]], 24);
+      g.set(CAN_END).lathe(open ? [[r1, long - 0.045], [r1 + 0.001, long], [lip, long], deep] : [[r1, long - 0.045], [r1, long - 0.034], [lip + 0.006, long - 0.012], [lip, long - 0.012]], 24);
+      if (!open) g.set(CAN).lathe([[lip + 0.003, long - 0.020], [lip + 0.003, long], [lip, long], deep], 18);
+      g.casts(false).set(OUTLET).lathe([deep, [0, deep[1]]], 18);
+      g.set(BAND); for (const k of [0.056, long * 0.5, long - 0.050]) band(k);
+    });
   }
-  const [x, y, z] = at(0.170); g.tube([[x, y + 0.048, z - 0.038], [x + 0.002, y + 0.070, 0.080], [x + 0.004, y + 0.094, 0.070]], 0.006, { n: 4, seg: 6 }); // hanger
-  g.set(CAN).in(aim(at(0.326), d), () => { g.lathe([[0.018, 0.004], [0.0215, 0.004], [0.0215, 0.020], [0.0185, 0.020], [0.0185, -0.020]], 18); g.set(OUTLET).lathe([[0.0185, -0.020], [0, -0.020]], 18); });
+  // a six-sided can
+  const EDGE = [[-0.044, -0.056], [0.026, -0.060], [0.054, -0.016], [0.054, 0.020], [0.030, 0.058], [-0.044, 0.054]], end = long - 0.346, six = (s) => rpoly(EDGE.map(([x, y]) => [x * s * size, y * s * size]), 0.014 * s * size, 3);
+  titanium(g, along(6, (t) => at(t * 0.062)), (t) => six(1).map(([x, y]) => { const a = atan2(y, x), k = sstep(0.1, 1, t); return [mix(0.0250 * cos(a), x, k), mix(0.0250 * sin(a), y, k)]; }));
+  g.set(CAN).sweep([at(0.058), at(0.268 + end)], (t) => six(mix(0.96, 1.03, t)), { up, caps: false });
+  g.set(CAN_END).sweep([0.268, 0.288, 0.312, 0.332].map((k) => at(k + end)), (t) => six(mix(1.03, 0.62, pow(t, 1.5))), { n: 3, up });
+  g.casts(false).sweep([at(0.090), at(0.150 + end / 2)], () => six(1.03).map(([x, y]) => [max(x, 0.012 * size), y * 0.86]), { up });
+  g.set(BAND).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262 + end), at(0.270 + end)], () => six(1.06), { up }); g.sweep([at(0.160 + end / 2), at(0.180 + end / 2)], () => six(1.035), { up });
+  if (g.fine) { // rivets round both ends of the can
+    const a = norm(cross(up, d)), b = cross(d, a);
+    g.set(STEEL); for (const [k, s] of [[0.061, size], [0.266 + end, 1.06 * size]]) EDGE.forEach((p, i) => { const q = EDGE[(i + 1) % 6], l = hypot(q[0] - p[0], q[1] - p[1]), n = add(mul(a, (q[1] - p[1]) / l), mul(b, (p[0] - q[0]) / l)); for (const t of l > 0.05 ? [0.3, 0.7] : [0.5]) g.in(aim(add(at(k), add(mul(a, mix(p[0], q[0], t) * s), mul(b, mix(p[1], q[1], t) * s))), n), () => g.lathe([[0.0032, 0], [0.0026, 0.0012], [0, 0.0016]], 6)); });
+  }
+  g.set(CAN).in(aim(at(0.326 + end), d), () => { g.lathe([[0.018, 0.004], [0.0215, 0.004], [0.0215, 0.020], [0.0185, 0.020], [0.0185, -0.020]], 18); g.set(OUTLET).lathe([[0.0185, -0.020], [0, -0.020]], 18); });
+}
+
+function exhaust(g) {
+  const port = xf(CYLINDER, [0.066, 0.204, 0]), { way: rest, mirrored, fork, hang, ...can } = PIPES[shapeOf('exhaust')], way = [port, ...rest];
+  const sides = (twice, draw) => (twice ? g.both(draw) : draw());
+  sides(mirrored, () => pipe(g, way));
+  sides(mirrored || fork, () => {
+    if (fork) titanium(g.casts(true), along(12, (t) => curve(fork, t)), (t) => circle(0, 0, mix(0.0180, 0.0245, t), 14), 0.9);
+    silencer(g, (fork ?? way).at(-1), can);
+  });
+  g.casts(false).set(STEEL); sides(mirrored || way.at(-1)[2] === 0, () => g.tube(hang, 0.006, { n: 4, seg: 6 })); // a silencer in the middle hangs on both sides
+  g.in(aim(add(port, [0.004, 0, 0]), [1, -0.12, 0]), () => { g.ext(hull([[0, 0.030, 0.010], [0, -0.030, 0.010], [0, 0, 0.028]], 16), 0.008, 0.001); for (const y of [-0.031, 0.031]) bolt(g, [0, y, 0.004], [0, 0, 1], 0.005, true); });
 }
 
 function footControls(g) {

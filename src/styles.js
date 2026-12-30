@@ -1,4 +1,4 @@
-// The plastics one can choose for the Motard 450, as data: how each style draws its front fender, number plate, shrouds, side panels and tail, and what is painted on them. No style is a copy of a real bike.
+// The plastics and exhausts one can choose for the Motard 450, as data: how each style draws its front fender, number plate, shrouds, side panels and tail, and what is painted on them; where the pipes run and what silencers they end in. No style is a copy of a real bike.
 // In the drawing's own space (motard-body.js): x forward, y up, z out to the side, metres. What a shape must keep clear of is in the tests: fork and fender from lock to lock, the front wheel under full load, what lies behind the panels, the silencer.
 
 /** What a style is called. The masks stand in for the number plate alone. */
@@ -333,4 +333,19 @@ export const PLASTICS = {
     lamp: { y: 0.004, x: 0.142, out: 0.046, deep: 0.018, bulb: [0.007, 0.040], outline: [[0.078, 0.030], [0.062, 0.044], [-0.062, 0.044], [-0.078, 0.030], [-0.050, -0.040], [-0.036, -0.048], [0.036, -0.048], [0.050, -0.040]] } } },
   lampSoft: { plate: { rows: [[0.158, 0.064, 0.100], [0.116, 0.096, 0.105], [0.030, 0.108, 0.106], [-0.060, 0.098, 0.105], [-0.118, 0.066, 0.104]], across: [[1, -0.020], [0.60, -0.003], [0, 0.010]], sag: 0.004, skin: { nu: 18, nv: 14, t: 0.0026, k: 0.55 },
     lamp: { y: 0.004, x: 0.140, out: 0.042, deep: 0.020, bulb: [0.016, 0.016], outline: Array.from({ length: 28 }, (_, i) => [0.068 * Math.cos(i / 14 * Math.PI), 0.068 * Math.sin(i / 14 * Math.PI)]) } } },
+};
+
+export const EXHAUSTS = { single: 'Single', cone: 'Megaphone', dual: 'Dual', under: 'Under-tail', twin: 'Under-tail, dual', low: 'Low' };
+// tight round the cylinder and inside the right frame rail to the shock; from there between rail and shock and out behind the rider's leg
+const HEADER = [[0.950, 0.598, 0.005], [0.969, 0.576, 0.044], [0.946, 0.558, 0.085], [0.890, 0.555, 0.1005], [0.820, 0.564, 0.0995], [0.738, 0.586, 0.083], [0.648, 0.613, 0.0655]];
+const OUT = [...HEADER, [0.580, 0.638, 0.0720], [0.512, 0.660, 0.0735], [0.450, 0.679, 0.0960], [0.385, 0.7005, 0.1240]], BACK = [-0.944, 0.330, 0.036];
+const UNDER = [...HEADER, [0.575, 0.640, 0.0690], [0.505, 0.664, 0.0640], [0.435, 0.685, 0.0500], [0.355, 0.722, 0.0220]], UP = [-0.968, 0.250, 0]; // below the airbox and up behind it
+/** way: the pipe's middle from the cylinder to the silencer, on the rider's right; mirrored: all of it on the left too; fork: where it splits in two at its end, the right branch. The silencer: to: its direction, long: its length, six: the size of a six-sided one, or round: its radius at the front and at the back; open: a megaphone's end. hang: the hanger, from the silencer to the subframe; one on each side under the tail. */
+export const PIPES = {
+  single: { way: OUT, to: BACK, long: 0.346, six: 1, hang: [[0.2246, 0.8046, 0.0921], [0.2266, 0.8266, 0.080], [0.2286, 0.8506, 0.070]] },
+  cone: { way: OUT, to: BACK, long: 0.430, round: [0.0265, 0.0560], open: true, hang: [[0.2246, 0.7800, 0.1120], [0.2266, 0.8200, 0.086], [0.2286, 0.8506, 0.070]] },
+  dual: { way: OUT, to: BACK, long: 0.286, six: 0.86, mirrored: true, hang: [[0.2246, 0.7960, 0.0980], [0.2266, 0.8230, 0.082], [0.2286, 0.8506, 0.070]] },
+  under: { way: [...UNDER, [0.285, 0.772, 0], [0.225, 0.805, 0]], to: UP, long: 0.330, round: [0.0460, 0.0460], hang: [[0.150, 0.8550, 0.0350], [0.146, 0.8720, 0.054], [0.142, 0.8900, 0.0660]] },
+  twin: { way: [...UNDER, [0.300, 0.758, 0]], fork: [[0.318, 0.748, 0.004], [0.268, 0.782, 0.022], [0.225, 0.807, 0.041]], to: UP, long: 0.280, round: [0.0340, 0.0340], hang: [[0.150, 0.8550, 0.0480], [0.146, 0.8720, 0.058], [0.142, 0.8900, 0.0660]] },
+  low: { way: [...HEADER, [0.578, 0.598, 0.0700], [0.510, 0.580, 0.0900], [0.455, 0.570, 0.1220], [0.405, 0.566, 0.1460]], to: [-0.984, 0.170, 0.040], long: 0.250, round: [0.0480, 0.0480], hang: [[0.370, 0.6080, 0.1400], [0.420, 0.6600, 0.118], [0.464, 0.7250, 0.1000]] },
 };

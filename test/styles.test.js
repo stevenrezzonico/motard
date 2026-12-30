@@ -2,19 +2,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BONE } from '../src/bones.js';
-import { Builder } from '../src/builder.js';
-import { HEAD, HUB_FRONT, HUB_REAR } from '../src/fit.js';
+import { Builder, xf } from '../src/builder.js';
+import { DRAWN, FIT, HEAD, HUB_FRONT, HUB_REAR } from '../src/fit.js';
 import { LIVERY, PARTS } from '../src/livery.js';
 import { addBody } from '../src/motard-body.js';
 import { addRolling } from '../src/motard-rolling.js';
 import { RAKE, SUSPENSION_TRAVEL, TAIL, TUNING, WHEEL_RADIUS } from '../src/physics.js';
 import { hit } from '../src/studio.js';
-import { MASKS, PLASTICS, STYLES } from '../src/styles.js';
+import { EXHAUSTS, MASKS, PIPES, PLASTICS, STYLES } from '../src/styles.js';
 
 const { abs, cos, hypot, max, min, sin } = Math, PIECES = ['fender', 'plate', 'shroud', 'side', 'tail'], ALL = [...Object.keys(STYLES), ...Object.keys(MASKS)], made = {};
 /** One half of the bike in one style: { mesh, at }, as studio.js has it. */
 function built(style, add) {
-  const wear = Object.fromEntries(PIECES.filter((piece) => PLASTICS[style][piece]).map((piece) => [piece, style]));
+  const wear = Object.fromEntries(PIECES.filter((piece) => PLASTICS[style]?.[piece]).map((piece) => [piece, style])); if (PIPES[style]) wear.exhaust = style;
   return made[style + add.name] ??= (() => {
     LIVERY.shape = wear;
     const g = Builder(); g.fine = 1; add(g); LIVERY.shape = {};
@@ -114,4 +114,20 @@ each('in a scrape the ground touches the tail where the physics says, and nothin
 each('a style draws every piece and is painted within its own picture', (style) => {
   for (const piece of PIECES) assert.ok(PLASTICS[style][piece], piece);
   for (const [piece, x0, x1] of [['shroud', 0.54, 1.18], ['side', 0.03, 0.66]]) for (const { part, rows } of PLASTICS[style][piece].skins) if (part === piece) for (const [x, y] of rows.flat()) assert.ok(x >= x0 && x <= x1 && y >= 0.655 && y <= 0.955, `${style} ${piece}: ${x}, ${y}`);
+});
+
+for (const kind of Object.keys(EXHAUSTS)) test(`${kind} exhaust: clear of all it passes, whatever the plastics, and of the rear wheel and the swingarm over their whole travel`, () => {
+  const MINE = ['header', 'shield', 'can', 'canEnds'], CELL = 0.03, full = SUSPENSION_TRAVEL - TUNING.suspensionSag, pivot = xf(FIT, [...DRAWN.PIVOT, 0]), cut = new Set();
+  const faces = ({ mesh: { indices, owners }, at }, turn = (p) => p) => Array.from(owners, (o, t) => { const p = [0, 1, 2].map((k) => { const i = indices[t * 3 + k] * 3; return turn([at[i], at[i + 1], at[i + 2]]); }); return { part: PARTS[o - 1], p, lo: [0, 1, 2].map((k) => min(...p.map((q) => q[k]))), hi: [0, 1, 2].map((k) => max(...p.map((q) => q[k]))) }; });
+  const cells = ({ lo, hi }, each) => { for (let y = Math.floor(lo[1] / CELL); y <= hi[1] / CELL; y++) for (let z = Math.floor(lo[2] / CELL); z <= hi[2] / CELL; z++) each(y * 1000 + z); };
+  const body = built(kind, addBody), pipes = only(body, MINE), mine = faces(pipes), near = new Map();
+  for (const t of mine) cells(t, (key) => near.get(key)?.push(t) ?? near.set(key, [t]));
+  const against = (others, when) => { for (const t of others) cells(t, (key) => { for (const m of near.get(key) ?? []) if (![0, 1, 2].some((i) => t.lo[i] > m.hi[i] || t.hi[i] < m.lo[i]) && [0, 1, 2].some((k) => crosses(m.p[k], m.p[(k + 1) % 3], t.p) || crosses(t.p[k], t.p[(k + 1) % 3], m.p))) cut.add(`${m.part} through ${t.part}, ${when}`); }); };
+  const others = PARTS.filter((part) => ![...MINE, 'bolts', 'cases'].includes(part)); // it is bolted to the cylinder and to the subframe
+  for (const style of Object.keys(STYLES)) against(faces(only(built(style, addBody), style === 'motard' ? others : ['tail', 'side', 'inside'])), style);
+  const long = hypot(pivot[1] - HUB_REAR.y, pivot[2] - HUB_REAR.z), swing = only(built('motard', addRolling), PARTS, BONE.swing), angle = (up) => Math.asin((HUB_REAR.y + up - pivot[1]) / long);
+  for (const up of [0, full / 2, full]) { const a = angle(up) - angle(0), c = cos(a), s = sin(a); against(faces(swing, ([x, y, z]) => [x, pivot[1] + (y - pivot[1]) * c - (z - pivot[2]) * s, pivot[2] + (z - pivot[2]) * c + (y - pivot[1]) * s]), `the swingarm ${up} m up`); }
+  assert.deepEqual([...cut], []);
+  const tyre = min(...corners(pipes).filter((p) => abs(p[0]) < 0.082).map((p) => hypot(p[1] - HUB_REAR.y - full, p[2] - HUB_REAR.z))) - WHEEL_RADIUS;
+  assert.ok(tyre > 0.02, `${tyre} m from the tyre`);
 });

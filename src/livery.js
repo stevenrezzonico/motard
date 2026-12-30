@@ -1,6 +1,6 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
 import { BOTTOMS, FEET, HANDS, HELMETS, TOPS } from './clothes.js';
-import { MASKS, PLASTICS, STYLES } from './styles.js';
+import { EXHAUSTS, MASKS, PLASTICS, STYLES } from './styles.js';
 import { wearTyre } from './tyre-wear.js';
 
 /** The race number and the name, and what the player changed on the bike and the rider: paint, a colour for each part of BIKE and RIDER that has another than its own; shape, one for each piece of SHAPES that has another than its first (settings.js). */
@@ -36,6 +36,7 @@ const WHEELS = { wire: 'Wire spokes', five: 'Five spokes', three: 'Three spokes'
 export const SHAPES = {
   Plastics: { fender: ['Front fender', 'fender', STYLES], plate: ['Number plate', 'plate', { ...STYLES, ...MASKS }], shroud: ['Shrouds', 'shroud', STYLES], side: ['Side panels', 'side', STYLES], tail: ['Tail', 'tail', STYLES] },
   Wheels: { frontWheel: ['Front wheel', 'frontRim', WHEELS], rearWheel: ['Rear wheel', 'rearRim', WHEELS] },
+  Exhaust: { exhaust: ['Kind', 'can', EXHAUSTS] },
   Helmet: { helmet: ['Kind', 'shell', HELMETS] },
   Top: { top: ['Kind', 'jacket', TOPS] },
   Legs: { legs: ['Kind', 'trousers', BOTTOMS] },
