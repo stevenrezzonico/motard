@@ -1,4 +1,4 @@
-// The stunt park: bowl, pool, banked wall, loop, corkscrew, full pipe and the void, as data plus exact contact queries like those of world.js.
+// The stunt park: bowl, pool, banked wall, high wall, loop, corkscrew, full pipe and the void, as data plus exact contact queries like those of world.js.
 // No DOM, no rendering. Every piece is a side profile (u forward, y up) of straight and curved parts, pulled sideways along a line or round a circle.
 // `thin` pieces are shells, ridden on the side the profile curves to; the others stand on the ground or line a hole in it.
 import { clamp, hypot } from './math.js';
@@ -88,6 +88,8 @@ const BANK = { x: -77, z: 68, r: 9.5, run: 14 }; // half a circle with a straigh
 
 /** The void: two pits side by side, x0 to x1, with a plank of ground between them. Ramps hang out over the east edge; the far side lies at x0. */
 export const VOID = { x0: 0, x1: 24, depth: 40, pits: [[-99, -84], [-114.5, -100.4]] };
+/** The high wall: a ramp that bends up into it. A hair less than upright, so that a bike without gas rolls back down on both wheels; its top is flat. Its back is to the containers, so that whoever rides off one of its ends has open ground. */
+const WALL = { x: 78, z: 120, yaw: PI / 2, width: 22 };
 const berm = () => profile(0, 0, 0, [5.5, 80 * DEG]);
 
 export const PARK = [
@@ -98,6 +100,7 @@ export const PARK = [
   ...[1, -1].map((s) => piece('bank', BANK.x + s * BANK.r, BANK.z - BANK.run / 2, s * PI / 2, BANK.run, berm())),
   piece('board', VOID.x1, -88, -PI / 2, 3, profile(0, 0, 0, 10, [8, 25 * DEG]), { thin: SHELL }),
   piece('board', VOID.x1, -95, -PI / 2, 5, profile(0, 0, 0, 2, [8, 32 * DEG]), { thin: SHELL }),
+  piece('wall', WALL.x, WALL.z, WALL.yaw, WALL.width, profile(0, 0, 0, [6, 84 * DEG], 5.6, [0.05, -84 * DEG], 0.5)),
   piece('pipe', 80, -82, PI / 2, 28, profile(0, 0, 0, [4.2, TAU]), { thin: SHELL }),
 ];
 
@@ -111,7 +114,7 @@ export const FEET = [
 /** Where one rides in: [x, z, yaw, width of the lane, what is written on it]. */
 export const LANES = [
   [LOOP_AT.x, LOOP_AT.z, 0, LOOP.width, 'LOOP'], [CORK.x, CORK.z, PI / 2 + atan2(TAU * CORK.R, CORK.lead), 4, 'TWIST'],
-  [VOID.x1, -88, -PI / 2, 3, 'VOID'], [VOID.x1, -95, -PI / 2, 5, 'VOID'], [80, -68, PI, 3, 'PIPE'], [80, -96, 0, 3, ''], [-26, -72.5, 0, 4.4, 'LOGS'], [-110.5, 54, -PI / 2, 5, 'POOL'], [-34, -143, PI / 2, 6, 'BIG AIR'], [-62, -64, PI / 2, 8, 'VERT'],
+  [VOID.x1, -88, -PI / 2, 3, 'VOID'], [VOID.x1, -95, -PI / 2, 5, 'VOID'], [80, -68, PI, 3, 'PIPE'], [80, -96, 0, 3, ''], [-26, -72.5, 0, 4.4, 'LOGS'], [-110.5, 54, -PI / 2, 5, 'POOL'], [-34, -143, PI / 2, 6, 'BIG AIR'], [-62, -64, PI / 2, 8, 'VERT'], [WALL.x, WALL.z, WALL.yaw, 10, 'WALL'],
 ];
 
 /** Calls visit(x, z) for points all over a piece, 1.5 m apart or less, as seen from above. */

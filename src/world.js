@@ -57,6 +57,8 @@ export const FEATURES = [
   turned(PI / 2, feature('quarterpipe', 76, -143, 12, arc(6, 70 * DEG), [4, 6 * (1 - cos(70 * DEG))], [9, 0])),
   // and south-west of the start two ramps that face each other, a half-pipe
   ...[1, -1].map((s) => turned(s > 0 ? 0 : PI, feature('quarterpipe', -52, -64 + 6 * s, 20, arc(4.8, 70 * DEG), [3, 4.8 * (1 - cos(70 * DEG))], [7, 0]))),
+  // beside the wheelie strip, for the way back, the slope to learn stoppies on: up and over a round top, so that both wheels stay down, then a long way down at 1 in 7.5, where a stoppie holds longer than on the flat
+  turned(-PI / 2, feature('slope', 48, -133, 7, seg(0, 0, 14, 3), [5, 3.7], [5, 4], [3, 4], [30, 0])),
 ];
 
 /** Painted circles for cornering and drifting; the two in the north touch, for figures of eight. */

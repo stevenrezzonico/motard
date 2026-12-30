@@ -36,7 +36,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Ahead, right:** the plaza, with a funbox, two quarter-pipes and two narrow pads.
 - **Ahead:** two drift circles that touch, with cone gates.
 - **Ahead, left:** a container yard to ride through.
-- **Behind you:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in.
+- **Behind you:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in. Beside it, for the way back, a slope to learn stoppies on: up at 35 to 45 km/h, over the round top, then front brake with the body forward. On the 30 m down, marked every 5 m, a stoppie holds about twice as long as on the flat; after three seconds keep the balance to the sides with your body, too.
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
@@ -47,6 +47,7 @@ And the stunt park, where the walls are ridden too. Speed presses the bike again
 - **Loop** (right): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
 - **Corkscrew** (ahead, right): once round its own axis over 44 m. Harder than the loop.
 - **Banked wall** (ahead, right): a half circle, 4.5 m high.
+- **High wall** (ahead, left, beside the drift circles): a ramp that bends up into 11 m of concrete, with a line at 6, 8 and 10 m. Come in straight, shut the gas as soon as you stand on the wall, and roll back down. 40 km/h take you 10 m up that way; without any gas it takes 60 km/h. More throws you off over the top.
 - **Bowl** (ahead, left): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
 - **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 2.4 m deep at the shallow end, where you ride in, and 5 m in the round one, with walls that are almost upright at the edge.
 - **Full pipe** (left): 28 m long. Come in at an angle and it carries you up and round.

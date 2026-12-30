@@ -56,6 +56,9 @@ test('the backs, the sides and the rock of the park are solid', () => {
     const r = p.r + p.out * (p.u1 + 0.1), [x, z] = p.out ? [p.x, p.z + r] : [p.x + p.sin * (p.u1 + 0.1), p.z + p.cos * (p.u1 + 0.1)];
     assert.deepEqual([hits(x, 2, z).map((h) => h.map((v) => +v.toFixed(3) + 0)), hits(x, 5, z).length], [[[+p.sin.toFixed(3) + 0, 0, +p.cos.toFixed(3) + 0, 0.2]], 0]);
   }
+  const high = get('wall'), at = (u) => [high.x + high.sin * u, high.z + high.cos * u], [bx, bz] = at(high.u1 + 0.1), [ix, iz] = at(high.u1 - 0.2);
+  assert.deepEqual([4, 10.8, 11.1].map((y) => hits(bx, y, bz).map((h) => h.map((v) => +v.toFixed(3) + 0))), [[[high.sin, 0, high.cos, 0.2]], [[high.sin, 0, high.cos, 0.2]], []]);
+  assert.ok(hidden(ix, 10, iz) && !hidden(ix, 11.2, iz), 'the camera does not look through the high wall');
   assert.ok(hidden(-77, 2, 68 + 9.5 + 5.6) && !hidden(-77, 5, 68 + 9.5 + 5.6), 'the camera does not look through the bank');
   for (const [x, z, halfX, halfZ, high] of FEET) for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const found = hits(x + sx * (halfX + 0.2), high - 0.1, z + sz * (halfZ + 0.2));
@@ -79,6 +82,34 @@ test('the loop: round with speed, down again without', () => {
   assert.ok(bike.crashed === null && low < -0.99 && bike.pos.z > p.z + 11 && bike.pos.y < 1, `${bike.crashed}, ${low}, at ${bike.pos.toArray()}`);
   assert.ok(named.includes('LOOP done') && named.includes('UPSIDE DOWN active'), named.join());
   assert.ok(ride(at, 9, steady(p, 0), 6).low > -0.5, 'round the loop without speed or gas');
+});
+
+test('the high wall: up without gas and back down on both wheels, the faster the higher; with the gas held it throws the bike off', () => {
+  const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
+  const tops = [7, 9, 11, 13, 15, 16].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
+  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 7.5, tops.join());
+  assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 11, 13].every((v) => up(v, 0.3).bike.crashed));
+});
+
+test('the slope: both wheels stay down over its top, and a stoppie holds longer there than on the flat, with the same hands', () => {
+  const p = FEATURES.find((f) => f.type === 'slope'), { u0, u1 } = p.prims.at(-1), on = (b) => (b.pos.x - p.x) * p.sin + (b.pos.z - p.z) * p.cos;
+  const hold = (v, flat) => {
+    let held = 0, air = 0, over = false;
+    const { bike } = ride({ x: p.x - 14 * p.sin, z: flat ? -122 : p.z, yaw: p.yaw }, v, (b) => {
+      if (!b.grounded) air++;
+      if (b.stoppie && !over) held += 1 / 60; else if (held) over = true; // the first one counts
+      if (over || on(b) < u0 + 1) return { throttle: over ? 0 : max(0, clamp(0.12 + 0.3 * (v - b.speed))) };
+      const e = b.pitch + 0.55;
+      return { weight: b.stoppie ? clamp(1.2 * e + 0.3 * b.rates.pitch) : 1, frontBrake: max(0, clamp(0.6 + 1.2 * e + 0.45 * b.rates.pitch)) };
+    }, 60 / v + 4);
+    assert.ok(!bike.crashed, `${v} m/s, ${flat ? 'flat' : 'slope'}: ${bike.crashed}`);
+    return { held, air };
+  };
+  for (const v of [8, 9, 10, 11, 12]) {
+    const slope = hold(v), flat = hold(v, true);
+    assert.ok(slope.air < 8 && slope.held > 1.4 * flat.held && flat.held > 0.7, `${v} m/s: ${slope.held} s against ${flat.held} s, ${slope.air} pictures in the air`);
+  }
+  assert.ok(u1 - u0 === 30 && heightAt(p.x + p.sin * u0, p.z + p.cos * u0) === 4);
 });
 
 test('the pipe can be ridden up and round', () => {
@@ -153,8 +184,8 @@ test('the big air: 15 m/s carry over the gap, 11 do not', () => {
   assert.ok(jump(15).pos.x > 70 && jump(11).crashed, `${jump(15).pos.x}`);
 });
 
-test('a wreck pressed into the face of the banked wall is not pushed out at its back', () => {
-  for (const p of PARK.filter((p) => p.name === 'bank')) for (const share of [0.4, 0.6]) {
+test('a wreck pressed into the face of the banked wall or the high one is not pushed out at its back', () => {
+  for (const p of PARK.filter((p) => p.name === 'bank' || p.name === 'wall')) for (const share of [0.4, 0.6]) {
     const { u, y, nu, ny } = along(p.prims[0], p.prims[0].l * share), deep = 0.5, at = u - deep * nu, r = p.r + p.out * at;
     const [x, z] = p.out ? [p.x, p.z + r] : [p.x + p.sin * at, p.z + p.cos * at], all = [];
     walls(x, y - deep * ny, z, 0.3, (...hit) => all.push(hit));

@@ -15,7 +15,7 @@ import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
 import { LIFT } from '../src/skids.js';
-import { contact, heightAt, LOT, LOW } from '../src/world.js';
+import { FEATURES, contact, heightAt, LOT, LOW } from '../src/world.js';
 
 /** A part of the world as triangles. */
 function read(add, quality = PROFILES.high, g = Builder().casts(false)) {
@@ -109,6 +109,8 @@ test('the marks on the ground are old, and cheap', () => {
     const { triangles, info } = read(addLines, PROFILES[name], Strips());
     assert.ok(triangles.length < most, `${name}: ${triangles.length} triangles`);
     for (const { ids } of triangles) for (let k = 20; k < 23; k++) assert.ok(info(ids[0], k) < 206, 'paint is brighter than old road paint'); // 0.6 of the light
+    const slope = FEATURES.find((f) => f.type === 'slope'), on = triangles.flatMap((t) => t.points).filter(([x, , z]) => Math.abs(z - slope.z) < 3 && x < slope.x - 28 && x > slope.x - 56).map(([x, y, z]) => y - heightAt(x, z));
+    assert.ok(on.length > 100 && on.every((up) => up > 0.003 && up < 0.05), `${name}: the marks down the slope lie ${Math.min(...on)} to ${Math.max(...on)} m above it`);
   }
 });
 

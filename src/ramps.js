@@ -24,6 +24,7 @@ const BUILT = [ // in the order of FEATURES
   pad(0x64798a), pad(0xb5b0a4),
   { ...film, body: 'boards', paint: [BLACK, YELLOW] }, { ...film, wheels: true, number: '9' }, { ...film, body: 'boards', paint: [BLACK, WHITE] }, { ...film, body: 'boards', paint: [BLACK, YELLOW] },
   birch, birch,
+  cast,
 ];
 
 const PS = [], NS = [], CS = [], IS = [], OPEN = 0xff << 24; // for pour(): points, normals, colours and indices, used again and again; and the whole sky above

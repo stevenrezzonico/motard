@@ -93,6 +93,19 @@ export function addPark(g, { fine }) {
         for (const e of [-1, 1]) sheet('concrete', ss.length - 1, 1, (i, j) => { const q = at(p, ss[i], e * v)[0]; if (j) q[1] = 0; return [q, [p.cos * e * k, 0, -p.sin * e * k], worn(CAST, q[0], q[1] + 7, 1), 0.85]; });
       }
       g.casts(false); tube(steps(-w, w, p.r ? n : 1).map((v) => at(p, back, v, -0.045)[0]), 0.05, 'plate', ZINC); g.casts(true);
+    } else if (p.name === 'wall') { // the ramp is smooth; the wall it leans on was cast in panels, and has a line every 2 m to show how high one got
+      const w = half(p), n = fine ? 22 : 4, [, up] = p.prims, foot = up.s0, high = foot + up.l, front = { ...p, prims: p.prims.slice(0, 2), long: high };
+      const marks = [6, 8, 10].map((y) => foot + (y - up.y0) / up.ty), ss = cutRows(front, marks.flatMap((m) => [m - 0.07, m + 0.07])), grey = (x, y) => worn(CAST, x, y, 0.9);
+      face(front, 'slab', steps(-w, w, n), (s, v, _, y) => (marks.some((m) => abs(s - m) < 0.071) ? blend(grey(v, y), PAINT.loop, 0.8) : blend(grey(v, y), RUBBER, 0.55 * exp(-(((s - 3.4) / 2.6) ** 2)) * cloud(v, y, 12))), () => 1, ss);
+      face({ ...p, prims: p.prims.slice(2) }, 'concrete', [-w, w], () => CAST);
+      sheet('concrete', 3, n, (i, j) => { const v = mix(-w, w, j / n), y = mix(p.y1, 0, i / 3); return [[p.x + p.sin * p.u1 + p.cos * v, y, p.z + p.cos * p.u1 - p.sin * v], [p.sin, 0, p.cos], grey(v, y), 0.9 - 0.4 * (i === 3)]; });
+      const all = rows(p);
+      for (const e of [-1, 1]) sheet('concrete', all.length - 1, 1, (i, j) => { const q = at(p, all[i], e * w)[0]; if (j) q[1] = 0; return [q, [e * p.cos, 0, -e * p.sin], grey(q[0] + q[2], q[1]), 0.85]; });
+      g.casts(false);
+      const joint = (s0, s1, v0, v1) => sheet('concrete', 1, 1, (i, j) => [...at(p, { part: up, s: i ? s1 : s0 }, j ? v1 : v0, 0.004), 0x6b665d]);
+      for (let s = 0; s < up.l; s += 1.4) joint(s, s + 0.02, -w, w);
+      for (let v = 2.75 - w; v < w - 1; v += 2.75) joint(0, up.l, v, v + 0.02);
+      g.casts(true);
     } else board(p, PAINT[p.name], p.name === 'board');
   }
 

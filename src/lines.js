@@ -37,12 +37,12 @@ export function addLines(g, quality) {
     for (const [x, z] of points) if (heightAt(x, z)) end(); else run.push([x, z, left + between(-0.15, 0.15), LOW, width / 2]);
     end();
   }
-  /** Letters to be read by a rider coming along +z, their middle at (x, z). */
-  const word = (text, x, z, size, color, left) => [...text].forEach((char, i) => {
+  /** Letters to be read by a rider coming along +z, their middle at (x, z). high: how high the ground is at a z. */
+  const word = (text, x, z, size, color, left, high = () => LOW) => [...text].forEach((char, i) => {
     const half = 0.075 * size, seed = rand(), place = ([u, v]) => [x + (text.length / 2 - i) * 0.86 * size - 0.12 * size - u * size, z + (v - 0.5) * size];
     for (const stroke of strokes(char)) for (let k = 1; k < stroke.length; k++) {
       const a = place(stroke[k - 1]), b = place(stroke[k]), l = 2 * hypot(b[0] - a[0], b[1] - a[1]) / half, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; // a little longer at both ends: that fills the corners
-      g.strip(color, [[a[0] - dx, a[1] - dz, left, LOW, half], [b[0] + dx, b[1] + dz, left, LOW, half]], seed);
+      g.strip(color, [[a[0] - dx, a[1] - dz, left, high(a[1]), half], [b[0] + dx, b[1] + dz, left, high(b[1]), half]], seed);
     }
   });
   /** An arrow on the lane, its tip at (x, z). */
@@ -94,7 +94,12 @@ export function addLines(g, quality) {
   for (let z = -LOT + 7, x = -78; x <= 78; x += 3) (rand() < 0.2 ? renewed : line)([x, z - 2.75], [x, z + 2.75], 0.12, WHITE, between(0.3, 0.8)); // parking bays along the south edge
   for (const { x, z, radii } of SKIDPADS) for (const r of radii) { const n = ceil(sqrt(r) * (fine ? 30 : 15)); along(Array.from({ length: n + 1 }, (_, i) => [x + r * sin(i / n * 2 * PI), z + r * cos(i / n * 2 * PI)]), 0.14, ORANGE, 0.66); }
 
-  for (const f of FEATURES) g.in(mm(Tr(f.x, 0, f.z), Ry(f.yaw)), () => { // in front of each ramp lies its run-up lane, on each pad a scale
+  for (const f of FEATURES) g.in(mm(Tr(f.x, 0, f.z), Ry(f.yaw)), () => { // in front of each ramp lies its run-up lane, on each pad a scale, and one down the slope for stoppies
+    if (f.type === 'slope') {
+      const { u0, u1, y0 } = f.prims.at(-1), half = f.width / 2 - 0.6, high = (u) => y0 * (u1 - u) / (u1 - u0) + 4 * LOW; // strips lie level: this keeps their upper edge out of the slope
+      word('STOPPIE', 0, -9, 1, WHITE, 0.75);
+      for (let u = 0; u < u1 - u0; u += 5) { line([-half, u0 + u], [half, u0 + u], 0.14, u % 10 ? WHITE : ORANGE, 0.75, high(u0 + u)); if (u && u % 10 === 0) word(String(u), 0, u0 + u - 1.4, 1.4, WHITE, 0.8, high); }
+    }
     if (f.type === 'pad') {
       for (let u = 5; u < f.length - 1; u += 5) line([-f.width / 2, u], [f.width / 2, u], 0.12, u % 10 ? WHITE : ORANGE, 0.7, 0.105);
       for (const s of [-1, 1]) line([s * (f.width / 2 - 0.12), 0.8], [s * (f.width / 2 - 0.12), f.length - 0.8], 0.1, WHITE, 0.6, 0.105);
