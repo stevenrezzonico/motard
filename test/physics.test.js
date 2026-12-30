@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
-import { Vector3 } from '../src/math.js';
+import { Quaternion, Vector3 } from '../src/math.js';
 import { createCones, FEATURES, heightAt, LOT } from '../src/world.js';
 import { createInputState, mapInput } from '../src/input.js';
 
@@ -625,4 +625,28 @@ test('water: the brakes take longer, a lean that holds on the dry goes down, and
   assert.equal(slide(WET, () => ({ steer: 0.3, throttle: 0.2 }), 2, 12).crashed, null);
   const pad = FEATURES.find((f) => f.type === 'pad' && f.width === 3), { bike } = ride(0.5, () => ({}), { speed: 5, at: { x: pad.x, z: pad.z + 10, yaw: 0 }, each: (b) => assert.equal(b.wheels.rear.wet, 0) });
   assert.equal(bike.crashed, null);
+});
+
+test('rolling backwards, full steering turns the bike about as much as forwards, the other way', () => {
+  for (const v of [4, 8]) {
+    const [on, back] = [v, -v].map((speed) => { const { bike } = ride(1, () => ({ steer: 1 }), { speed }); return Math.atan2(bike.F.x, bike.F.z); });
+    assert.ok(on < -0.7 && back > 0.7, `${v} m/s: ${on} on, ${back} back`);
+  }
+});
+
+test('with the clutch held the gas does nothing to the rear tyre in a turn', () => {
+  const slide = (throttle) => { let most = 0; ride(1.2, () => ({ steer: 1, clutch: 1, throttle }), { speed: 7, each: (b) => { most = Math.max(most, Math.abs(b.slide)); } }); return most; };
+  assert.ok(Math.abs(slide(1) - slide(0)) < 0.02, `${slide(0)} without, ${slide(1)} with gas`);
+});
+
+test('who lands across the way he flies highsides, who lands leaned over lowsides, and that is told once', () => {
+  const drop = (yaw, lean) => {
+    const bike = createBike({ x: 0, z: -60, yaw });
+    bike.pos.y += 1; bike.vel.set(0, -6, 15); bike.airTime = 1; bike.grounded = false;
+    bike.quat.premultiply(new Quaternion().setFromAxisAngle(bike.F, lean));
+    const told = [];
+    for (let t = 0; t < 1; t += DT) { stepBike(bike, {}, DT); told.push(...bike.events.splice(0).filter((e) => e.type === 'crash').map((e) => e.reason)); }
+    return told;
+  };
+  assert.deepEqual([drop(0, 0), drop(0.7, 0), drop(0, 0.7)], [[], ['highside'], ['lowside']]);
 });

@@ -14,6 +14,7 @@ import { DECK, FEET, HOLES, outline } from '../src/park.js';
 import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
+import { LIFT } from '../src/skids.js';
 import { contact, heightAt, LOT, LOW } from '../src/world.js';
 
 /** A part of the world as triangles. */
@@ -124,7 +125,7 @@ test('logs, kerbs and tyres are as high and as wide as the tyres feel them', () 
     const points = read(addLogs, quality).triangles.flatMap((t) => t.points);
     for (const b of LOW) {
       const own = points.filter(([, , z]) => Math.abs(z - b.z) < 1), top = Math.max(...own.map((p) => p[1])), wide = Math.max(...own.map((p) => Math.abs(p[0] - b.x)));
-      assert.ok(Math.abs(top - b.h) < 0.012 && Math.min(...own.map((p) => p[1])) > -0.01 && wide > b.halfV - 0.35 && wide < b.halfV + 0.1, `${b.kind} at ${b.z}: ${top} high, ${wide} wide`);
+      assert.ok(Math.abs(top - b.h) < 0.012 && Math.min(...own.map((p) => p[1])) > -0.01 && wide > b.halfV - 0.13 && wide < b.halfV + 0.1, `${b.kind} at ${b.z}: ${top} high, ${wide} wide`);
     }
   }
 });
@@ -142,4 +143,14 @@ test('the sun does not shine through the ground into a pit, nor through a loop o
     assert.ok(shaded([80, 1, -82]), 'light in the pipe');
     assert.ok(!shaded([77, -3, 50]) && !shaded([-60, 0.1, 0]), 'no light in the open');
   }
+});
+
+test('tyre marks lie above the floor of the pipe and of the narrow plank', () => {
+  const { triangles } = read(addPark);
+  let floors = 0;
+  for (const { middle: [x, y, z], n } of triangles) if (n[1] > 0.99 && y > 0 && y < 0.05) {
+    const { d } = contact(x, y, z, {});
+    if (Math.abs(d) < 0.02) { floors++; assert.ok(d < LIFT, `${d} m above the ground at ${x}, ${z}`); }
+  }
+  assert.ok(floors > 50, `${floors}`);
 });

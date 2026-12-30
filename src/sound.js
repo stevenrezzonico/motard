@@ -11,7 +11,7 @@ const STORE = 'motard-sound', under = {}; // under: the surface nearest to the w
 /** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter; `gear` may lie between two while it changes. */
 export function soundOf(bike, clock, gear = bike.gear) {
   const { rpm, sim, vel, pos, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
-  const cut = sim.shift > 0 || (rpm > 1.02 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
+  const cut = sim.shift > 0 || (rpm > 0.985 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
   const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
   const wash = (wheel) => wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16); // the water it throws
@@ -104,13 +104,19 @@ const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } cat
 
 /** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
 export function createSound() {
-  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1;
+  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1, ran = false;
   const struck = [];
+  const allowed = () => navigator.userActivation?.hasBeenActive ?? true;
+  function build() {
+    if (ctx || !globalThis.AudioContext) return;
+    ctx = new AudioContext({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); voices = createVoices(ctx, out);
+  }
   const settle = (quiet) => { if (ctx) (quiet ? ctx.suspend() : ctx.resume()).catch(() => {}); };
   document.addEventListener('visibilitychange', () => settle(document.hidden || muted));
+  for (const type of ['keydown', 'pointerup']) document.addEventListener(type, () => { if (!ran && !muted && allowed()) { build(); settle(false); } }); // Safari may allow the first sound only from inside such an event
   return {
     /** 'on', 'muted' or 'blocked' */
-    get state() { return muted ? 'muted' : ctx?.state === 'running' ? 'on' : 'blocked'; },
+    get state() { return muted ? 'muted' : ran ? 'on' : 'blocked'; },
     toggle() {
       muted = !muted; settle(muted);
       try { localStorage.setItem(STORE, muted ? 'off' : 'on'); } catch { /* not remembered */ }
@@ -123,9 +129,11 @@ export function createSound() {
       let knock = 0; // the hardest hit on a cone that stood still in the last frame
       for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
       clock += dt; retry -= dt; gear += (bike.gear - gear) * min(1, 8 * dt); // as fast as bike.rpm settles, or a change of gear would chirp
-      if (muted || !(navigator.userActivation?.hasBeenActive ?? true)) return;
-      if (!ctx) { if (!globalThis.AudioContext) return; ctx = new AudioContext({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); voices = createVoices(ctx, out); }
+      if (muted || !allowed()) return;
+      build();
+      if (!ctx) return;
       if (ctx.state !== 'running') { if (retry <= 0) { retry = 0.5; settle(false); } return; }
+      ran = true;
       const t = ctx.currentTime, now = soundOf(bike, clock, gear);
       voices.set(now, t);
       if (random() < now.pops * dt) voices.hit('pop', 0.4 + 0.6 * random(), t);

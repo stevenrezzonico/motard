@@ -159,7 +159,7 @@ export function createBlur(gl, quality) {
   let found;
   return {
     resize(w, h) {
-      into.resize(w / 2, h / 2); tiles.resize(TILES, TILES * h / w);
+      into.resize(w / 2, h / 2); tiles.resize(TILES, Math.min(TILES * h / w, 1024)); // a page without a width yet
       tiles.bind();
       found = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
     },

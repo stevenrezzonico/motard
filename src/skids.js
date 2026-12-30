@@ -14,7 +14,7 @@ import { contact } from './world.js';
 const { abs, ceil, exp, floor, max, min, sqrt } = Math;
 const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
 const CELL = 0.05, CELLS = 1 << 20, LAYER = 20, FULL = 2 * LAYER, BARE = 0.2; // a cell of the ground, metres a side, and how many numbers there are for them, each for cells far apart; one layer of black rubber in a cell; how much is enough, for more would show nothing and cost time; and the share of a piece that must still find room
-const LIFT = 0.008; // metres above the ground: painted lines lie 5 mm high
+export const LIFT = 0.008; // metres above the ground: painted lines lie 5 mm high
 const SIZE = 16; // numbers in a piece, for each end: place, darkness, half the width as a vector to the left, metres along the strip; for wet ones how wet, and when
 const WET = { count: 2048, piece: 0.25, way: 18, dry: 25 }; // m of a piece; m in which a tyre loses two thirds of the water one sees, more than its grip takes to come back; s until the ground is dry
 

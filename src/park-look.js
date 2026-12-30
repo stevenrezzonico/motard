@@ -42,7 +42,7 @@ export function addPark(g, { fine }) {
     const w = v + p.slope * all;
     return [[p.x + p.sin * u + p.cos * w, y, p.z + p.cos * u - p.sin * w], [nu * p.sin, ny, nu * p.cos]];
   }
-  const LOW = 0.012; // a shell that touches the ground lies this much above it, or the two would flicker
+  const LOW = 0.006; // a shell that touches the ground lies this much above it, or the two would flicker; the marks of skids.js have to lie above it
   const raised = (p) => { if (p[1] < LOW) p[1] = LOW; return p; };
   /** The side one rides on. vs: the lines across; color(s, v, x, y, z), open(s, v): how much of the sky it sees. */
   const face = (p, surface, vs, color, open = () => 1, ss = rows(p)) => sheet(surface, ss.length - 1, vs.length - 1, (i, j) => { const [q, n] = at(p, ss[i], vs[j]); return [p.thin ? raised(q) : q, n, color(ss[i].all, vs[j], ...q), open(ss[i].all, vs[j])]; });

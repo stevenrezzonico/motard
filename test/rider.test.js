@@ -37,7 +37,7 @@ function hold(state) {
 }
 
 test('the rider stays within its triangle budget, on its own bones', () => {
-  for (const [quality, most, cast] of [[PROFILES.fast, 35358, 14802], [PROFILES.high, 60358, 28600]]) {
+  for (const [quality, most, cast] of [[PROFILES.fast, 35400, 14802], [PROFILES.high, 60358, 28600]]) {
     const g = Builder(); addRider(g, quality);
     const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
     assert.ok(indices.length / 3 <= most && casters / 3 <= cast, `${indices.length / 3} triangles, ${casters / 3} cast`);
@@ -142,4 +142,13 @@ test('a real crash throws the rider off without breaking a joint', () => {
   }
   assert.ok(origin('pelvis').distanceTo(bike.ragdoll.pos) < 0.01);
   assert.ok(Math.max(...misses(bike, chassis)) > 0.3);
+});
+
+test('the neck goes with the head, so that no open end of it shows beside the helmet when the head tilts back', () => {
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const g = Builder(); addRider(g, quality);
+    const { vertices } = g.mesh(), ids = new Uint8Array(vertices), floats = new Float32Array(vertices), top = {};
+    for (let i = 0; i < ids.length; i += 28) if (ids[i + 25] === BONE.pelvis && ids[i + 26] === BONE.torso) top.torso = Math.max(top.torso ?? 0, floats[i / 4 + 1]);
+    assert.ok(top.torso > 0.5 && top.torso < 0.59, `the torso ends at ${top.torso} m, its collar at 0.57`);
+  }
 });

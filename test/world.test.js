@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contact, heightAt, hidden, walls, BARRIERS, CONTAINERS, CONTAINER, FEATURES, LOT, STACKS, STRIP, TRACK, createCones } from '../src/world.js';
+import { contact, heightAt, hidden, walls, BARRIER, BARRIERS, CONTAINERS, CONTAINER, FEATURES, LOT, STACKS, STRIP, TRACK, createCones } from '../src/world.js';
 
 const at = (x, y, z) => ({ ...contact(x, y, z, {}) });
 const byType = (type) => FEATURES.find((f) => f.type === type);
@@ -74,4 +74,20 @@ test('the track, the strip, the run-ups and the start are free', () => {
   for (const f of FEATURES) if (f.type !== 'landing' && f.type !== 'pad') for (let u = 1; u < 12; u++) free(f.x - f.sin * u, f.z - f.cos * u, 1, f.type);
   for (const c of createCones()) free(c.pos.x, c.pos.z, 0.15, 'cone');
   for (const s of STACKS) assert.ok(Math.abs(s.x) < LOT - 1 && Math.abs(s.z) < LOT - 1);
+});
+
+test('a wreck pressed into the face of a ramp is not pushed out at its side', () => {
+  const k = byType('kicker'), y = heightAt(k.x, k.z + 3.2);
+  for (const deep of [0.1, 0.4, 0.8]) assert.deepEqual(hits(k.x + 0.3, y - deep, k.z + 3.2, 0.3), [], `${deep} m under it`);
+});
+
+test('the blocks round the lot leave no gap, not even at its corners', () => {
+  const edge = BARRIERS.filter((b) => b.edge), end = LOT - 0.4;
+  for (const [along, across] of ['xz', 'zx']) for (const side of [-end, end]) {
+    const at = edge.filter((b) => b[across] === side && (b.yaw ? 'x' : 'z') === along).map((b) => b[along]).sort((a, b) => a - b);
+    for (let i = 0; i <= at.length; i++) {
+      const from = i ? at[i - 1] + BARRIER.length / 2 : -end, to = i < at.length ? at[i] - BARRIER.length / 2 : end;
+      assert.ok(to - from < 0.3, `${along} at ${across} = ${side}: open from ${from} to ${to}`);
+    }
+  }
 });

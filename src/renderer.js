@@ -160,7 +160,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
   gl.clearColor(0, 0, 0, 1);
-  let width = 1, height = 1, first = true;
+  let width = 0, height = 0, first = true;
   const began = performance.now();
 
   return {

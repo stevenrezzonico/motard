@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CAMERAS, createCamera } from '../src/camera.js';
 import { Quaternion, Vector3 } from '../src/math.js';
 import { createBike, stepBike } from '../src/physics.js';
-import { CONTAINERS, contact, heightAt, hidden } from '../src/world.js';
+import { CONTAINERS, contact, heightAt, hidden, walls } from '../src/world.js';
 
 const store = { value: null, saved: null };
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => store.value, setItem: (key, value) => { store.saved = [key, value]; } } });
@@ -189,4 +189,19 @@ test('turning round a wreck in the void the camera stays down there with it', ()
     let high = -40; for (let i = 0; i < 16 * 60; i++) { view.update(bike, head, 1 / 60); high = Math.max(high, view.camera.position.y); }
     assert.ok(high < -15, `${mode}: up at ${high}`);
   }
+});
+
+test('the camera beside the lot sees the bike among the containers', () => {
+  const free = (a, b) => { for (let i = 0.05; i < 0.95; i += 0.05) { const [x, y, z] = ['x', 'y', 'z'].map((k) => a[k] + (b[k] - a[k]) * i); if (hidden(x, y, z) || heightAt(x, z) > y) return false; } return true; };
+  let n = 0, blind = 0;
+  for (let x = 92; x < 154; x += 3) for (let z = 90; z < 151; z += 3) for (let yaw = 0.2; yaw < 6; yaw += 1.57) {
+    let open = heightAt(x, z) === 0; walls(x, 0.5, z, 0.6, () => { open = false; });
+    if (!open) continue;
+    const view = createCamera(), bike = createBike({ x, z, yaw });
+    bike.vel.set(Math.sin(yaw) * 10, 0, Math.cos(yaw) * 10); bike.speed = 10;
+    while (view.cycle() !== 'trackside');
+    view.update(bike, { position: bike.pos, visible: true }, 1 / 60);
+    n++; if (!free(view.camera.position, bike.pos)) blind++;
+  }
+  assert.ok(n > 500 && blind / n < 0.05, `${blind} of ${n} places blind`);
 });

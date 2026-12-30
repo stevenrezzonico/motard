@@ -8,12 +8,13 @@ const { abs, max, min } = Math;
 const bike = (extra = {}) => Object.assign(createBike(), extra), REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
 
 test('the engine follows the revs, is louder on the gas, stutters at the limiter and stops after a crash', () => {
-  const idle = soundOf(bike({ rpm: 0.15 }), 0), top = soundOf(bike({ rpm: 1, throttle: 1, gear: 5 }), 0), off = soundOf(bike({ rpm: 1 }), 0);
-  assert.ok(idle.fire > 12 && idle.fire < 16 && top.fire > 68 && top.fire < 70, `${idle.fire} to ${top.fire} Hz`);
+  const idle = soundOf(bike({ rpm: 0.15 }), 0), top = soundOf(bike({ rpm: 0.98, throttle: 1, gear: 5 }), 0), off = soundOf(bike({ rpm: 0.98 }), 0);
+  assert.ok(idle.fire > 12 && idle.fire < 16 && top.fire > 66 && top.fire < 69, `${idle.fire} to ${top.fire} Hz`);
   assert.ok(top.engine > off.engine && off.engine > idle.engine && idle.engine > 0.2);
   assert.ok(off.pops > 0 && top.pops === 0 && idle.pops === 0, 'pops only off the gas at high revs');
-  const over = Array.from({ length: 60 }, (_, i) => soundOf(bike({ rpm: 1.05, throttle: 1 }), i / 60).load);
-  assert.ok(over.includes(0) && over.includes(1));
+  const revved = bike(); for (let i = 0; i < 90; i++) stepBike(revved, { ...REST, throttle: 1, clutch: 1 }, 1 / 60);
+  const over = Array.from({ length: 60 }, (_, i) => soundOf(revved, i / 60).load > 0.98);
+  assert.ok(over.includes(false) && over.includes(true), 'full gas with the clutch held');
   assert.equal(soundOf(bike({ rpm: 0, crashed: 'lowside' }), 0).engine, 0);
 });
 
@@ -60,13 +61,16 @@ test('silent until the player acts, then every value is a number; mute is rememb
   }
   for (const name of ['Gain', 'BiquadFilter', 'WaveShaper', 'BufferSource', 'DynamicsCompressor', 'Delay', 'Oscillator']) FakeContext.prototype[`create${name}`] = node;
   FakeContext.prototype.createGain = function () { const made = node(); this.out ??= made; return made; }; // the first one is the way out
-  const player = { hasBeenActive: false };
-  Object.assign(globalThis, { AudioContext: FakeContext, document: { hidden: false, addEventListener() {} }, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
+  const player = { hasBeenActive: false }, heard = {};
+  Object.assign(globalThis, { AudioContext: FakeContext, document: { hidden: false, addEventListener: (type, f) => { heard[type] = f; } }, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   Object.defineProperty(globalThis, 'navigator', { value: { userActivation: player }, configurable: true });
   const sound = createSound(), b = createBike(), cones = createCones(), frame = (events = []) => { stepBike(b, { ...REST, throttle: 1 }, 1 / 60); sound.update(b, cones, events, 1 / 60); };
   frame();
   assert.deepEqual([made.length, sound.state], [0, 'blocked']);
-  player.hasBeenActive = true;
+  heard.keydown(); // Escape, say, which a browser does not count
+  assert.equal(made.length, 0);
+  player.hasBeenActive = true; heard.keydown();
+  assert.deepEqual([made.length, made[0]?.state], [1, 'running'], 'from inside the key, or Safari stays silent');
   for (let i = 0; i < 90; i++) frame();
   Object.assign(cones[0], { awake: true }); b.vel.set(0, 0, 9);
   frame([{ type: 'land', airTime: 1, impact: 5, turned: 0 }, { type: 'crash', reason: 'lowside' }]);
@@ -77,11 +81,12 @@ test('silent until the player acts, then every value is a number; mute is rememb
   assert.equal(made[0].state, 'running');
   sound.rest();
   assert.equal(made[0].state, 'suspended', 'paused');
+  assert.equal(sound.state, 'on', 'a pause does not ask for a key');
 
-  const out = made[0].out.gain, heard = [];
-  out.setTargetAtTime = (value) => heard.push(value);
+  const out = made[0].out.gain, levels = [];
+  out.setTargetAtTime = (value) => levels.push(value);
   for (const percent of [100, 50, 0]) sound.setVolume(percent);
-  assert.deepEqual([out.value, ...heard], [1, 1, 0.25, 0], 'as loud as ever at 100, silent at 0');
+  assert.deepEqual([out.value, ...levels], [1, 1, 0.25, 0], 'as loud as ever at 100, silent at 0');
   const quiet = createSound();
   quiet.setVolume(0); quiet.update(b, cones, [], 1 / 60);
   assert.equal(made[1].out.gain.value, 0, 'set before there is any sound');

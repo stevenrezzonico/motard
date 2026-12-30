@@ -19,7 +19,7 @@ export function addLogs(g, { fine }) {
       });
       for (const a of [-1, 1]) for (const b of [-1, 1]) g.in(Tr(a * (halfV - 0.35), h * 0.4, b * (r + 0.035)), () => g.set(mat('wood', OAK)).box(0.07, h * 0.8, 0.06, 0, 0)); // pegs hold it
     } else if (kind === 'tyres') {
-      const n = Math.floor(wide / (2 * TIRE.radius)), seg = fine ? 20 : 9, { radius: R, width: w } = TIRE;
+      const n = Math.round(wide / (2 * TIRE.radius)), seg = fine ? 20 : 9, { radius: R, width: w } = TIRE;
       for (let i = 0; i < n; i++) g.in(aim([(i - (n - 1) / 2) * 2 * R, 0, 0], [0, 1, 0]), () => {
         g.set({ surface: SURFACE.rubber, color: blend(RUBBER, DUST, 0.35 * rand()) }).lathe([[R - 0.02, 0], [R, 0.03], [R, w - 0.03], [R - 0.05, w], [0.2, w - 0.016], [0.21, 0]], seg);
         g.set({ surface: SURFACE.rubber, color: 0x171615 }).lathe([[0.21, 0.02], [0, 0.02]], seg);

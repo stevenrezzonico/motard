@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import wire from '../src/detail/wire.js';
 import { VERTEX_SIZE } from '../src/gl.js';
+import { SURFACE } from '../src/look.js';
 import { N, rng } from '../src/noise.js';
 import { PROFILES } from '../src/quality.js';
 import { addStands } from '../src/stands.js';
@@ -25,4 +26,16 @@ test('the wire counts as a hole where only yes or no is asked, and as a thin vei
   assert.ok(there.every((v) => v < 0.5));
   const cover = there.reduce((sum, v) => sum + v, 0) / there.length / 0.49;
   assert.ok(cover > 0.12 && cover < 0.25, `${cover}`);
+});
+
+test('the green net on the fence does not hide the bike from a camera outside', () => {
+  const g = Builder();
+  addStands(g.casts(false), PROFILES.high);
+  const { vertices, indices } = g.mesh(), floats = new Float32Array(vertices), bytes = new Uint8Array(vertices), at = (i, k) => floats[i * VERTEX_SIZE / 4 + k];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = indices.subarray(t, t + 3);
+    if (bytes[a * VERTEX_SIZE + 24] !== SURFACE.flag || at(a, 0) < -90 || at(a, 0) > -55 || at(a, 2) > -LOT) continue;
+    const along = (at(b, 0) - at(a, 0)) * (at(c, 1) - at(a, 1)) - (at(b, 1) - at(a, 1)) * (at(c, 0) - at(a, 0)); // z of the way it faces
+    assert.ok(along > -0.02, `at ${at(a, 0)}, ${at(a, 1)} it faces out, ${along}`);
+  }
 });

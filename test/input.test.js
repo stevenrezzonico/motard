@@ -222,3 +222,24 @@ test('Escape that is still held from closing the menu does not open it again; a 
   listeners.keyup({ code: 'Escape' }); press('Escape');
   assert.ok(read(0.1).pause && !read(0.1).pause);
 });
+
+test('of two gamepads the one in use counts, and it may be the second', () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), pads = [pad(), pad()];
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => pads.map((p, index) => ({ ...p, index, connected: true, mapping: 'standard' })) } });
+  globalThis.addEventListener = () => {};
+  const read = createInput(), steer = (first, second) => { pads[0] = first; pads[1] = second; return Math.sign(read(1 / 60).steer); }, left = { axes: [-1, 0, 0, 0] }, right = { axes: [1, 0, 0, 0] };
+  assert.deepEqual([steer(pad(left), pad(right)), steer(pad(left), pad({ ...right, 0: 1 })), steer(pad(left), pad(right)), steer(pad({ ...left, 7: 1 }), pad(right))], [-1, 1, 1, -1]);
+  delete globalThis.addEventListener;
+  Object.defineProperty(globalThis, 'navigator', before);
+});
+
+test('keys let go while Cmd was down on a Mac are forgotten with it', () => {
+  const listeners = {};
+  globalThis.addEventListener = (type, listener) => { listeners[type] = listener; };
+  const read = createInput();
+  delete globalThis.addEventListener;
+  listeners.keydown({ code: 'KeyW', key: 'w', preventDefault() {} });
+  assert.ok(read(0.5).throttle > 0);
+  listeners.keyup({ code: 'MetaLeft', key: 'Meta' });
+  assert.equal(read(0.5).throttle, 0);
+});

@@ -78,8 +78,8 @@ export function createCamera() {
 
   /** Puts the trackside camera ahead of the bike, on whichever side is free. */
   function standAhead(pos) {
-    const ahead = 9 + pace * 0.9;
-    for (const side of [5, -5, 9, -9]) {
+    const far = 9 + pace * 0.9;
+    for (const [ahead, side] of [[far, 5], [far, -5], [far, 9], [far, -9], [5, 3], [5, -3], [-5, 0]]) { // among containers only a near place sees the bike
       const x = clamp(pos.x + sin(yaw) * ahead - cos(yaw) * side, 3 - LOT, LOT - 3), z = clamp(pos.z + cos(yaw) * ahead + sin(yaw) * side, 3 - LOT, LOT - 3);
       let free = hypot(x - pos.x, z - pos.z) > 4 && heightAt(x, z) > -9; // not down in the void
       walls(x, 0.5, z, 0.6, () => { free = false; });

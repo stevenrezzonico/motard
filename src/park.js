@@ -324,6 +324,7 @@ export function parkWalls({ holes, pieces }, x, y, z, r, hit) {
     U = clamp(u, p.u0, p.u1); V = 0;
     if (top(p) < y + 0.1 || y < 0) continue; // the wall of the bowl has only earth behind it
     const side = half + r - abs(v), back = p.u1 + r - u;
+    if (min(side, back) > r + 0.3) continue; // so deep inside it came through the surface
     if (side <= back) hit(sign(v) * sz, 0, -sign(v) * sx, side); else hit(sx, 0, sz, back);
   }
 }

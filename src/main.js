@@ -143,7 +143,7 @@ function start() {
     requestAnimationFrame(frame);
     const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
     last = time;
-    if (game.paused) return sound.rest();
+    if (game.paused || !innerWidth || !innerHeight) return sound.rest(); // on a page without a size every graphics card looks fast
     try { graphics.tick(real, !menu.shown, menu.shown || still()); } catch (error) { game.paused = true; return fail(error); }
     if (menu.shown) {
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();

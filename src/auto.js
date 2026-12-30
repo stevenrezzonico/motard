@@ -41,18 +41,19 @@ export function cardName() {
   return String(name);
 }
 
-// What was found out about this card before. shortcut: one profile whatever the size of the screen, enough until someone plays on two very different ones.
+// What was found out about this card before; most: it cannot draw more than that. shortcut: one profile whatever the size of the screen, enough until someone plays on two very different ones.
 function recall(card) {
-  try { const { name, profile } = JSON.parse(localStorage.getItem(STORE)); return name === card && ORDER.includes(profile) ? profile : undefined; } catch { return undefined; }
+  try { const { name, profile, most } = JSON.parse(localStorage.getItem(STORE)); return name === card && ORDER.includes(profile) ? { profile, most } : {}; } catch { return {}; }
 }
-function remember(name, profile) { try { localStorage.setItem(STORE, JSON.stringify({ name, profile })); } catch {} }
+function remember(name, profile, most) { try { localStorage.setItem(STORE, JSON.stringify({ name, profile, most })); } catch {} }
 
 /**
  * Puts the first profile on and looks after it. choice: 'auto' or a profile, which only a card that cannot draw it changes. shown(profile): called after every change with what is drawn now.
- * Down goes only `auto`, and only while nobody would notice the half second it takes; until then, and below the lowest, the resolution drops. Up it goes once, at the first start on this card.
+ * Down goes only `auto`, and only while nobody would notice the half second it takes; until then, and below the lowest, the resolution drops; that is taken back at rest once the card is fast enough again. Up it goes once per start.
  */
 export function createGraphics(scene, { choice, card, area, density }, shown) {
-  let known = recall(card), best = known ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0;
+  const known = recall(card);
+  let best = known.profile ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0, steps = 0, since = 0, { most } = known, tried = !!most, rose = false; // steps: of the resolution, down; since: seconds since the last change of it
 
   /** This profile, or the next lower one that works here. */
   function use(profile) {
@@ -61,17 +62,17 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
       if (works === ORDER[0]) throw error;
       console.error(`${works} graphics do not work here: ${error.message}`);
     }
-    running = works; mine = scene.gl; age = late = usual = allowed = 0; heavy = false;
-    if (running !== profile) keep();
+    running = works; mine = scene.gl; age = late = usual = allowed = steps = 0; heavy = false;
+    if (running !== profile) { most = true; keep(); }
     shown(running);
   }
-  function keep() { if (choice === 'auto') remember(card, known = best = running); }
+  function keep() { if (choice === 'auto') remember(card, best = running, most); }
   function revive(real) {
     if ((wait -= real) > 0) return;
     wait = 1;
     const early = age < 10, { hidden } = scene.lost;
     try { use(hidden ? running : below(running)); tries = 0; } catch (error) { if (++tries > 5) throw error; return; } // the driver may need a few seconds to come back
-    if (early && !hidden) keep(); // lost so soon: this card choked on it, and would again
+    if (early && !hidden) { most = true; keep(); } // lost so soon: this card choked on it, and would again
   }
   use(choice === 'auto' ? best : choice);
 
@@ -89,19 +90,25 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
       if (scene.lost) return revive(real);
       if (scene.gl !== mine) return; // a script has put on a profile of its own
       real = Math.min(Math.max(real, 0), 0.25); // so a tab that was hidden is no more than one late picture
-      age += real;
+      age += real; since += real;
       if (choice === 'auto' && calm) {
         if (heavy) {
           scene.fullResolution();
-          if (!spared && scene.speed() < FLUID) { spared = true; heavy = false; age = 0; return; } // it was another program that kept the card busy; that is believed once
+          if (!spared && scene.speed() < FLUID) { spared = true; heavy = false; age = steps = 0; return; } // it was another program that kept the card busy; that is believed once
+          tried = true; most ||= rose; // fast enough at rest, but not on the road: the next start need not try it again
           use(below(running));
           return keep();
         }
-        if (!known && age > 1) {
+        if (!tried && age > 1) {
+          tried = true;
           const more = better(running, Math.min(scene.speed(), scene.speed()), area, density); // the page has only just started: the better of two tries counts
-          if (more !== running) use(more);
+          if (more !== running) { use(more); rose = true; }
           return keep();
         }
+      }
+      if (steps && calm && since > 60) { // what kept the card busy may be gone
+        scene.fullResolution(); since = 0;
+        if (scene.speed() < FLUID) late = age = steps = 0; else for (let n = steps; n--;) scene.lowerResolution();
       }
       if (!riding) return;
       const pace = choice === 'auto' ? PACE.auto : PACE.chosen;
@@ -113,7 +120,7 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
       late = age = 0;
       if (scene.speed() < FLUID) { allowed = usual * 1.1; return; } // not the card's fault: the screen, or a browser that saves power, shows no more. That is then the pace, until they come faster again
       heavy = running !== ORDER[0];
-      if (!scene.lowerResolution()) age = -Infinity; // nothing left to try: looking on would only cost pictures
+      if (scene.lowerResolution()) { steps++; since = 0; } else age = -Infinity; // nothing left to try: looking on would only cost pictures
     },
   };
 }

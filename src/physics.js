@@ -379,7 +379,7 @@ function ground(bike, T, riderMove, dt) {
   const slide = flat < 1.5 ? 0 : backwards ? atan2(side, -v) : atan2(-side, v); // > 0: the nose points right of the travel direction
   bike.slide = slide;
   const tipped = clamp(bike.lean / 0.3, -1, 1), into = bike.sway * (tipped + (1 - abs(tipped)) * clamp(slide / 0.3, -1, 1)), hang = 1 + into * (into > 0 ? T.hangIn : T.hangOut); // the rider's body into the corner, or outside it; hardly leaned, the slide tells which way it goes
-  let wanted = ((1 - fast) * v * curvature + (fast * down * tan(clamp(bike.lean, -1.1, 1.1)) - fast * slope) / max(speed, 3)) * hang;
+  let wanted = ((1 - fast) * v * curvature + (backwards ? -1 : 1) * (fast * down * tan(clamp(bike.lean, -1.1, 1.1)) - fast * slope) / max(speed, 3)) * hang;
   const aside = clamp(bike.lean / (0.35 * (1 - T.driftStand * bike.loose)), -1, 1); // which way the drift goes; stick centred, it straightens
   // Fast, a sliding bike swings back in line with its travel. Slow, the tires stop the sideways motion first and it leaves the way it points.
   const swift = smoothstep(flat, T.alignFrom, T.alignFull), off = bike.loose > 0.05 ? T.driftTurn * (T.driftAngle * bike.loose * aside - slide) : -5 * (slide - clamp(slide, -0.12, 0.12));
@@ -397,7 +397,7 @@ function ground(bike, T, riderMove, dt) {
   // It keeps smoking until the throttle closes or the bike runs away.
   const askew = smoothstep(abs(inp.steer), 0.4, 0.7) * (1 - smoothstep(-bike.rider, 0.1, 0.3));
   const held = smoothstep(inp.front, 0.05, 0.2);
-  const lit = smoothstep(inp.throttle, 0.5, 0.85) * max((sim.burn > 0.5 ? 1 : held) * (1 - smoothstep(flat, 7, 11)), askew * (1 - smoothstep(flat, 6, 9.5)));
+  const lit = (1 - inp.clutch) * smoothstep(inp.throttle, 0.5, 0.85) * max((sim.burn > 0.5 ? 1 : held) * (1 - smoothstep(flat, 7, 11)), askew * (1 - smoothstep(flat, 6, 9.5)));
   sim.burn += ((front.grounded && rear.grounded ? lit : 0) - sim.burn) * min(1, 20 * dt);
   if (rear.grounded) {
     const limit = max(T.grip * hang * rear.N * wetRear, 1e-3) * (1 - (1 - T.burnGrip) * sim.burn);

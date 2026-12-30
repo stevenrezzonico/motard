@@ -12,9 +12,9 @@ const MATT = mat('matt', 'armour');
 const TRUNK = [ // y, half width, half depth, depth centre
   [-0.092, 0, 0, -0.03], [-0.088, 0.09, 0.07, -0.03], [-0.06, 0.15, 0.115, -0.03], [-0.015, 0.178, 0.137, -0.028], [0.04, 0.181, 0.137, -0.02], [0.095, 0.168, 0.126, -0.007], [0.15, 0.158, 0.119, 0.002],
   [0.205, 0.16, 0.12, 0.002], [0.26, 0.171, 0.127, -0.003], [0.315, 0.187, 0.134, -0.009], [0.37, 0.199, 0.134, -0.016], [0.42, 0.203, 0.125, -0.022], [0.455, 0.197, 0.113, -0.026], [0.483, 0.18, 0.102, -0.027],
-  [0.503, 0.144, 0.093, -0.022], [0.52, 0.108, 0.083, -0.013], [0.535, 0.08, 0.072, -0.004], [0.55, 0.066, 0.063, 0.002], [0.64, 0.058, 0.056, 0.016], [0.642, 0, 0, 0.016],
+  [0.503, 0.144, 0.093, -0.022], [0.52, 0.108, 0.083, -0.013], [0.535, 0.08, 0.072, -0.004], [0.55, 0.066, 0.063, 0.002], [0.575, 0.06, 0.058, 0.006], [0.577, 0, 0, 0.006],
 ];
-const steps = (from, to, n) => Array.from({ length: n }, (_, i) => mix(from, to, i / n)), LEVELS = [-0.092, -0.088, -0.076, ...steps(-0.06, 0.03, 5), ...steps(0.03, 0.2, 15), ...steps(0.2, 0.46, 12), ...steps(0.46, 0.55, 8), 0.55, 0.64, 0.642]; // its rings, closest where the waist folds and round the neck
+const steps = (from, to, n) => Array.from({ length: n }, (_, i) => mix(from, to, i / n)), LEVELS = [-0.092, -0.088, -0.076, ...steps(-0.06, 0.03, 5), ...steps(0.03, 0.2, 15), ...steps(0.2, 0.46, 12), ...steps(0.46, 0.55, 8), 0.55, 0.575]; // its rings, closest where the waist folds and round the neck
 const SQUARE = 0.84, trunk = profile(TRUNK), share = (y) => sstep(0.08, 0.24, y);
 const pull = folds([ // where the leather is pulled and pushed about: [height, angle from the middle of the back, ...] on both sides alike
   [0.372, 0.98, 0.006, 0.011, 0.5, 0.13], [0.322, 0.92, 0.005, 0.012, 0.55, 0.15], [0.268, 1.0, 0.0045, 0.011, 0.5, 0.12], // from the armpits down across the back
@@ -46,7 +46,7 @@ const angle = (x, y, behind) => { const a = acos(power(x / trunk(y)[1], 1 / SQUA
 export function addTrunk(g, fine) {
   const on = { share: (p) => share(p[1]), open: ([a, y]) => open(y, a) }, more = fine ? 2 : 1, lay = (m, rows, nu, nv, up, o) => { g.set(m); panel(g, onTrunk, rows, nu, nv, up, { ...on, ...o }); };
   g.casts(true).bone(BONE.pelvis, BONE.torso);
-  loft(g, 'y', (fine ? LEVELS.flatMap((y, i) => (i && y - LEVELS[i - 1] > 0.0099 ? [(y + LEVELS[i - 1]) / 2, y] : [y])) : LEVELS).map(trunk), fine ? 48 : 36, (y) => (y > 0.53 ? RUBBER : LEATHER), { e: SQUARE, share, lift: trunkLift, open });
+  loft(g, 'y', (fine ? LEVELS.flatMap((y, i) => (i && y - LEVELS[i - 1] > 0.0099 ? [(y + LEVELS[i - 1]) / 2, y] : [y])) : LEVELS).map(trunk).concat([TRUNK.at(-1)]), fine ? 48 : 36, (y) => (y > 0.53 ? RUBBER : LEATHER), { e: SQUARE, share, lift: trunkLift, open });
   // standing collar, open at the top and lower in front
   skin(g, [[0.512, 0.098, 0.09], [0.53, 0.087, 0.081], [0.552, 0.081, 0.077], [0.566, 0.079, 0.0755], [0.57, 0.076, 0.073], [0.566, 0.073, 0.07], [0.54, 0.071, 0.068]].map(([y, w, d]) => Array.from({ length: 26 }, (_, j) => {
     const a = (j + 0.5) / 26 * TAU; return [w * cos(a), y - 0.012 * sin(a), 0.001 + d * sin(a)];

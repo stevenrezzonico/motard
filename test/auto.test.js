@@ -96,15 +96,25 @@ test('the slow start and pictures held back by something else change nothing', (
   assert.equal(later.scene.tests, 2, 'the pace is back once the pictures were');
 }));
 
-test('up once, at the first start, at rest', () => withStorage(() => {
+test('up once a start, at rest, so that one slow day does not count for ever', () => withStorage(() => {
   const first = fake({ card: 'unknown', ms: { normal: 5, high: 8 } });
   first.run(3, 16.7);
   assert.deepEqual(first.log, ['normal']);
   first.run(3, 16.7, true, true); first.run(60, 16.7, true, true);
   assert.deepEqual(first.log, ['normal', 'high']);
-  const second = fake({ card: 'unknown', ms: { high: 1 } });
+  const second = fake({ card: 'unknown', ms: { high: 8 } });
   second.run(60, 16.7, true, true);
   assert.deepEqual(second.log, ['high']);
+  const slow = fake({ card: 'slow today', ms: { normal: 20 } });
+  slow.run(3, 25); slow.run(1, 25, true, true);
+  assert.deepEqual([slow.log, fake({ card: 'slow today' }).log], [['normal', 'fast'], ['fast']]);
+  const next = fake({ card: 'slow today', ms: { fast: 4, normal: 8 } });
+  next.run(3, 16.7, true, true);
+  assert.deepEqual(next.log, ['fast', 'normal']);
+  next.scene.speed = () => 20; next.run(3, 25); next.run(1, 25, true, true); // fast enough at rest, but not on the road
+  const last = fake({ card: 'slow today', ms: { fast: 4, normal: 8 } });
+  last.run(3, 16.7, true, true);
+  assert.deepEqual([next.log, last.log], [['fast', 'normal', 'fast'], ['fast']], 'not up and down again at every start');
 }));
 
 test('a profile chosen by hand stays; only the resolution drops', () => withStorage((kept) => {
@@ -140,4 +150,25 @@ test('a script that puts on its own profile is left alone', () => withStorage(()
   const { log, scene, run } = fake({ ms: { ultra: 40 } });
   scene.setProfile('ultra'); run(10, 40); run(10, 40, true, true);
   assert.deepEqual([log, scene.lower], [['high', 'ultra'], 0]);
+}));
+
+test('a lowered resolution comes back at rest, a minute later, if the card is fast enough again', () => withStorage(() => {
+  for (const choice of ['ultra', 'auto']) {
+    const ms = { ultra: 30, fast: 30 }, { scene, run } = fake({ choice, ms, card: 'Mali-400' });
+    run(10, 33.3);
+    const low = scene.lower;
+    assert.ok(low > 0, choice);
+    run(50, 16.7); run(50, 16.7, true, true);
+    assert.equal(scene.lower, low, 'still slow');
+    ms.ultra = ms.fast = 8; run(70, 16.7); assert.equal(scene.lower, low, 'not during the ride');
+    run(1, 16.7, true, true); assert.equal(scene.lower, 0);
+  }
+}));
+
+test('what this card choked on is not tried again', () => withStorage(() => {
+  const first = fake({ choice: 'auto', broken: ['high'] });
+  assert.deepEqual([first.log, first.g.running], [['normal'], 'normal']);
+  const second = fake({ ms: { normal: 1 } });
+  second.run(5, 16.7, true, true);
+  assert.deepEqual(second.log, ['normal']);
 }));

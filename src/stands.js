@@ -74,7 +74,7 @@ function addFence(g, rand, fine, k) {
         const [u0, u1, v0, v1] = hung ? [0.01, 0.99, 0.02, 0.97] : [0.05 + from, 0.5 + from + wide * 2, 0.42, 0.84];
         const cloth = (u, v) => { const [x, y, z] = at(mix(u0, u1, u), mix(v0, v1, v)); return [x - 0.06 - 0.03 * sin(u * 23 + wave + v * 4) * (1.2 - v), y - 0.04 * abs(sin(u * PI * 4)) * v, z]; };
         g.set(hung ? NET : CLOTHS[color * CLOTHS.length | 0]).surf(fine ? 14 : 2, fine ? 2 : 1, cloth, { uv: (u, v) => [0.12 * (1 - v), (u * 23 + wave + v * 4) / 40] });
-        if (k % 3) { g.casts(true); face(g, [cloth(1, 0), cloth(0, 0), cloth(0, 1), cloth(1, 1)]); g.casts(false); } // its back is in the sun and throws the shadow
+        if (k % 3 && !hung) { g.casts(true); face(g, [cloth(1, 0), cloth(0, 0), cloth(0, 1), cloth(1, 1)]); g.casts(false); } // its back is in the sun and throws the shadow. Not the long net's: it would hide the bike from a camera outside the fence
       }
     }
     last = post;

@@ -81,9 +81,13 @@ export function toStandard(pad) {
   return { axes: [axes[0], axes[1], axes[2] ?? 0, axes[5] ?? 0], buttons }; // the right stick is axes 2 and 5
 }
 
+let mine = 0; // index of the pad that was used last
+const used = (p) => p.buttons.some((b) => b.pressed);
 function findPad() {
-  const pads = Array.from(navigator.getGamepads?.() ?? []).filter((p) => p?.connected);
-  return toStandard(pads.find((p) => p.mapping === 'standard') ?? pads[0] ?? null);
+  const all = Array.from(navigator.getGamepads?.() ?? []).filter((p) => p?.connected), known = all.filter((p) => p.mapping === 'standard'), pads = known.length ? known : all;
+  const last = pads.find((p) => p.index === mine), pad = last && used(last) ? last : pads.find(used) ?? last ?? pads[0] ?? null;
+  if (pad) mine = pad.index;
+  return toStandard(pad);
 }
 
 /** busy(): true while the keys belong to something else, the menu. */
@@ -98,7 +102,7 @@ export function createInput(busy = () => false) {
     down.add(e.code);
     if (!e.repeat) tapped.add(e.code);
   });
-  addEventListener('keyup', (e) => down.delete(e.code));
+  addEventListener('keyup', (e) => { if (e.key === 'Meta') down.clear(); else down.delete(e.code); }); // a Mac does not tell which keys were let go while Cmd was down
   addEventListener('blur', () => down.clear());
   return (dt) => {
     const keys = new Set([...down, ...tapped]); // a press shorter than one frame still counts

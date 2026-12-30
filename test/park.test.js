@@ -152,3 +152,12 @@ test('the big air: 15 m/s carry over the gap, 11 do not', () => {
   assert.equal(jump(15).crashed, null);
   assert.ok(jump(15).pos.x > 70 && jump(11).crashed, `${jump(15).pos.x}`);
 });
+
+test('a wreck pressed into the face of the banked wall is not pushed out at its back', () => {
+  for (const p of PARK.filter((p) => p.name === 'bank')) for (const share of [0.4, 0.6]) {
+    const { u, y, nu, ny } = along(p.prims[0], p.prims[0].l * share), deep = 0.5, at = u - deep * nu, r = p.r + p.out * at;
+    const [x, z] = p.out ? [p.x, p.z + r] : [p.x + p.sin * at, p.z + p.cos * at], all = [];
+    walls(x, y - deep * ny, z, 0.3, (...hit) => all.push(hit));
+    assert.deepEqual(all, [], `${share} of the way up, at ${x}, ${z}`);
+  }
+});

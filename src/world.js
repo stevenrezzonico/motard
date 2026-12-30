@@ -97,7 +97,7 @@ export const BARRIERS = [
 const LOOSE = [...BARRIERS], EDGE = LOT - 0.4;
 const N_EDGE = Math.floor((2 * LOT) / 3.05);
 for (let i = 0; i < N_EDGE; i++) {
-  const s = -LOT + 1.9 + i * 3.05;
+  const s = (i - (N_EDGE - 1) / 2) * 3.07; // from corner to corner
   BARRIERS.push(...[barrier(-EDGE, s), barrier(EDGE, s), barrier(s, -EDGE, PI / 2), barrier(s, EDGE, PI / 2)].map((b) => ({ ...b, edge: true })));
 }
 
@@ -272,6 +272,7 @@ export function walls(x, y, z, r, hit) {
     if (u < 0 || u > f.length + r || abs(v) > half + r) continue;
     if (profileHeight(f, min(u, f.length)) < y + 0.1) continue;
     const side = half + r - abs(v), back = f.length + r - u;
+    if (min(side, back) > r + 0.3) continue; // so deep inside it came through the surface, and `contact` deals with it
     if (side < back) hit(Math.sign(v) * c, 0, -Math.sign(v) * s, side);
     else hit(s, 0, c, back);
   }
