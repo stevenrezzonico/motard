@@ -61,7 +61,7 @@ And the stunt park, where the walls are ridden too. Speed presses the bike again
 - **Loop** (right): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
 - **Corkscrew** (ahead, right): once round its own axis over 44 m. Harder than the loop.
 - **Banked wall** (ahead, right): a half circle, 4.5 m high.
-- **High wall** (ahead, left, beside the drift circles): a ramp that bends up into a wall of concrete 64 m wide and 65 m high, with a line at 6, 8 and 10 m, then one every 5 m. Come in straight, shut the gas as soon as you stand on the wall, and roll back down. 40 km/h take you 10 m up that way; without any gas it takes 60 km/h. Nobody gets over it: flat out it ends at about 50 m, and the way back down is long.
+- **High wall** (straight ahead, on the edge of the lot): a ramp that bends up into a wall of concrete, exactly upright, 64 m wide and 66 m high, with a line at 6, 8 and 10 m, then one every 5 m. Come in straight, shut the gas as you go up, and roll back down: 60 km/h take you 10 m up that way, 70 km/h 14 m. Faster than that you fly beside it, for nothing presses the tyres against an upright wall, and coming down is your problem. Nobody gets over it: flat out it ends at about 50 m.
 - **Bowl** (ahead, left): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
 - **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 2.4 m deep at the shallow end, where you ride in, and 5 m in the round one, with walls that are almost upright at the edge.
 - **Full pipe** (left): 28 m long. Come in at an angle and it carries you up and round.

@@ -218,11 +218,11 @@ test('tail scrape: the body holds it straight, crooked it tips over sideways unl
   assert.ok(scrape(0, hold).after > 2, 'straight, it stands for a while on its own');
   for (const enter of [0, 0.05]) assert.equal(scrape(enter, { ...hold, balanced: true }).fell, null);
   for (const side of [1, -1]) {
-    const crooked = scrape(side * 0.15, hold), steered = scrape(0, { ...hold, steer: side });
+    const crooked = scrape(side * 0.12, hold), steered = scrape(0, { ...hold, steer: side });
     assert.equal(crooked.fell, 'tipped over');
     assert.equal(steered.fell, 'tipped over');
     assert.ok(crooked.after > 0.5 && crooked.after < 2.5, `down after ${crooked.after} s`);
-    assert.equal(scrape(side * 0.15, { rearBrake: 1 }).fell, null, 'the rear brake saves it');
+    assert.equal(scrape(side * 0.12, { rearBrake: 1 }).fell, null, 'the rear brake saves it');
     assert.equal(scrape(side * 0.15, { ...hold, balanced: true }).fell, null, 'and so does the body');
   }
 });
@@ -634,10 +634,10 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0 }; // some of them run through puddles, which were only looks then
-  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider. Change them only together with a deliberate retune.
+  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
-      [-0.048513234, 0.313644875, -37.798038989, -0.462735478, -0.67445731, 0.382839444, 0.429438208, 1.295621799, 0.02667354]],
+      [0.066014235, 0.313672376, -37.266948987, -0.528317126, -0.74465894, 0.28587641, 0.290927405, 1.633234215, 0.028831872]],
     [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), 'over the bars',
       [0.484919991, 0.315388576, -54.059795748, -0.621253339, -0.78326792, 0.022282979, 0.006254904, 0.186210332, 0.014663737]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,

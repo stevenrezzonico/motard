@@ -150,17 +150,19 @@ test('in the loop the camera turns over with the bike, stays inside and keeps it
   assert.ok(bike.crashed === null && low < -0.95 && most < 0.5, `${bike.crashed}, up ${low}, ${most} off the middle`);
 });
 
-test('rolling back down the high wall the camera stays behind the bike, however slanted it came in', () => {
-  for (const off of [0.02, 0.1]) {
+test('back down the high wall the camera stays behind the bike and keeps it in the picture, however slanted it came in', () => {
+  for (const off of [0, 0.02, 0.1]) for (const v of [18, 24, 33]) {
     const p = PARK.find((q) => q.name === 'wall'), yaw = p.yaw + off, view = createCamera(), bike = createBike({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw }), head = { position: bike.pos, visible: true };
-    bike.speed = bike.sim.wheelSpeed = 24; bike.gear = 3; bike.vel.set(24 * Math.sin(yaw), 0, 24 * Math.cos(yaw));
-    let fast = 0;
-    for (let i = 0; i < 420; i++) {
+    bike.speed = bike.sim.wheelSpeed = v; bike.gear = 3; bike.vel.set(v * Math.sin(yaw), 0, v * Math.cos(yaw));
+    let down = 0;
+    for (let i = 0; i < 420 && !bike.crashed; i++) {
       stepBike(bike, {}, 1 / 60); view.update(bike, head, 1 / 60);
-      if (bike.speed > -6 || bike.pos.y < 6) continue;
-      fast++; assert.ok(view.camera.position.y < bike.pos.y - 1, `${off}: the eye is ${view.camera.position.y - bike.pos.y} m above the bike at ${bike.speed} m/s`);
+      if (bike.vel.y > -4 || bike.pos.y < 6) continue;
+      const to = bike.pos.clone().sub(view.camera.position), far = to.length();
+      down++; assert.ok(to.x * p.sin + to.z * p.cos > 2 && far < 9, `${off}, ${v} m/s: the eye is not out from the wall, ${far} m away`);
+      assert.ok(to.divideScalar(far).dot(new Vector3(0, 0, -1).applyQuaternion(view.camera.quaternion)) > 0.9, `${off}, ${v} m/s: the bike leaves the picture at ${bike.pos.y} m`);
     }
-    assert.ok(fast > 40 && !bike.crashed);
+    assert.ok(down > 20);
   }
 });
 

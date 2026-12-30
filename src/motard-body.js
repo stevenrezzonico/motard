@@ -119,7 +119,7 @@ function upon(sheets, x, y) {
   }
 }
 
-function tail(g) { // tip first. The drawing stops at x -0.176, 14 cm short of where the physics scrapes the tail: the first stations carry it there, drooping
+function tail(g) { // tip first. The drawing stops at x -0.176, 9 cm short of where the physics scrapes the tail: the first stations carry it there
   const { tip: [rise, wide], spine, across, cut = [], high = [0.1, 0.1], skin, bolts } = PLASTICS[shapeOf('tail')].tail, [x, y] = xf(inv(FIT), [0, TAIL.y, TAIL.z]), st = [[x, y + rise, wide], ...spine];
   // across the tail: side, shoulder crease, centre spine
   const rows = bothWays(across).map(([a, dy]) => st.map(([x, y, w], i) => [x + (cut[i] || 0) * a * a, y + dy * min(1, max(high[min(i, 1)], i * 0.22 - 0.09)), a * w]));

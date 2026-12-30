@@ -9,7 +9,7 @@ import { contact, walls, SPAWN } from './world.js';
 
 export const WHEELBASE = 1.48, WHEEL_RADIUS = 0.31, COM_HEIGHT = 0.65, SUSPENSION_TRAVEL = 0.25;
 export const RAKE = 0.44; // fork angle from the chassis vertical, rad
-export const TAIL = { y: 0.328, z: -1.07 }; // tip of the rear fender, relative to the centre of mass
+export const TAIL = { y: 0.328, z: -1.025 }; // tip of the rear fender, relative to the centre of mass
 
 export const TUNING = {
   gravity: 9.81,
@@ -604,7 +604,7 @@ function land(bike, T) {
   bike.sim.packed = T.packTime * smoothstep(impact, T.packFrom, T.packFull);
   bike.sim.crushed = false;
   const onRear = rear.grounded && !front.grounded && bike.pitch > 0, caught = onRear && turned > 0 && bike.pitch + T.rearSpin * max(0, rates.pitch) < T.rearAngle;
-  const flat = tmp.length(), twist = flat > 3 ? atan2(tmp.dot(S), tmp.dot(tmp2.crossVectors(n, S))) : 0;
+  const flat = tmp.length(), ahead = tmp.dot(tmp2.crossVectors(n, S)), twist = flat > 3 ? atan2(tmp.dot(S), front.on || rear.on ? abs(ahead) : ahead) : 0; // down the walls of the stunt park one may come tail first, the way one went up
   if (bike.U.dot(n) < 0.2) crash(bike, bike.pitch > 0 ? 'under-rotated' : 'over the bars');
   else if (abs(bike.lean) > 0.55) crash(bike, 'lowside');
   else if (abs(twist) > 0.55) crash(bike, 'highside');
@@ -662,7 +662,7 @@ function air(bike, T, dt) {
 }
 
 // relative to the centre of mass
-const HARD_POINTS = [{ up: 0.8, forward: -0.1, reason: 'landed on your head' }, { up: 0.42, forward: 0.42, reason: 'over the bars' }, { up: 0.25, forward: -0.95, reason: 'looped out' }];
+const HARD_POINTS = [{ up: 0.8, forward: -0.1, reason: 'landed on your head' }, { up: 0.42, forward: 0.42, reason: 'over the bars' }, { up: 0.25, forward: -0.905, reason: 'looped out' }];
 const BUMPERS = [{ up: -0.34, forward: HALF, radius: 0.3 }, { up: -0.34, forward: -HALF, radius: 0.3 }, { up: 0.15, forward: 0, radius: 0.28 }, { up: 0.8, forward: -0.1, radius: 0.16 }];
 const at = (bike, up, forward, out) => out.copy(bike.U).multiplyScalar(up).addScaledVector(bike.F, forward);
 const arm = V(), wall = V();

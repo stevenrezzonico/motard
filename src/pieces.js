@@ -205,8 +205,8 @@ export const BUILD = {
   bank: ({ x, z, yaw, shape, width, radius, angle }) => ({ pieces: [radius ? piece('bank', x, z, yaw, angle * DEG * radius + 1e-4, profile(shape), { r: radius, out: 1 }) : piece('bank', x, z, yaw, width, profile(shape))] }),
   /** A shell of any shape, on ribs. */
   board: ({ x, z, yaw, shape, width, color, stripes }) => ({ pieces: [piece('board', x, z, yaw, width, profile(shape), { thin: SHELL, color, stripes })] }),
-  /** A ramp that bends up into a high wall: a hair less than upright, so that a bike without gas rolls back down on both wheels; its top is flat. */
-  wall: ({ x, z, yaw, width, upright }) => ({ pieces: [piece('wall', x, z, yaw, width, profile([{ bend: 6, angle: 84 }, { straight: upright }, { bend: 0.05, angle: -84 }, { straight: 0.5 }]))] }),
+  /** A ramp that bends up into a wall that is exactly upright; its top is flat, and the higher, the thicker. */
+  wall: ({ x, z, yaw, width, upright }) => ({ pieces: [piece('wall', x, z, yaw, width, profile([{ bend: 6, angle: 90 }, { straight: upright }, { bend: 0.05, angle: -90 }, { straight: max(0.5, upright / 20) }]))] }),
   post: ({ x, z, height, color }) => ({ posts: [Object.assign([x, z, height], { color })] }),
   block: ({ x, z, yaw, size: [w, l], height }) => ({ feet: [[x, z, w / 2, l / 2, height, yaw]] }),
 };

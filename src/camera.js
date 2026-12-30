@@ -133,7 +133,7 @@ export function createCamera() {
     swing += (lean - swing) * k(1.7);
     air += ((bike.grounded ? 0 : 1) - air) * k(2.4);
     pace += (min(flat, 35) - pace) * k(2);
-    focusY += (pos.y - focusY) * k(9);
+    focusY = clamp(focusY + (pos.y - focusY) * k(9), pos.y - 1.2, pos.y + 1.2); // in a long fall the bike would leave the picture
 
     let want = view.fov ? view.fov + pace * 0.3 : 58 + pace * 0.42;
     if (name === 'helmet') {

@@ -70,7 +70,7 @@ test('the backs, the sides and the rock of the park are solid', () => {
 });
 
 test('all of the park lies on the lot, clear of the start, and its holes are closed rings', () => {
-  for (const p of PARK) spread(p, (x, z) => assert.ok(max(abs(x), abs(z)) < LOT - 4 && hypot(x, z + 66) > 20, `${p.name} at ${x}, ${z}`));
+  for (const p of PARK) spread(p, (x, z) => assert.ok(max(abs(x), abs(z)) <= LOT - 2 && hypot(x, z + 66) > 20, `${p.name} at ${x}, ${z}`));
   for (const h of HOLES) for (const [x, z] of outline(h)) assert.ok(abs(inside(h, x, z).d) < 1e-6);
   for (const { x, z, yaw } of LANES) for (let k = 1; k < 14; k++) assert.equal(heightAt(x - k * sin(yaw), z - k * cos(yaw)), 0); // nothing stands in the way in
   assert.ok(heightAt(77, 50) < -3 && heightAt(12, -90) === -40 && heightAt(12, -99.7) === 0);
@@ -86,13 +86,14 @@ test('the loop: round with speed, down again without', () => {
 
 test('the high wall: up without gas and back down on both wheels, the faster the higher; with the gas held it throws the bike off', () => {
   const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
-  const tops = [7, 9, 11, 13, 15, 16].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
-  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 7.5, tops.join());
-  assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 11, 13].every((v) => up(v, 0.3).bike.crashed));
+  const tops = [7, 9, 11, 13, 15, 17, 20].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
+  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 13, tops.join());
+  assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));
 });
 
-test('the high wall is higher than the bike can climb, flat out and however the gas is held', () => {
-  const p = get('wall');
+test('the high wall is upright to the millimetre, and higher than the bike can climb, flat out and however the gas is held', () => {
+  const p = get('wall'), front = [6, 35, p.y1 - 0.1].map((y) => { const c = contact(p.x + p.sin * 5.5, y, p.z + p.cos * 5.5, {}); return [c.d, c.x, c.y, c.z].map((v) => +v.toFixed(6) + 0); });
+  assert.deepEqual(front, Array(3).fill([0.5, 0 - p.sin, 0, 0 - p.cos]));
   for (const v of [22, 30, 36]) for (const back of [0, 1, 3]) for (const until of [6, 15, 100]) { // the longest run-up on the lot ends at 34 m/s
     let top = 0;
     ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => {
