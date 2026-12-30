@@ -106,6 +106,14 @@ test('weight forward, then thrown back, lifts the front at any speed, the faster
   for (const from of [-14, -13, -12]) assert.ok(flip((z) => (z > from ? -1 : z > from - 4 ? 1 : 0)) < flip(() => -1) + 0.1, 'and a flip is no faster for it');
 });
 
+test('on a standing bike the same throw lifts nothing, with the clutch in or out, nor on one that rolls back', () => {
+  for (const speed of [0, 0.5, -1]) for (const clutch of [0, 1]) {
+    let most = 0;
+    ride(3, (b, t) => ({ weight: t % 1 < 0.4 ? 1 : -1, clutch }), { speed, each: (b) => { most = Math.max(most, b.pitch); } });
+    assert.ok(most < 0.06, `${speed} m/s, clutch ${clutch}: ${most} rad`);
+  }
+});
+
 test('such a wheelie can be held, slow and fast, with 150 ms reactions', () => {
   for (const speed of [4, 14, 24, 34]) {
     const look = delayed(0.15), cruise = 0.04 + 0.9 * (speed / 36) ** 2;

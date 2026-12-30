@@ -488,7 +488,7 @@ function ground(bike, T, riderMove, dt) {
   // Not in a wheelie or a stoppie, where the player balances with the body, nor on a ramp, where it would speed up a flip.
   sim.wound = rear.grounded && rear.n.y > 0.97 ? max(0, front.grounded ? bike.rider : 0, sim.wound - dt / T.heaveTime) : 0;
   if (pitch > 0.45) sim.wound = sim.heave = 0; // from here on body and throttle carry it
-  sim.heave = bike.rider < -0.25 && rear.grounded && rear.n.y > 0.97 ? max(sim.heave, min(1, 3 * sim.wound)) : 0;
+  sim.heave = bike.rider < -0.25 && rear.grounded && rear.n.y > 0.97 ? max(sim.heave, min(1, 3 * sim.wound) * smoothstep(v, 1, 2)) : 0; // a standing bike only rocks
   sim.heaved = sim.heave > 0 || (sim.heaved && onRear);
   const rise = T.heave / (1 + speed / T.heaveSpeed);
   if (sim.heave > 0) { // about the rear tire, which rolls on under the bike: it costs no speed
