@@ -1,11 +1,13 @@
 // Motion blur: every pixel is smeared along the way it moved while the shutter was open. What stands still in the picture, like the bike the camera follows, stays sharp.
+// At town speed the shutter is quick, so that the ground keeps its grain, and where the camera only turns next to nothing is smeared: a rider's eyes follow what they look at.
 import { bones, BONE } from './bones.js';
 import { EARLY_GLSL } from './early.js';
 import { HUB_FRONT, HUB_REAR } from './fit.js';
 import { SCENE_GLSL } from './fog.js';
 import { BLOCKS, UNIT, screen, target } from './gl.js';
 
-export const OPEN = 1 / 120; // seconds the shutter is open, however long the picture stands: half of it at 60 a second, a quarter at 30
+export const OPEN = 1 / 120; // seconds the shutter is open at full speed, however long the picture stands: half of it at 60 a second, a quarter at 30
+const TOWN = 7, FULL = 28; // m/s of the camera: up to the one nothing but the wheels is smeared, from the other on everything is in full
 const TILES = 80; // across the picture; the longest smear is two of them, one to each side
 const WHEELS = [[BONE.rear, HUB_REAR], [BONE.front, HUB_FRONT]];
 
@@ -37,9 +39,15 @@ export function straighten(last) {
 const [REAR, FRONT] = WHEELS.map(([bone]) => bone * 3); // where their rows begin
 const hub = (name, block) => `vec3 ${name}(int i) { vec4 at = vec4(0, ${HUB_REAR.y}, i == ${REAR} ? ${HUB_REAR.z} : ${HUB_FRONT.z}, 1); return vec3(dot(${block}[i], at), dot(${block}[i + 1], at), dot(${block}[i + 2], at)); }`;
 const WAYS_GLSL = `${BLOCKS}${EARLY_GLSL}
+uniform float uOpen; // the share of the full smear at this speed
+vec2 turn; // how far the turning of the camera alone moved this place of the picture
+void turning(vec3 ray) { vec4 last = uLastViewProj * vec4(ray, 0.); turn = vUv - .5 - last.xy / last.w * .5; }
 /** The share of a motion between two pictures, in pixels, that shows as a smear. */
 float shown(vec2 pixels) { return uRight.w > 0. ? min(${OPEN} / uRight.w, uSize.x * ${2 / TILES} / max(length(pixels), 1e-3)) : 0.; }
-vec2 smear(vec2 moved) { vec2 way = moved * uSize.xy; return way * shown(way); }
+vec2 smear(vec2 moved) {
+  vec2 way = (moved - turn * .85 * clamp(dot(moved, turn) / max(dot(turn, turn), 1e-12), 0., 1.)) * uOpen * uSize.xy;
+  return way * shown(way);
+}
 /** The middle of a wheel, and where it was in the picture before. */
 ${hub('hub', 'uBone')}
 ${hub('lastHub', 'uLastBone')}`;
@@ -48,6 +56,7 @@ ${hub('lastHub', 'uLastBone')}`;
 const TILE_FS = `${WAYS_GLSL}
 out vec4 most;
 void main() {
+  turning(rayOf(vUv));
   vec3 rear = hub(${REAR}), front = hub(${FRONT});
   float near = 6e4, best = 1.; // the most a half float holds
   most = vec4(0, 0, near, 0);
@@ -106,13 +115,14 @@ void main() {
   vec4 most = texelFetch(uWork, ivec2(vUv * vec2(textureSize(uWork, 0))), 0), front, back;
   vec3 ray = rayOf(vUv);
   float depth = texelFetch(uDepth, here, 0).r, z = distanceOf(depth);
-  vec4 last = uLastViewProj * vec4(ray, 0.); // the sky is so far away that only a turn of the camera moves it
-  vec2 moved = depth < 1. ? texelFetch(uEarly, here, 0).zw : vUv - .5 - last.xy / last.w * .5, turned;
+  turning(ray);
+  vec4 early = texelFetch(uEarly, here, 0);
+  vec2 moved = depth < 1. ? early.zw : turn, turned; // the sky is so far away that nothing else moves it
   vec4 way = vec4(smear(moved), 0, 0), over = most.z < z * .97 ? vec4(most.xy, 0, 0) : vec4(0);
   int wheel = int(most.w), count = wheel > 0 ? ${quality.blur * 3} : ${quality.blur}; // spokes are thin
   if (wheel > 0) {
     vec3 middle = hub(wheel), axis = vec3(uBone[wheel].x, uBone[wheel + 1].x, uBone[wheel + 2].x), p = uEye.xyz + ray * z, d = p - middle;
-    if (dot(d, d) < .12) { // on the wheel, or on something beside it that does not turn along
+    if (dot(d, d) < .12 && dot(early.xy, early.xy) > 1e-4) { // on the wheel, or on something beside it that does not turn along. The level ground under it moves like the tread, but stays sharp
       vec4 path = arc(wheel, p, axis, turned);
       if (distance(turned, moved) < .2 * length(turned) + 2e-4) way = path;
     }
@@ -153,10 +163,12 @@ export function createBlur(gl, quality) {
       tiles.bind();
       found = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
     },
-    draw() {
-      tiles.bind(); find.draw();
+    /** speed: of the camera, m/s. */
+    draw(speed) {
+      const t = Math.max(0, Math.min(1, (speed - TOWN) / (FULL - TOWN))), open = t * t * (3 - 2 * t);
+      tiles.bind(); find.use(); gl.uniform1f(find.at.uOpen, open); find.draw();
       gl.activeTexture(gl.TEXTURE0 + UNIT.uWork); gl.bindTexture(gl.TEXTURE_2D, found);
-      into.bind(); smear.draw();
+      into.bind(); smear.use(); gl.uniform1f(smear.at.uOpen, open); smear.draw();
     },
   };
 }

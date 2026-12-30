@@ -33,7 +33,7 @@ const towardsLot = (face) => (face[0] > 0 ? mul(face, -1) : face);
 /** The normal n of a card's corner, bent until it is in front of the card: two corners on different sides would light its halves apart. */
 const inFront = (n, face) => { const front = dot(n, face); return front < 0.35 ? add(n, mul(face, 0.35 - front)) : n; };
 /** A place in one of the pieces of the sheet, 0 to 1 across it, short of its rim. */
-const uv = ([x, y, w, d], a, b) => [(x + 5 + a * (w - 10)) / N, (y + 5 + b * (d - 10)) / N];
+export const uv = ([x, y, w, d], a, b) => [(x + 5 + a * (w - 10)) / N, (y + 5 + b * (d - 10)) / N];
 
 /** Adds a trunk or a limb through the points, thinning from r0 to r1. */
 function wood({ ps, ns, ts, is }, points, r0, r1, sides, piece) {

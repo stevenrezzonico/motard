@@ -1,10 +1,12 @@
 // The land outside the wall, out of reach: the verge with its weeds, fields, two roads, forest, and ridges up to where the haze has swallowed them.
 // sky.js covers whatever lies more than 800 m ahead of the eye, so the ridges stand nearer and lower than in life, and cover the same angle.
 import { Ry, Tr, circle, mm } from './builder.js';
+import { PIECES } from './detail/leaves.js';
 import { SURFACE, mat } from './look.js';
 import { rng } from './noise.js';
 import { STANDS, STAND_LENGTH } from './stands.js';
 import { createClouds } from './textures.js';
+import { uv } from './trees.js';
 import { LOT } from './world.js';
 
 const { PI, sin, cos, abs, min, max, hypot, floor, round, sqrt } = Math, UP = [0, 1, 0], NO_UV = Array(8).fill([0, 0]), BOTH = [0, 1, 2, 3, 4, 5];
@@ -76,34 +78,33 @@ function addTooth(g, x, y, z, w, h, color, rand) {
   g.set(green(color, 0.8 + rand() * 0.4)).emit(ps, ps.map(() => n), NO_UV, ps.length > 3 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]);
 }
 
-const SPRUCE = [[50, 64, 38], [70, 80, 44]], BROAD = [[84, 98, 46], [122, 120, 56]];
-/** A tree at the edge of the forest. Spruces are piles of ragged skirts; the others clumps of leaves about a dark core, on a bare trunk if it is a pine. */
-function addTree(g, x, y, z, h, { all, tips, sides }, tiers, rand) {
-  const seg = all.length, clumps = 12 + tiers * 2;
-  const kind = rand(), spruce = kind < 0.6, color = mix(...(spruce ? SPRUCE : BROAD), rand()), wide = h * (spruce ? 0.15 + rand() * 0.06 : 0.2 + rand() * 0.09), turn = rand() * 6;
-  /** Rings of points round the trunk and a tip on top of them: [height, radius, light] each, in shares of the tree. */
-  const pile = (rings, tip) => {
-    rings.forEach(([up, r, light], k) => {
-      g.shade(clamp(0.3 + up)).set(green(color, light * (0.8 + rand() * 0.4)));
-      g.emit(all.map((i) => { const a = turn + (i + rand() * 0.5) / seg * 2 * PI, s = wide * r * (0.7 + rand() * 0.6); return [x + sin(a) * s, y + h * (up + (rand() - 0.5) * 0.07), z + cos(a) * s]; }), all.map((i) => { const a = turn + i / seg * 2 * PI; return [sin(a), 0.5 + up * 0.5, cos(a)]; }), NO_UV, []);
-      if (k) g.emit([], [], [], sides);
-    });
-    g.set(green(color, 1.15)).emit([[x, y + h * tip, z]], [UP], NO_UV, tips);
-  };
-  if (spruce) { for (let k = 0; k < tiers; k++) pile([[0.04 + k * 0.8 / tiers, 1 - k / (tiers + 0.35), 0.8]], k + 1 < tiers ? 0.45 + k * 0.8 / tiers : 1); return; }
-  const low = kind > 0.85 ? 0.45 : 0.06, half = (1 - low) / 2, mid = low + half;
-  if (low === 0.45) g.shade(0.7).set(green([150, 104, 72])).in(Tr(x, y, z), () => g.vext(circle(0, 0, 0.2, 3), 0, h * 0.6));
-  pile([[low + half * 0.3, 0.6, 0.5], [mid + half * 0.3, 0.75, 0.7]], 0.95);
-  for (let i = 0; i < clumps; i++) { // three corners near each other on the crown
-    const a = turn + i * 2.4, lift = 1 - (i + 0.5) / clumps * 1.7, n = [sin(a) * sqrt(1 - lift * lift), lift, cos(a) * sqrt(1 - lift * lift)];
-    const ps = [0, 2.1, 4.2].map((t) => { const s = 0.88 + rand() * 0.24, b = a + sin(t + i) * 0.6, v = lift + cos(t + i) * 0.4, flat = sqrt(max(0.05, 1 - v * v)); return [x + sin(b) * flat * wide * s, y + h * (mid + max(-1, min(1, v)) * half * s), z + cos(b) * flat * wide * s]; });
-    g.shade(clamp(0.6 + lift * 0.4)).set(green(color, 0.75 + rand() * 0.5 + lift * 0.15)).emit(ps, [n, n, n], NO_UV, [0, 1, 2]);
+const SPRUCE = [[78, 98, 66], [98, 116, 76]], BROAD = [[104, 134, 74], [150, 156, 84]], TRUNK = [150, 112, 84];
+/** A tree at the edge of the forest, on cards that face the lot: a spruce is one branch of the sheet upright, twice, about a dark core; the others are bunches of leaves about one, on a bare trunk if it is a pine. */
+function addTree(g, x, y, z, h, cards, rand) {
+  const l = hypot(x, z), ix = -x / l, iz = -z / l, at = (s, u, near) => [x - iz * s + ix * near, y + u, z + ix * s + iz * near], facing = (s, u) => [ix * 0.7 - iz * s, u, iz * 0.7 + ix * s];
+  const paint = (surface, [r, g, b], light) => ({ surface: SURFACE[surface], color: min(255, r * light) << 16 | min(255, g * light) << 8 | min(255, b * light) });
+  const kind = rand(), spruce = kind < 0.6, pine = kind > 0.85, color = mix(...(spruce ? SPRUCE : BROAD), rand());
+  if (spruce) {
+    const wide = h * (0.19 + rand() * 0.06), needles = paint('bark', color, 0.85 + rand() * 0.35);
+    for (let k = 0; k < cards; k++) {
+      const high = h * (k ? 0.62 : 1), w = wide * (k ? 0.9 : 1), flip = rand() < 0.5 ? 1 : -1, lean = (rand() - 0.5) * 0.06 * h, ps = [at(-w, 0, k), at(w, 0, k), at(w + lean, high, k * 0.3), at(-w + lean, high, k * 0.3)];
+      g.shade((_, up) => 0.35 + 0.6 * clamp((up - y) / h * 1.4)).set(needles).emit(ps, [facing(-0.7, 0.5), facing(0.7, 0.5), facing(0.5, 0.9), facing(-0.5, 0.9)], [[0, 0.5 - flip / 2], [0, 0.5 + flip / 2], [1, 0.5 + flip / 2], [1, 0.5 - flip / 2]].map(([a, b]) => uv(PIECES.spruce, a, b)), [0, 1, 2, 0, 2, 3]);
+    }
+    g.shade(0.4).set(green(SPRUCE[0], 0.55)).emit([at(-wide * 0.42, 0, -0.5), at(wide * 0.42, 0, -0.5), at(0, h * 0.85, -0.5)], [facing(-0.5, 0.6), facing(0.5, 0.6), facing(0, 0.8)], NO_UV, [0, 1, 2]);
+    return;
+  }
+  const low = pine ? 0.5 : 0.04, half = (1 - low) / 2, wide = h * (0.17 + rand() * 0.07), r = h * (pine ? 0.15 : 0.19);
+  if (pine) g.shade(0.8).set(green(TRUNK)).emit([at(-0.22, 0, 0), at(0.22, 0, 0), at(0.1, h * 0.8, 0), at(-0.1, h * 0.8, 0)], [facing(-0.7, 0), facing(0.7, 0), facing(0.7, 0), facing(-0.7, 0)], NO_UV, [0, 1, 2, 0, 2, 3]);
+  const heart = [0, 1, 2, 3, 4, 5].map((i) => [sin(i * PI / 3) * wide * 0.62, h * (low + half) - cos(i * PI / 3) * h * half * 0.72]);
+  g.shade(0.4).set(green(color, 0.42)).emit(heart.map(([s, u]) => at(s, u, -0.5)), heart.map(([s]) => facing(s / wide, 0.5)), NO_UV, [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
+  for (let i = 0, n = cards * 5; i < n; i++) { // from the foot up, round the rim more than in the middle
+    const lift = (i + rand()) / n * 1.7 - 0.8, far = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.75) * sqrt(max(0, 1 - lift * lift)), s = far * wide, u = h * (low + half * (1 + lift * 0.85)), turn = rand() * 6.3, c = cos(turn) * r, d = sin(turn) * r;
+    const ps = [at(s - c + d, u - d - c, i % 3 * 0.4), at(s + c + d, u + d - c, i % 3 * 0.4), at(s + c - d, u + d + c, i % 3 * 0.4), at(s - c - d, u - d + c, i % 3 * 0.4)];
+    g.shade(clamp(0.65 + lift * 0.4)).set(paint('leaves', color, 0.8 + rand() * 0.4)).emit(ps, ps.map((p) => facing(((p[0] - x) * -iz + (p[2] - z) * ix) / wide * 0.6, (p[1] - y - h * (low + half)) / (h * half) * 0.6 + 0.35)), [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => uv(PIECES[pine ? 'pine' : 'broad'], a, b)), [0, 1, 2, 0, 2, 3]);
   }
 }
 
 function addForest(g, fine, rand) {
-  const seg = fine ? 6 : 5, all = Array.from({ length: seg }, (_, i) => i), next = (i) => (i + 1) % seg;
-  const hoop = { all, tips: all.flatMap((i) => [i - seg, next(i) - seg, 0]), sides: all.flatMap((i) => [i - 2 * seg, next(i) - 2 * seg, next(i) - seg, i - 2 * seg, next(i) - seg, i - seg]) }; // corners counted back from the last
   RIDGES.forEach(({ r, tree }, k) => { // rows of trees up to the top
     for (const [down, step] of fine ? [[12, 15], [0, 4.4]] : [[0, 10]]) for (let b = 0; b < 2 * PI; b += step / r * (0.4 + rand() * 1.2)) {
       const q = r - down, size = tree * (0.6 + rand() * rand() * 1.1 + 0.25 * roll(floor(b * 9), k));
@@ -114,7 +115,7 @@ function addForest(g, fine, rand) {
     for (let b = 0; b < 2 * PI; b += step / q * (0.4 + rand() * 1.2)) {
       const r = max(ring(q + 7 * roll(b, 1) + rand() * 7, b), ring(ROAD, b) + 9), x = r * sin(b), z = r * cos(b), h = (12 + rand() * 6) * (1 + 0.2 * roll(floor(b * 20), 4)), y = height(r, b) - 0.3;
       if (rand() > wood(b) + (whole ? 0.03 : 0)) continue; // a few stand alone in the fields
-      if (whole) addTree(g, x, y, z, h * (q < 322 ? 0.35 + rand() * 0.6 : 1), hoop, fine ? 3 : 2, rand); else addTooth(g, x, y, z, h * 0.45, h, FOREST, rand);
+      if (whole || fine) addTree(g, x, y, z, h * (q < 322 ? 0.35 + rand() * 0.6 : 1), whole && fine ? 2 : 1, rand); else addTooth(g, x, y, z, h * 0.45, h, FOREST, rand);
     }
   }
   g.shade(1);

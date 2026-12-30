@@ -50,15 +50,14 @@ void main() {
 }`;
 
 // The plan of the cloud field, 56 km a side: the square of the height each heap would reach if it were smooth, in km; below 0 between them.
-// None stand before the sun, because its light falls on everything, and only small ones overhead, where one would see nothing but a grey base.
+// None stand before the sun, because its light falls on everything, and none overhead, where one would see nothing but a grey base.
 // The 103 picks the weather: another whole number, another sky.
 const FIELD_FS = `${HASH}
 out vec4 o;
 void main() {
   vec2 at = (vUv - .5) * 56.;
   at += .3 * sin(at.yx * 2.3 + vec2(0, 2)) + .12 * sin(at.yx * 6.1 + at);
-  float crowd = smoothstep(-1., 1.2, sin(at.x * .55 + sin(at.y * .4)) + sin(at.y * .62 + at.x * .3 + 2.)), best = -9., near = 9.;
-  float most = min(length(at - ${SUNNY}) * .6 - .6, .1 + length(at) * .24);
+  float best = -9., near = 9.;
   for (int k = 0; k < 3; k++) {
     float size = 4.2 / (1. + float(k));
     vec2 p = at / size + float(k) * 9.3 + 103.;
@@ -66,10 +65,12 @@ void main() {
     for (int i = 0; i < 9; i++) {
       ivec2 e = c + ivec2(i % 3, i / 3) - 1;
       vec3 r = random(ivec3(e, k + 5));
-      vec2 to = (vec2(e) + r.xy - p) * size;
+      vec2 to = (vec2(e) + r.xy - p) * size, middle = at + to;
+      // Both for the heap as a whole, or it would end in a straight cut.
+      float crowd = smoothstep(-1., 1.2, sin(middle.x * .55 + sin(middle.y * .4)) + sin(middle.y * .62 + middle.x * .3 + 2.)), most = min(length(middle - ${SUNNY}) * .6 - .6, length(middle) * .3 - .25);
       float reach = min(size * (.46 + .02 * float(k)) * sqrt(max(r.z - 1. + (.95 - .1 * float(k * k)) * crowd, 0.) * 1.4), most);
       if (k == 2) near = min(near, dot(to, to) / (size * size));
-      best = max(best, .8 * (reach * abs(reach) - dot(to, to)));
+      best = max(best, .8 * (reach * reach - dot(to, to)) - smoothstep(.8, .4, reach)); // too small a heap would leave nothing but crumbs
     }
   }
   o = vec4(best * (best > 0. ? 1.5 - 1.6 * near : 1.), 0, 0, 1);
@@ -121,7 +122,7 @@ void main() {
       last = way; way *= 2.7;
     }
     step *= run; run *= 1.25;
-    float share = 1. - exp(-min(deep / mix(.09, .025, min(p.y * 4., 1.)), 1.) * 70. * step);
+    float share = 1. - exp(-min(deep / mix(.12, .05, min(p.y * 4., 1.)), 1.) * 70. * step);
     vec3 light = LIGHT * ((.17 * exp(-.3 * behind) * (.35 + .65 * facing) + .04 * exp(-.04 * behind)) * open + edge * 1.1 * exp(-behind))
       + mix(vec3(.34, .38, .43), vec3(.2, .3, .46), clamp(p.y * 1.4, 0., 1.)) * (.4 + .6 * exp(-inner * 3.)) * (.4 + .6 * open);
     sum += vec4(light, 1) * (through * share * exp(-t * t / 170.));
@@ -131,8 +132,8 @@ void main() {
   vec2 c = mat2(.8, .6, -.6, .8) * d.xz * 8. / max(d.y, .05);
   c.y += soft(c.x * .012, c.y * .012, .2) * 9.;
   float ice = soft(c.x * .012, c.y * .06, .4) * .5 + soft(c.x * .03, c.y * .22, .6) * .3 + soft(c.x * .09, c.y * .7, .8) * .2;
-  ice = smoothstep(.4, .8, ice) * smoothstep(.42, .66, soft(c.x * .011, c.y * .017, .9)) * .36 * smoothstep(.05, .3, d.y) * through;
-  o = sum + vec4(vec3(1.05) + LIGHT * edge * .15, 1) * ice;
+  ice = smoothstep(.4, .8, ice) * smoothstep(.3, .62, soft(c.x * .011, c.y * .017, .9)) * .5 * smoothstep(.05, .3, d.y) * through;
+  o = sum + vec4(vec3(1.5, 1.3, 1.1) + LIGHT * edge * .15, 1) * ice;
 }`;
 
 /** Starts the shaders; the function it returns makes what clouds() reads and leaves it bound to its unit for good. Call that once, before the sky is baked into the reflections. It draws: the Frame block must be bound, the viewport is not put back. */

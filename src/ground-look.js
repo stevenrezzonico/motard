@@ -3,16 +3,18 @@
 import { DETAIL, strongest } from './look.js';
 import { CORE, LOT } from './world.js';
 
-const float = (v) => v.toFixed(5), CRACKED = 8.3, CRAZED = 1.3; // metres one tile of the cracks covers
+const float = (v) => v.toFixed(5), CRAZED = 1.3; // metres one tile of the cracks covers
+export const CRACKED = 8.3;
 const sharp = (at, layer, tile) => `textureGrad(uDetail, vec3((${at}) / ${float(tile)}, ${DETAIL[layer]}), dx / ${float(tile)}, dy / ${float(tile)})`; // with the pixel's true footprint
 
-const DICE = `
+export const DICE = `
 vec3 dice(vec2 at) { // three random numbers per cell
   vec3 q = fract(at.xyx * vec3(.1031, .1030, .0973));
   q += dot(q, q.yxz + 33.33);
   return fract((q.xxy + q.yzz) * q.zyx);
 }`;
-const START = `
+/** The beginning of a function that has `vec3 world` and `float distance`: what is where on the lot. litter.js finds its places with it too. */
+export const START = `
   vec2 p = world.xz, away = abs(p);
   if (max(away.x, away.y) > ${float(LOT)}) return;
   vec4 lot = textureLod(uDetail, vec3(p * ${float(0.5 / LOT)} + .5, ${DETAIL.lot}), max(0., distance * .03 - .5));
@@ -20,7 +22,7 @@ const START = `
   // paving lanes: along z in the middle and at the sides, along x at both ends
   bool turned = away.y > ${float(CORE)} && away.x < ${float(CORE)};
   vec2 q = turned ? p.yx : p;
-  float lane = q.x / 3.7 + .37 + .008 * broad, run = floor(lane), tone = 1.06 + .07 * broad + .05 * fine;`;
+  float lane = q.x / 3.7 + .37 + .008 * broad, run = floor(lane), tone = 1.06 + .1 * broad + .1 * fine;`;
 
 /**
  * void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal): for ground surfaces only; paint: this is painted. mark: for the strips of marks.js, which know themselves how worn they are.
@@ -44,7 +46,7 @@ ${mark ? '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { 
     return;
   }`}
   float grain = min(albedo.g * 10. - 1., 1.); // light stones and dark gaps, to fray edges with
-  if (!paint) albedo *= tone + .22 * (paved.x - .5);
+  if (!paint) albedo *= tone + .36 * (paved.x - .5);
 
   // the joints between the lanes, some of them sealed
   float seam = abs(fract(lane + .5) - .5) * 3.7, across = turned ? size.y : size.x, tar = 0., crack = 0., patched = 0.;

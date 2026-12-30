@@ -9,11 +9,11 @@ vec3 grade(vec3 c) {
   c = max(c * uSunColor.w, 0.);
   float top = max(c.r, max(c.g, c.b)), calm = 1. / (1. + top);
   vec4 x = vec4(mix(vec3(top), c, .97 + .03 * calm), top); // the brighter, the closer to white, as on film
-  vec4 k = (x + .043) / (x * (x + .21) + .121); // x * k is the film curve
+  vec4 k = (x + .085) / (x * (x + .231) + .153); // x * k is the film curve; its foot is soft, so that shade keeps something to see
   // The curve for each channel alone turns blue sky to cyan and orange to yellow, the same factor for all three turns them purple and pink: a mix of both keeps them.
   c = pow(x.rgb * mix(k.rgb, k.aaa, calm), vec3(1. / 2.4)) * 1.055 - .055;
   float l = dot(c, vec3(.2126, .7152, .0722));
-  c = mix(vec3(l), c, .74 + .26 * smoothstep(0., .2, top)); // darks have less colour
+  c = mix(vec3(l), c, .82 + .18 * smoothstep(0., .2, top)); // darks have less colour
   return clamp(c * (1. + vec3(.05, 0., -.09) * (l - .25) * (1. - l)), 0., 1.); // cool shadows, warm lights, white stays white
 }`;
 

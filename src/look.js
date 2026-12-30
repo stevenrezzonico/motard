@@ -12,7 +12,7 @@ export const DETAIL = Object.fromEntries(['asphalt', 'concrete', 'grass', 'cladd
 // layer + tile: detail texture and the metres one tile covers; bump: strength of its normals; tone: how much of its tone and roughness count.
 // fuzz: how much light the fibres of cloth, or the grain of leather, catch at the edges.
 // art: 1 takes the colour from the art atlas through the vertex UVs, whose U is multiplied by `repeat`. bias: drawn just above what it lies on.
-// ground: 1 for what lies flat under the wheels: it gets the marks of ground-look.js and the puddles of water.js.
+// ground: 1 for what lies flat under the wheels: it gets the marks of ground-look.js and the puddles of water.js. Below 0: cloth in the wind; its UVs say how, see WIND in shaders.js.
 // cut: 1 for sheets with holes, like leaves and wire mesh: their detail lies along the vertex UVs, both times `repeat`, and its A is what is there and what is a hole.
 const plain = { layer: 0, tile: 1, bump: 0, tone: 0, rough: 0.5, metal: 0, coat: 0, fuzz: 0, art: 0, repeat: 1, bias: 0, ground: 0, cut: 0 };
 const TABLE = {
@@ -58,6 +58,7 @@ const TABLE = {
   cladding: { layer: DETAIL.cladding, tile: 8, bump: 1, tone: 1, rough: 1 },
   wall: { rough: 0.8, metal: 0.2 },
   glass: { rough: 0.08, metal: 0.7 },
+  flag: { rough: 0.9, fuzz: 0.2, ground: -1 }, // and what is tied to the fences
   wire: { layer: DETAIL.wire, repeat: 12, bump: 1, tone: 1, rough: 0.5, metal: 0.6, cut: 1 },
   // containers.js
   container: { layer: DETAIL.sheet, tile: 2.6, bump: 0.3, tone: 1, rough: 0.8 },
@@ -69,7 +70,7 @@ const TABLE = {
 export const SURFACE = Object.fromEntries(Object.keys(TABLE).map((name, i) => [name, i]));
 export const SURFACE_COUNT = Object.keys(TABLE).length;
 /** For the mesh builder: which surfaces read their UVs, and which have holes. */
-export const USES_UV = Object.values(TABLE).map((s) => !!(s.art || s.cut)), HAS_HOLES = Object.values(TABLE).map((s) => !!s.cut);
+export const USES_UV = Object.values(TABLE).map((s) => !!(s.art || s.cut || s.ground < 0)), HAS_HOLES = Object.values(TABLE).map((s) => !!s.cut);
 
 /** The table for the shader, three vec4 per surface: (layer, 1 / tile, bump, tone) (rough, metal, coat, fuzz) (art, repeat, bias, ground). */
 export function surfaceData() {

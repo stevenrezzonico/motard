@@ -191,6 +191,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       if (!jump) frame.copyWithin(16, 0, 16);
       frame.set(e);
       if (jump) frame.copyWithin(16, 0, 16);
+      const speed = jump || !dt ? 0 : Math.hypot(camera.position.x - frame[32], camera.position.y - frame[33], camera.position.z - frame[34]) / dt;
       frame[32] = camera.position.x; frame[33] = camera.position.y; frame[34] = camera.position.z; frame[35] = (performance.now() - began) / 1000;
       for (let row = 0; row < 2; row++) { // the rows of the matrix are the camera's axes, so nothing needs inverting
         const x = e[row], y = e[4 + row], z = e[8 + row], k = 1 / (x * x + y * y + z * z), o = 36 + row * 4;
@@ -225,7 +226,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, passes.picture.buffer);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       passes.shafts?.draw();
-      if (passes.blur) { passes.blur.draw(); passes.picture.bind(); for (const effect of effects) effect.late?.(); }
+      if (passes.blur) { passes.blur.draw(speed); passes.picture.bind(); for (const effect of effects) effect.late?.(); }
       passes.bloom?.draw();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, width, height);

@@ -5,10 +5,12 @@ import { BONE } from './bones.js';
 import { EARLY_GLSL } from './early.js';
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS } from './gl.js';
+import { HUB_FRONT, HUB_REAR } from './fit.js';
 import { GRADE_GLSL } from './grade.js';
 import { GROUND_GLSL } from './ground-look.js';
 import { DETAIL } from './look.js';
 import { MARK_FS, MARK_VS } from './marks.js';
+import { WHEEL_RADIUS } from './physics.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
 import { WATER_GLSL } from './water.js';
@@ -19,6 +21,9 @@ ${BLOCKS}`;
 
 /** Whether the finer points of a surface are worked out: not in `fast`, and not for the picture in the puddles. */
 const rich = (quality, mirrored) => quality.hdr && !mirrored;
+
+/** Whether CONTACT works out the shade of the bike under itself: where nothing else does. */
+const contact = (quality, cut) => !quality.ao && !cut;
 
 const NEAR = ({ cascades }) => (cascades > 2 ? 1 : 0); // the shadow cascade that is some 50 m wide round the bike
 
@@ -32,7 +37,21 @@ mat3x4 place() { // world = vec4(rest position, 1) * place()
   return m;
 }`;
 
-const SURFACE_VS = (cut, fine, mark) => `${HEAD}${ENV_GLSL}${PLACE}
+// The wind moves what hangs loose, but not its shadow, which is drawn once. Leaves: a crown sways as a whole and every twig trembles by itself.
+// Cloth: aUv.x says how loose it hangs here, aUv.y where it is on the wave that runs along it. slope: how much the wave tilts it.
+const WIND = (cut) => (cut ? `
+vec3 blown(vec3 p, int s, float t) {
+  if (uSurface[s].x != ${DETAIL.leaves}. || uSurface[s + 1].y > 0.) return p;
+  vec3 far = p.zxy * .3 + p.x * .11;
+  return p + min(p.y * .25, 1.) * (.6 + .4 * sin(t * .6 + p.x * .03)) * (vec3(.08, .02, .06) * sin(t * vec3(1.3, 1.9, 1.1) + far) + .025 * sin(t * vec3(4.7, 5.3, 3.9) + p.yzx * 5.));
+}` : `
+vec3 blown(vec3 p, vec3 normal, vec2 loose, float t, out float slope) {
+  float gust = (.8 + .2 * sin(t * .9 + p.z * .1)) * loose.x, at = loose.y * 40. - t * 6.5, way = dot(normal, vec3(.6, 0, .8)) < 0. ? -1. : 1.;
+  slope = way * gust * 1.1 * cos(at);
+  return p + normal * (way * gust * .34 * sin(at));
+}`);
+
+const SURFACE_VS = (cut, fine, mark) => `${HEAD}${ENV_GLSL}${PLACE}${mark ? '' : WIND(cut)}
 layout(location = 1) in vec3 ${mark ? 'aOut;\nconst vec3 aNormal = vec3(0, 1, 0);\nout vec4 vMark;\nout vec2 vSpot' : 'aNormal'};
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
@@ -50,9 +69,9 @@ void main() {
   int s = int(aIds.x) * 3;
   vec4 detail = uSurface[s], light = uSurface[s + 1], extra = uSurface[s + 2];
   vec3 world = vec4(aPos, 1.) * m, size = abs(aNormal);
-  gl_Position = uViewProj * vec4(world, 1.);
+${mark ? '' : cut ? '  world = blown(world, s, uEye.w);\n' : '  float slope = 0.;\n  if (extra.w < 0.) world = blown(world, aNormal, aUv, uEye.w, slope);\n'}  gl_Position = uViewProj * vec4(world, 1.);
   gl_Position.z -= extra.z * 4e-6 * gl_Position.w; // 1 cm nearer at 25 m, 16 cm at 100 m: depth itself gets coarser like that
-  vNormal = vec4(aNormal, 0.) * m;
+  vNormal = vec4(aNormal, 0.) * m${mark || cut ? '' : ' - vec3(aNormal.z, 0, -aNormal.x) * slope'};
   vToEye = uEye.xyz - world;
 
   // The detail lies on the surface: U level, V up the slope, the same for the flat and the steep part of a curve so that no seam runs across.
@@ -77,7 +96,7 @@ const DETAIL_GLSL = `
 /** A reading of the detail as x tone, yz tilt, w roughness^4. */
 vec4 opened(vec4 d) { d.yz = d.yz * 2. - 1.; d.a *= d.a; d.a = d.a * d.a - dot(d.yz, d.yz) * dot(vTangent, vTangent); return d; }`;
 
-// Stones, sand and grass have no lines in them, so pieces of their detail can be shifted about: each place takes it from elsewhere, and the repeat is gone.
+// Pieces of the detail of asphalt, concrete and grass are shifted about: each place takes it from elsewhere, and the repeat is gone.
 const SCATTER = `
 float drift(vec2 p) { // soft noise, 0 to 1
   vec2 i = floor(p), f = p - i;
@@ -93,11 +112,32 @@ vec4 scattered(vec2 at, float layer, float dist) {
   if (layer > ${DETAIL.grass}.5) return opened(textureGrad(uDetail, vec3(at, layer), dx, dy));
   float k = drift(at * .35) * 6., i = floor(k);
   vec3 mean = vec3(textureLod(uDetail, vec3(at, layer), 9.).r, 0, 0);
-  vec4 a = opened(textureGrad(uDetail, vec3(at + sin(vec2(3, 7) * i), layer), dx, dy)), b = opened(textureGrad(uDetail, vec3(at + sin(vec2(3, 7) * (i + 1.)), layer), dx, dy));
+  vec2 one = sin(vec2(3, 7) * i), two = sin(vec2(3, 7) * (i + 1.));
+  bool boards = layer == ${DETAIL.concrete}.;
+  if (boards) { one = floor(one * 2.) * .5; two = floor(two * 2.) * .5; } // by whole boards, or the joints between them would break
+  vec4 a = opened(textureGrad(uDetail, vec3(at + one, layer), dx, dy)), b = opened(textureGrad(uDetail, vec3(at + two, layer), dx, dy));
   a = joined(a, b, smoothstep(.25, .75, k - i + .5 * (b.x - a.x)), mean);
   float near = 1.6 - .4 * dist; // the same again, finer, for who looks closely
-  if (near > 0.) a = joined(a, opened(textureGrad(uDetail, vec3(at.yx * 5.3, layer), dx.yx * 5.3, dy.yx * 5.3)).xzyw, .3 * min(near, 1.), mean);
+  if (near > 0. && !boards) a = joined(a, opened(textureGrad(uDetail, vec3(at.yx * 5.3, layer), dx.yx * 5.3, dy.yx * 5.3)).xzyw, .3 * min(near, 1.), mean);
   return a;
+}`;
+
+// Without the occlusion pass the bike would float: this is the sky that wheels and engine keep from the still things right under them.
+const CONTACT = `
+vec3 from(vec3 world, int row) { return world - vec3(uBone[row].w, uBone[row + 1].w, uBone[row + 2].w); } // the bone that begins there
+vec3 seen(vec3 p, int row) { return uBone[row].xyz * p.x + uBone[row + 1].xyz * p.y + uBone[row + 2].xyz * p.z; } // as that bone lies
+float under(vec3 world) {
+  vec3 p = from(world, ${BONE.chassis * 3});
+  if (dot(p, p) > 5.) return 1.;
+  p = (seen(p, ${BONE.chassis * 3}) + vec3(0, .15, 0)) / vec3(.3, .5, .65);
+  float open = 1. - max(1. / (1. + dot(p, p)) - .08, 0.);
+  for (int i = 0; i < 2; i++) {
+    int row = i == 0 ? ${BONE.rear * 3} : ${BONE.front * 3};
+    p = seen(from(world, row), row) - vec3(0, ${HUB_REAR.y}, i == 0 ? ${HUB_REAR.z} : ${HUB_FRONT.z});
+    vec2 gap = max(vec2(abs(p.x) - .05, length(p.yz) - ${WHEEL_RADIUS}), 0.); // to the tyre
+    open *= 1. - max(1. / (1. + 60. * dot(gap, gap)) - .05, 0.);
+  }
+  return open;
 }`;
 
 const SURFACE_FS = (quality, cut, mirrored, mark) => `${HEAD}uniform sampler2DArray uDetail;
@@ -121,7 +161,7 @@ vec3 unit(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-30)); } // normaliz
 float shine(float a, float nl, float nv, float nh) {
   float a2 = a * a, k = 1. - a2, q = 1. - nh * nh * k;
   return a2 / (q * q * 2. * PI * (nl * sqrt(a2 + k * nv * nv) + nv * sqrt(a2 + k * nl * nl)));
-}${cut ? '' : DETAIL_GLSL + (rich(quality, mirrored) ? SCATTER : '')}
+}${contact(quality, cut) ? CONTACT : ''}${cut ? '' : DETAIL_GLSL + (rich(quality, mirrored) ? SCATTER : '')}
 
 void main() {
   float dist = 1. / gl_FragCoord.w;
@@ -159,7 +199,7 @@ ${mirrored ? '' : `  if (vMore.w > 0.) {
   vec3 base = albedo * (1. - metal), f0 = mix(vec3(.04 - .02 * flood), albedo, metal);
 
   // Sky light. mirrored = f0 * (all - rim) + rim is the split-sum table of three.js as a formula, about .01 off at most on the surfaces here.
-  float open = max(vColor.a, 0.)${quality.ao && !mirrored ? ' * shadeAt(gl_FragCoord.xy * uSize.zw, own, max(length(dx), length(dy)))' : ''}, glossy = open;
+  float open = max(vColor.a, 0.)${quality.ao && !mirrored ? ' * shadeAt(gl_FragCoord.xy * uSize.zw, own, max(length(dx), length(dy)))' : contact(quality, cut) ? ' * (vSky.a < .5 ? under(world) : 1.)' : ''}, glossy = open;
   vec3 around = vSky.rgb;
   float x = 1. - rough, rim = (x * x * (.432 + .485 * x) + .041) * exp2((-4.092 * nv - 4.805) * nv), all = 1. - a * (.191 + (1.059 - .599 * nv) * nv);
   vec3 again = 1. + f0 * (1. / all - 1.); // light that bounces more than once inside a rough surface
@@ -216,15 +256,19 @@ uniform int uCascade;
 void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${HOLES}
 void main() { ${PUNCH} }` : `#version 300 es
 void main() {}`];
-export const earlyShaders = (quality, { cut = false } = {}) => [`${HEAD}${PLACE}${cut ? HOLES_FROM : ''}
+export const earlyShaders = (quality, { cut = false } = {}) => [`${HEAD}${PLACE}${WIND(cut)}${cut ? HOLES_FROM : '\nlayout(location = 2) in vec2 aUv;'}
 layout(location = 1) in vec3 aNormal;
 out vec3 vNormal, vNow, vLast;
 mat3x4 lastBone(uint i) { int at = int(i) * 3; return mat3x4(uLastBone[at], uLastBone[at + 1], uLastBone[at + 2]); }
 void main() {
   mat3x4 now = place(), last = lastBone(aIds.y);
   if (aIds.w > 0u) last += (lastBone(aIds.z) - last) * (float(aIds.w) / 255.);
-  vec4 p = vec4(aPos, 1.), here = uViewProj * vec4(p * now, 1.), there = uLastViewProj * vec4(p * last, 1.);
-  vNormal = vec4(aNormal, 0.) * now; vNow = here.xyw; vLast = there.xyw; ${cut ? PASS_ON : ''}
+  vec3 to = vec4(aPos, 1.) * now, from = vec4(aPos, 1.) * last;
+${cut ? `  ${PASS_ON}
+  to = blown(to, s, uEye.w); from = blown(from, s, uEye.w - uRight.w);` : `  float slope;
+  if (uSurface[aIds.x * 3u + 2u].w < 0.) { from = blown(from, aNormal, aUv, uEye.w - uRight.w, slope); to = blown(to, aNormal, aUv, uEye.w, slope); }`}
+  vec4 here = uViewProj * vec4(to, 1.), there = uLastViewProj * vec4(from, 1.);
+  vNormal = vec4(aNormal, 0.) * now; vNow = here.xyw; vLast = there.xyw;
   gl_Position = here;
 }`, `${HEAD}${EARLY_GLSL}${cut ? HOLES : ''}
 in vec3 vNormal, vNow, vLast;

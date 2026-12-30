@@ -41,15 +41,17 @@ const waiting = new WeakMap(); // programs whose result nobody has asked for yet
 
 /**
  * Compiles a program; the driver works on all of them side by side until finish() or the first use() asks for the result.
+ * kept: names of what the vertex shader hands over that is to be kept in a buffer.
  * use() binds it; `at` then holds its own uniforms by name. The shared blocks and texture units are set already.
  */
-export function program(gl, vertex, fragment) {
+export function program(gl, vertex, fragment, kept) {
   const p = gl.createProgram(), at = {};
   const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, code]) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s);
     return s;
   });
+  if (kept) gl.transformFeedbackVaryings(p, kept, gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(p);
   if (!waiting.has(gl)) waiting.set(gl, new Set());
   const list = waiting.get(gl);

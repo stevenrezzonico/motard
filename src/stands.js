@@ -14,7 +14,7 @@ const ZINC = mat('steel', 0xaab0b2), WIRE = mat('wire', 0xb4babd), FRAME = mat('
 const GLASS = mat('paint', 0x182024), LAMP = mat('paint', 0x9ba4a7), YELLOW = mat('wall', 0xc9a227);
 const mats = (surface, ...colors) => colors.map((color) => mat(surface, color));
 const RED = mats('cone', 0x8c2b20, 0x9a382b, 0xa5493c, 0xb05c50), BLUE = mats('cone', 0x2a4c6e, 0x385d7e, 0x4a6f8d, 0x628199), WHITE = mats('cone', 0xb9b8ae, 0xc4c3ba, 0xcccbc4, 0xd3d2cd); // seats, from new to faded
-const CLOTHS = mats('wall', 0x9c5a50, 0x5b7690, 0xb39f66, 0xc4c3bb, 0x5a7463, 0xb07e58), NET = mat('wall', 0x35493e);
+const CLOTHS = mats('flag', 0x9c5a50, 0x5b7690, 0xb39f66, 0xc4c3bb, 0x5a7463, 0xb07e58), NET = mat('flag', 0x35493e);
 
 /** A box along z from 0 to 1, open at both ends or closed, as emit() takes it. */
 const [OPEN, CLOSED] = [4, 6].map((faces) => {
@@ -73,7 +73,7 @@ function addFence(g, rand, fine, k) {
       if (hung || (wide < 0.13 && (STANDS[k] === null || abs(z - STANDS[k]) > HALF + 4))) { // cloth, tied to the wire at its upper edge
         const [u0, u1, v0, v1] = hung ? [0.01, 0.99, 0.02, 0.97] : [0.05 + from, 0.5 + from + wide * 2, 0.42, 0.84];
         const cloth = (u, v) => { const [x, y, z] = at(mix(u0, u1, u), mix(v0, v1, v)); return [x - 0.06 - 0.03 * sin(u * 23 + wave + v * 4) * (1.2 - v), y - 0.04 * abs(sin(u * PI * 4)) * v, z]; };
-        g.set(hung ? NET : CLOTHS[color * CLOTHS.length | 0]).surf(fine ? 14 : 2, fine ? 2 : 1, cloth);
+        g.set(hung ? NET : CLOTHS[color * CLOTHS.length | 0]).surf(fine ? 14 : 2, fine ? 2 : 1, cloth, { uv: (u, v) => [0.12 * (1 - v), (u * 23 + wave + v * 4) / 40] });
         if (k % 3) { g.casts(true); face(g, [cloth(1, 0), cloth(0, 0), cloth(0, 1), cloth(1, 1)]); g.casts(false); } // its back is in the sun and throws the shadow
       }
     }
@@ -216,8 +216,8 @@ function addStand(g, rand, fine, name, seats) {
 function addFlags(g, rand, turn, z) {
   for (let i = 0; i < 3; i++) g.in(Tr(0.4, 0, z + i * 1.7), () => {
     g.set(PANEL); g.tube([[0, 0, 0], [0, 9.2, 0]], [0.055, 0.03], { seg: 6, caps: false });
-    const wave = rand() * 6, swing = rand() * 0.3, cloth = (u, v) => [u * 2.3, 9 - v * 1.4 - u * u * 0.45, (0.1 + 0.2 * u) * sin(u * 7 + wave + v * 0.8) * u];
-    g.set(CLOTHS[(i * 2 + (z > 0)) % 6]).in(Ry(0.5 + swing - turn), () => { for (const flip of [true, false]) g.surf(10, 3, cloth, { flip }); });
+    const wave = rand() * 6, swing = rand() * 0.3, cloth = (u, v) => [u * 2.3, 9 - v * 1.4 - u * u * 0.45, (0.05 + 0.1 * u) * sin(u * 7 + wave + v * 0.8) * u];
+    g.set(CLOTHS[(i * 2 + (z > 0)) % 6]).in(Ry(0.5 + swing - turn), () => { for (const flip of [true, false]) g.surf(10, 3, cloth, { flip, uv: (u, v) => [u * (0.4 + 0.6 * u), (u * 7 + wave + v * 0.8) / 40] }); });
   });
 }
 
