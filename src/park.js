@@ -71,7 +71,7 @@ export const DECK = { bowl: 1.2, pool: 1.2, void: 0.3 };
  * The skate pool, shaped like a keyhole: a deep round end, and a shallow one with two corners that the floor slopes up to.
  * Its wall is one bend all round, of radius R from the floor up to the edge; so the deeper the floor, the steeper the edge.
  */
-export const POOL = { R: 4.2, x0: -134, x1: -121, deep: 3.3, shallow: 1.7, on: { name: 'pool' } };
+export const POOL = { R: 6, x0: -136, x1: -118, deep: 5, shallow: 2.4, on: { name: 'pool' } };
 const floor = { depth: 0, slope: 0 };
 /** How deep the floor of the pool lies at x, and how fast that grows with x. The result is used again by the next call. */
 export function poolFloor(x) {
@@ -229,9 +229,8 @@ function top(p) {
 /** The nearest place on the wall or the floor of the pool to a point d metres inside its edge; (ix, iz): the way inwards. */
 function basin(x, y, d, ix, iz, out) {
   const { R } = POOL, { depth, slope } = poolFloor(x), rise = R - depth, foot = poolFoot(depth), a = foot - d, b = rise - y;
-  out.on = POOL.on;
   if (a > 0) {
-    if (a * rise > b * foot) { // beyond the end of the bend: the edge itself
+    if (a * rise > b * foot) { // beyond the end of the bend: the edge itself, which is no piece of the park, as at the bowl: a wheel that rolls over it must not take the bike round with it
       const gap = hypot(d, y) || 1e-9;
       out.d = gap; out.x = ix * d / gap; out.y = y / gap; out.z = iz * d / gap;
       return;
@@ -241,9 +240,10 @@ function basin(x, y, d, ix, iz, out) {
     const long = hypot(hypot(out.x, up), out.z);
     out.d = (R - far) / long; out.x /= long; out.y /= long; out.z /= long;
   } else { const l = hypot(1, slope); out.d = (y + depth) / l; out.x = slope / l; out.y = 1 / l; out.z = 0; }
+  out.on = POOL.on; out.fx = out.x; out.fy = out.y; out.fz = out.z;
 }
 
-/** Goes on where `contact` of world.js ends: out holds the nearest surface so far, `best` metres away. Adds out.on, the piece. */
+/** Goes on where `contact` of world.js ends: out holds the nearest surface so far, `best` metres away. Adds out.on, the piece, and with it fx, fy, fz: which way its face looks there, on its edge too, where the normal turns round the edge. */
 export function parkContact({ holes, pieces }, x, y, z, out, best) {
   for (const h of holes) {
     if (x < h.x0 || x > h.x1 || z < h.z0 || z > h.z1) continue;
@@ -272,7 +272,7 @@ export function parkContact({ holes, pieces }, x, y, z, out, best) {
       if (d < 0 && p.thin) gap = -1; // within the shell nothing else counts
       if (gap >= best) continue;
       best = gap;
-      out.d = d; out.x = nu * SX; out.y = ny; out.z = nu * SZ; out.on = p;
+      out.d = d; out.x = nu * SX; out.y = ny; out.z = nu * SZ; out.on = p; out.fx = near.nu * SX; out.fy = near.ny; out.fz = near.nu * SZ;
     }
   }
   return out;

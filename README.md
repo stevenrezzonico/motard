@@ -20,7 +20,7 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Sound on or off | View | M |
 | Pause, settings | Menu | Esc |
 
-The rider's body matters as much as the bars: weight back lifts the front, weight forward saves a wheelie or starts a stoppie, and moving to the side holds a slide or a crooked wheelie. Hanging fully into a turn at full lean, the throttle sets the slide: it starts at about 40 %, and beyond about 80 % the bike goes down.
+The rider's body matters as much as the bars: weight back lifts the front at walking pace, weight forward and then quickly back lifts it at any speed, weight forward saves a wheelie or starts a stoppie, and moving to the side holds a slide or a crooked wheelie. Hanging fully into a turn at full lean, the throttle sets the slide: it starts at about 40 %, and beyond about 80 % the bike goes down.
 
 A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean, or too little speed while leaned, and it falls over.
 
@@ -39,7 +39,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
-Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
+Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
 
 And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
 
@@ -47,7 +47,7 @@ And the stunt park, where the walls are ridden too. Speed presses the bike again
 - **Corkscrew** (ahead, right): once round its own axis over 44 m. Harder than the loop.
 - **Banked wall** (ahead, right): a half circle, 4.5 m high.
 - **Bowl** (ahead, left): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
-- **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 1.7 m deep at the shallow end, where you ride in, and 3.3 m in the round one, with walls that are almost upright at the edge.
+- **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 2.4 m deep at the shallow end, where you ride in, and 5 m in the round one, with walls that are almost upright at the edge.
 - **Full pipe** (left): 28 m long. Come in at an angle and it carries you up and round.
 - **The void** (behind you, left): two pits, 24 m across and 40 m deep, with a plank between them. Two ramps hang out over the edge; a third stands in front of it. The middle lane needs about 60 km/h, the narrow one about 45.
 

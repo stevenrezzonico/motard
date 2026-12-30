@@ -8,7 +8,7 @@ import { Vector3 } from './math.js';
 import { fitParts, startParts } from './parts.js';
 import { PROFILES } from './quality.js';
 import { createRenderer } from './renderer.js';
-import { createSkids } from './skids.js';
+import { createSkids, createWetTracks } from './skids.js';
 import { createSmoke } from './smoke.js';
 import { createSparks } from './sparks.js';
 
@@ -46,7 +46,7 @@ export function createScene(canvas, cones, model) {
     }
     try {
       renderer = createRenderer(canvas, { ...parts, art: createArt() }, quality);
-      effects = [createLines, createSkids, ...(quality.fine > 1 ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
+      effects = [createLines, createSkids, createWetTracks, ...(quality.fine > 1 ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
       fullResolution();
       renderer.ready();
       jumped = true;

@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
-import { createSkids } from '../src/skids.js';
+import { createSkids, createWetTracks } from '../src/skids.js';
 
 const BYTES = 64; // of a piece: [place, darkness, half the width as a vector, metres along] for each of its two ends
 const { hypot, max, min } = Math;
 
 /** The marks on a WebGL that only keeps what it is sent, and a bike to make them with. */
-function start(quality = PROFILES.fast) {
+function start(quality = PROFILES.fast, create = createSkids) {
   const pieces = new Map(), seen = { size: 0, sent: 0, drawn: 0 };
   const calls = {
     bufferData: (_, size) => { seen.size = size / BYTES; },
@@ -16,7 +16,7 @@ function start(quality = PROFILES.fast) {
     drawArraysInstanced: (...a) => { seen.drawn = a[3]; },
   };
   const gl = new Proxy({}, { get: (_, name) => calls[name] ?? (/^[A-Z]/.test(name) ? name : () => ({})) });
-  const skids = createSkids(gl, quality), bike = createBike({ x: 0, z: -60, yaw: 0 });
+  const skids = create(gl, quality), bike = createBike({ x: 0, z: -60, yaw: 0 });
   return {
     skids, bike, seen, pieces,
     ride(input, seconds, hz = 60) { for (let i = 0; i < Math.round(seconds * hz); i++) { stepBike(bike, input, 1 / hz); skids.update(bike, 1 / hz); } },
@@ -153,4 +153,24 @@ test('a jump, a reset and a crash break the strip', () => {
     assert.ok(s.dark().length > before + 50, `${name}: the marks stay and new ones follow`);
     for (const d of s.pieces.values()) assert.ok(long(d) < 0.4 && min(d[2], d[10]) < far + 60, `${name}: a piece ${long(d)} m long`);
   }
+});
+
+test('tyres that come out of a puddle leave wet tracks that get fainter, and dry ones none', () => {
+  const dry = start(PROFILES.fast, createWetTracks); dry.roll(12, { x: 0, z: -66, yaw: 0 }); dry.ride({ throttle: 0.2 }, 0.8); dry.skids.draw();
+  assert.deepEqual([dry.seen.sent, dry.seen.drawn], [0, 0]);
+  const track = (hz) => {
+    const s = start(PROFILES.fast, createWetTracks); s.roll(12, { x: 5, z: -58, yaw: 0 }); s.ride({ throttle: 0.2 }, 5, hz); s.skids.draw();
+    const rear = [...s.pieces.values()].filter((d) => wide(d) > 0.08).sort((a, b) => a[2] - b[2]);
+    assert.ok(s.seen.drawn > 0 && rear.length > 60 && s.bike.wheels.rear.wet === 0);
+    for (const d of rear) assert.ok(max(d[3], d[11]) <= 1 && long(d) < 0.3, `${d}`);
+    const end = rear.filter((d) => d[2] > -34); // out of the water for good
+    end.slice(1).forEach((d, i) => assert.ok(d[2] - end[i][10] < 1e-6 && d[3] <= end[i][3] + 1e-6, `a gap, or wetter again, at ${d[2]}`));
+    return [total(end), end.at(-1)[11], s];
+  };
+  const [slow, faint, s] = track(30), [fast] = track(144);
+  assert.ok(slow > 20 && slow < 70 && Math.abs(slow - fast) < 1.5 && faint < 0.2, `${slow} ${fast} m, ${faint} at the end`);
+  s.bike.wheels.front.grounded = s.bike.wheels.rear.grounded = false; s.seen.drawn = 0;
+  for (let i = 0; i < 300; i++) s.skids.update(s.bike, 0.1);
+  s.skids.draw();
+  assert.equal(s.seen.drawn, 0, 'dry again');
 });

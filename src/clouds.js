@@ -76,9 +76,10 @@ void main() {
   o = vec4(best * (best > 0. ? 1.5 - 1.6 * near : 1.), 0, 0, 1);
 }`;
 
-// The sky map. uWork holds the noise, uClouds still the plan. Everything in km, heights above the flat bases, which float at 1.2.
+// The sky map. uWork holds the noise, uClouds still the plan. Everything in km, heights above the widest part of the heaps, which floats at 1.4,
+// a little higher here and lower there. Below it each has a belly, rounded like its top but not as deep.
 // cloud(p): how deep inside a cloud p lies, about; below 0 the way to the next one. It leaves behind `hull`, the same for the smooth heap, and
-// `heart`, the same without the flat base. The march strides from cloud to cloud, then halves its way back to the very surface, or the strides
+// `heart`, the same again. The march strides from cloud to cloud, then halves its way back to the very surface, or the strides
 // would show as grain; between clouds it strides longer and longer, so that no way ends in the middle. For the light it looks towards the sun
 // in growing strides through ever softer clouds. Haze thins the far ones out, so they sink into whatever sky is behind. Last the cirrus: ice drawn out by the wind, 8 km up.
 const SKY_FS = (steps) => `
@@ -87,12 +88,15 @@ uniform highp sampler2D uClouds;
 out vec4 o;
 float hull, heart;
 float cloud(vec3 p, float lod) {
-  float heap = textureLod(uClouds, p.xz / 56. + .5, 0.).r;
-  hull = heart = (heap - p.y * p.y) / (sqrt(abs(heap)) + p.y + .3);
-  if (hull < -.35) return hull;
+  float heap = textureLod(uClouds, p.xz / 56. + .5, 0.).r, squat = 1.;
+  p.y += textureLod(uWork, vec3(p.xz / 11., .5), 0.).g - .5;
+  if (p.y < 0.) squat = 2.8;
+  float high = abs(p.y) * squat;
+  hull = heart = (heap - high * high) / (sqrt(abs(heap)) + high + .3);
+  if (hull < -.35) return hull / squat;
   float bulge = textureLod(uWork, p / 2.3, max(lod - 2.3, 0.)).r - .72;
-  heart += (bulge * (.6 + .45 * clamp(heap, 0., 1.)) + (textureLod(uWork, p.zxy / .47, lod).r - .7) * .2) * min(.7 + p.y, 1.);
-  return min(heart, p.y + bulge * .25);
+  heart += (bulge * (.6 + .45 * clamp(heap, 0., 1.)) + (textureLod(uWork, p.zxy / .47, lod).r - .7) * .2) * clamp(.85 + p.y * .5, .85, 1.);
+  return heart;
 }
 float forward(float toSun, float g) { return .0796 * (1. - g * g) * pow(1. + g * g - 2. * g * toSun, -1.5); }
 float soft(float x, float y, float z) { return textureLod(uWork, vec3(x, y, z), 0.).g; }
@@ -102,19 +106,19 @@ void main() {
   d.y = max(1. - abs(d.x) - abs(d.z), 1e-4);
   d = normalize(d);
   const vec3 SUN = ${vec(SUN.toArray())}, LIGHT = ${vec(linear(SUN_COLOR).map((v) => v * SUN_POWER))};
-  float toSun = dot(d, SUN), t = 1.2 / d.y, end = min(3. / d.y, 27.), through = 1.;
+  float toSun = dot(d, SUN), t = .5 / d.y, end = min(3.4 / d.y, 27.), through = 1.;
   vec4 sum = vec4(0);
   float edge = forward(toSun, .72), run = .4, from = t;
   for (int i = 0; i < ${steps}; i++) {
     if (t > end || through < .01) break;
-    vec3 p = d * t; p.y -= 1.2;
+    vec3 p = d * t; p.y -= 1.4;
     float lod = max(log2(t * .17), 0.), deep = cloud(p, lod), step = .012 + .003 * t;
     if (deep <= 0.) { from = t; t += max(step * (1. + float(i) * .03), -deep * .6); continue; }
     if (from < t) {
-      for (int k = 0; k < 6; k++) { float mid = (from + t) * .5; if (cloud(d * mid - vec3(0, 1.2, 0), lod) > 0.) t = mid; else from = mid; }
-      from = t; run = .4; p = d * t; p.y -= 1.2; deep = cloud(p, lod);
+      for (int k = 0; k < 6; k++) { float mid = (from + t) * .5; if (cloud(d * mid - vec3(0, 1.4, 0), lod) > 0.) t = mid; else from = mid; }
+      from = t; run = .4; p = d * t; p.y -= 1.4; deep = cloud(p, lod);
     }
-    float open = 1. - .65 * smoothstep(-.12, .3, hull), inner = heart, behind = 0., last = 0., way = .012 + .0025 * t, facing = 0.;
+    float open = (1. - .65 * smoothstep(-.12, .3, hull)) * (1. - .45 * smoothstep(.45, -.35, p.y)), inner = heart, behind = 0., last = 0., way = .012 + .0025 * t, facing = 0.;
     for (int k = 0; k < 5; k++) {
       float there = cloud(p + SUN * way, lod);
       if (k == 1 || k == 2) facing += clamp(.35 + .6 * (deep - there) / way, 0., 1.) * .5;
@@ -122,9 +126,9 @@ void main() {
       last = way; way *= 2.7;
     }
     step *= run; run *= 1.25;
-    float share = 1. - exp(-min(deep / mix(.12, .05, min(p.y * 4., 1.)), 1.) * 70. * step);
+    float share = 1. - exp(-min(deep / mix(.12, .05, clamp(p.y * 4. + 1., 0., 1.)), 1.) * 70. * step);
     vec3 light = LIGHT * ((.17 * exp(-.3 * behind) * (.35 + .65 * facing) + .04 * exp(-.04 * behind)) * open + edge * 1.1 * exp(-behind))
-      + mix(vec3(.34, .38, .43), vec3(.2, .3, .46), clamp(p.y * 1.4, 0., 1.)) * (.4 + .6 * exp(-inner * 3.)) * (.4 + .6 * open);
+      + mix(vec3(.34, .38, .43), vec3(.2, .3, .46), clamp(p.y * 1.1 + .3, 0., 1.)) * (.4 + .6 * exp(-inner * 3.)) * (.4 + .6 * open);
     sum += vec4(light, 1) * (through * share * exp(-t * t / 170.));
     through *= 1. - share;
     t += step; from = t;

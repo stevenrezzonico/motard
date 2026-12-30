@@ -131,7 +131,7 @@ export function addPark(g, { fine }) {
   tube([...lip, lip[0]].map(([x, z]) => [x, 0, z]), 0.055, 'plate', ZINC, fine ? 6 : 4); // coping
 
   // ---- the skate pool: its deck, a band of tiles below the coping, and plaster ----
-  const rim = outline(pool), round_ = rim.length, bends = fine ? 14 : 5, near_ = {};
+  const rim = outline(pool), round_ = rim.length, bends = fine ? 14 : 7, near_ = {};
   const plaster = (x, z, y, s) => (s > 0.08 && s < 0.42 ? blend((x * 6.7 | 0) + (z * 6.7 | 0) & 1 ? 0x58a9bd : 0x2c7c98, DIRTY, 0.25 * cloud(x + y, z, 60)) : blend(worn(PLASTER, x, z, 0.3), RUBBER, 0.6 * exp(-(((s - 2.2) / 1.1) ** 2)) * cloud(x, z, 14)));
   const cut = [0.004, 0.076, 0.084, 0.416, 0.424];
   /** The place s metres down the wall from a point of its edge, or a share t of the way from the tiles to the floor. */
@@ -146,7 +146,7 @@ export function addPark(g, { fine }) {
     return [x - ox * d, y, z - oz * d, s];
   };
   g.casts(true);
-  sheet('slab', cut.length - 1 + bends, round_, (i, j) => { const [x, y, z, s] = down_(rim[j], i), n = contact(x + rim[j][2] * -1e-6, y, z + rim[j][3] * -1e-6, near_); return [[x, y, z], [n.x, n.y, n.z], plaster(x, z, y, s), 1 + y * 0.1]; }, true);
+  sheet('slab', cut.length - 1 + bends, round_, (i, j) => { const [x, y, z, s] = down_(rim[j], i), n = contact(x + rim[j][2] * -1e-6, y, z + rim[j][3] * -1e-6, near_); return [[x, y, z], [n.x, n.y, n.z], plaster(x, z, y, s), 1 + y * 0.34 / POOL.deep]; }, true);
   const bed = rim.map((p) => down_(p, cut.length - 1 + bends)), across = fine ? 6 : 2, spine = (x) => min(max(x, -137), -118);
   sheet('slab', across, round_, (i, j) => { const x = mix(bed[j][0], spine(bed[j][0]), i / across), z = mix(bed[j][2], 54, i / across), { depth, slope } = poolFloor(x), l = hypot(1, slope); return [[x, -depth, z], [slope / l, 1 / l, 0], plaster(x, z, 0, 9), 0.66 + 0.14 * i / across]; }, true);
   g.casts(false);

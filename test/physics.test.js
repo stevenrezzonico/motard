@@ -87,6 +87,34 @@ test('full throttle loops out, and the rear brake saves it', () => {
   assert.ok(Math.abs(bike.pitch) < 0.1);
 });
 
+test('weight forward, then thrown back, lifts the front at any speed; back alone or too slowly does not', () => {
+  for (const speed of [3, 8, 16, 24, 33]) {
+    const top = (weight, throttle = 0) => {
+      let most = 0;
+      const { bike } = ride(2.5, (b, t) => ({ throttle, weight: weight(t) }), { speed, at: { x: 0, z: -150, yaw: 0 }, each: (b) => { b.pos.x = 0; b.pos.z = -150; most = Math.max(most, b.pitch); } });
+      return bike.crashed ? bike.crashed : most;
+    };
+    const thrown = top((t) => (t < 0.3 ? 1 : t < 0.7 ? -1 : 0));
+    assert.ok(thrown > 0.5 && thrown < 0.8, `${speed} m/s: ${thrown}`);
+    for (const [name, weight] of [['back alone', (t) => (t < 0.3 ? 0 : -1)], ['forward alone', (t) => (t < 0.3 ? 1 : 0)], ['a slow one', (t) => Math.max(-1, 1 - t)]]) assert.ok(top(weight) < 0.1, `${name}, ${speed} m/s: ${top(weight)}`);
+  }
+});
+
+test('such a wheelie can be held, slow and fast, with 150 ms reactions', () => {
+  for (const speed of [4, 14, 24, 34]) {
+    const look = delayed(0.15), cruise = 0.04 + 0.9 * (speed / 36) ** 2;
+    let up = 0, high = false;
+    const { bike } = ride(6, (b, t) => {
+      const seen = look(b), e = 0.85 - seen.pitch - 0.25 * seen.pitchRate;
+      high ||= seen.pitch > 0.4;
+      if (t < 0.3) return { throttle: cruise, weight: 1 };
+      if (!high) return { throttle: cruise + 0.35, weight: -1 };
+      return { throttle: Math.max(0, cruise + 0.1 + 2 * e), rearBrake: Math.max(0, -1.5 * e - 0.15), weight: -0.4 - 1.6 * e, sway: upright(seen) };
+    }, { speed, at: { x: 0, z: -150, yaw: 0 }, each: (b) => { b.pos.x = 0; b.pos.z = -150; if (b.wheelie) up += DT; } });
+    assert.ok(!bike.crashed && up > 5, `${speed} m/s: up for ${up} s, ${bike.crashed}`);
+  }
+});
+
 /** Rolls at walking pace, pops the clutch and circles on the rear wheel with 200 ms reactions; after 5 s `then` may change what the hands do. */
 function circle(side, then = () => ({})) {
   const look = delayed(0.2), clamp = (v, lo = -1) => Math.max(lo, Math.min(1, v)), out = { up: 0, turned: 0, way: 0 };

@@ -1,5 +1,5 @@
-// The black marks tyres leave on the ground. Each sliding wheel lays a strip of short pieces; all of them share one ring of a buffer on the
-// graphics card, where the newest take the place of the oldest. A piece holds both its ends, so neighbours meet without a gap or an overlap.
+// The marks tyres leave on the ground: black ones where they slide, and wet ones after a puddle. Each wheel lays a strip of short pieces; all of a kind share one ring of
+// a buffer on the graphics card, where the newest take the place of the oldest. A piece holds both its ends, so neighbours meet without a gap or an overlap.
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
@@ -15,7 +15,8 @@ const { abs, ceil, exp, floor, max, min, sqrt } = Math;
 const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
 const CELL = 0.05, CELLS = 1 << 20, LAYER = 20, FULL = 2 * LAYER, BARE = 0.2; // a cell of the ground, metres a side, and how many numbers there are for them, each for cells far apart; one layer of black rubber in a cell; how much is enough, for more would show nothing and cost time; and the share of a piece that must still find room
 const LIFT = 0.008; // metres above the ground: painted lines lie 5 mm high
-const SIZE = 16; // numbers in a piece, for each end: place, darkness, half the width as a vector to the left, metres along the strip
+const SIZE = 16; // numbers in a piece, for each end: place, darkness, half the width as a vector to the left, metres along the strip; for wet ones how wet, and when
+const WET = { count: 2048, piece: 0.25, way: 18, dry: 25 }; // m of a piece; m in which a tyre loses two thirds of the water one sees, more than its grip takes to come back; s until the ground is dry
 
 const VS = (count) => `#version 300 es
 precision highp float; precision highp int;${BLOCKS}
@@ -68,6 +69,31 @@ void main() {
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
 }`;
 
+// Wet ground: darker, and smooth enough to shine. It dries in patches, from the edges and the tops of the stones.
+const WET_FS = (quality) => `#version 300 es
+precision highp float; precision highp int; precision mediump sampler2DArray;${BLOCKS}
+uniform sampler2DArray uDetail;
+uniform float uNow;
+${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}
+in vec3 vWorld;
+in vec4 vMark;
+flat in vec3 vNormal;
+out vec4 color;
+void main() {
+  float distance = 1. / gl_FragCoord.w, stones = texture(uDetail, vec3(vWorld.xz / 1.5, ${DETAIL.asphalt})).r - .36, patches = texture(uDetail, vec3(vWorld.xz / 5., ${DETAIL.concrete})).r - .5;
+  float left = vMark.w * (1. - (uNow - vMark.z) / ${WET.dry}.), there = smoothstep(.02, .4, left - (1. - left) * (1.2 * stones + patches)) * (1. - smoothstep(.65, 1., abs(vMark.x) + stones));
+  vec3 damp = vec3(1), up = vec3(0, 1, 0), way = vWorld - uEye.xyz, v = -normalize(way), n = normalize(vNormal);
+  float rough = .9, flood = 0.;
+  soak(vWorld, distance, damp, rough, up, flood);
+  there *= .56 * (1. - flood) * clamp(2. * damp.g - 1., 0., 1.); // what is wet already does not get any darker
+
+  vec3 middle = normalize(uSun.xyz + v);
+  float nv = max(dot(n, v), 0.), nh = max(dot(n, middle), 0.), lh = 1. - dot(uSun.xyz, middle), q = 1. - .97 * nh * nh, f = 1. - nv; // GGX with a roughness of .42
+  vec3 shine = envSpecular(reflect(-v, n), .42) * (uFog.w * (.02 + .3 * f * f * f * f * f)) + uSunColor.rgb * (max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n, distance) * (.02 + lh * lh * lh * lh * lh) * .0025 / (q * q));
+  vec3 light = haze(shine / .56, way, distance);
+  color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
+}`;
+
 const p = new Vector3(), q = new Vector3(), n = new Vector3(), way = new Vector3(), side = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0 };
 /** Moves a point to just above the ground next to it, whose normal goes to n. */
 function settle(v) {
@@ -83,30 +109,88 @@ function touch(wheel, R) {
 /** What one wheel draws. wide, long: half the size of its contact patch. open: the piece it is on, whose far end goes with the wheel. */
 const trail = (name, wide, long) => ({
   name, wide, long, open: new Float32Array(SIZE), slot: -1, reach: 0, path: 0, on: false, touching: false,
+  water: 0, // how wet the tyre looks, 0 to 1
   black: 0, burnt: 0, // the rubber under the tyre: of a skid, 1 for a locked wheel, and what more a wheel spinning on the spot leaves
   at: new Vector3(), dir: new Vector3(), last: new Vector3(), // where it touched in the picture before; which way this piece goes, and which way the one before went
 });
 
-/** update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
-export function createSkids(gl, quality) {
-  const COUNT = 4096 << min(quality.fine, 1), trails = [trail('front', 0.025, 0.065), trail('rear', 0.045, 0.08)];
-  const pieces = new Float32Array(COUNT * SIZE), laid = new Uint8Array(COUNT), rubber = new Uint16Array(CELLS); // the ring once more, which of its pieces count, and how much rubber they leave in each cell
-  let count = 0, ridden; // pieces so far; the wheels of the last picture, for a reset makes new ones
-
-  const marks = program(gl, VS(COUNT), FS(quality)), vao = gl.createVertexArray(), buffer = gl.createBuffer();
+/** A ring of `count` pieces on the graphics card, drawn by the fragment shader fs. */
+function ring(gl, count, fs) {
+  const marks = program(gl, VS(count), fs), vao = gl.createVertexArray(), buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, COUNT * SIZE * 4, gl.DYNAMIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, count * SIZE * 4, gl.DYNAMIC_DRAW);
   for (let i = 0; i < 4; i++) {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SIZE * 4, i * 16);
     gl.vertexAttribDivisor(i, 1);
   }
+  return {
+    send({ open, slot }) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, slot % count * SIZE * 4, open);
+    },
+    /** laid: pieces so far; now: seconds, for a shader that asks. */
+    draw(laid, now) {
+      if (!laid) return;
+      marks.use();
+      gl.bindVertexArray(vao);
+      gl.uniform1i(marks.at.uNext, laid % count);
+      if (marks.at.uNow) gl.uniform1f(marks.at.uNow, now);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, min(laid, count));
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    },
+  };
+}
 
-  function send({ open, slot }) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, slot % COUNT * SIZE * 4, open);
+/** The wet tracks. update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
+export function createWetTracks(gl, quality) {
+  const { send, draw } = ring(gl, WET.count, WET_FS(quality)), trails = [trail('front', 0.03, 0.065), trail('rear', 0.05, 0.08)];
+  let count = 0, now = 0, last = -Infinity, ridden; // pieces so far; seconds, and when the last piece was laid
+
+  function lay(t, { wheels, crashed, R }) {
+    const wheel = wheels[t.name], { open, at, dir } = t;
+    if (wheels !== ridden) t.water = t.touching = 0;
+    t.water = max(t.water, wheel.wet);
+    if (crashed || !wheel.grounded || t.water < 0.03) { t.on = t.touching = false; return; }
+    touch(wheel, R);
+    if (!t.touching || wheel.wet === 1) { t.touching = true; t.on = false; at.copy(p); return; } // one that stands in water leaves no track there
+    const far = way.subVectors(p, at).length();
+    if (far < 0.001) return;
+    for (let left = far; left > 0;) {
+      if (!t.on) { t.reach = 0; t.slot = count++; dir.copy(way).divideScalar(far); }
+      const step = min(left, WET.piece - t.reach);
+      left -= step; t.reach += step; t.water *= exp(-step / WET.way);
+      settle(q.copy(p).lerp(at, left / far));
+      if (t.on) { way.set(q.x - open[0], q.y - open[1], q.z - open[2]); if (way.length() > 0.02) dir.copy(way).normalize(); }
+      const straight = dir.dot(wheel.t);
+      side.crossVectors(n, dir).setLength(hypot(t.wide * straight, t.long * sqrt(max(0, 1 - straight * straight))));
+      open.set([q.x, q.y, q.z, t.water, side.x, side.y, side.z, now], 8);
+      if (!t.on) { t.on = true; settle(q.copy(at)); open.copyWithin(4, 12, 16); open[0] = q.x; open[1] = q.y; open[2] = q.z; open[3] = t.water; }
+      send(t); last = now;
+      if (t.reach > WET.piece - 1e-6) { open.copyWithin(0, 8, 16); t.reach = 0; t.slot = count++; }
+    }
+    at.copy(p);
   }
+
+  return {
+    update(bike, dt) {
+      now += dt;
+      if (dt) for (const t of trails) lay(t, bike);
+      ridden = bike.wheels;
+    },
+    draw() { if (now - last < WET.dry) draw(count, now); },
+  };
+}
+
+/** The black marks. update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
+export function createSkids(gl, quality) {
+  const COUNT = 4096 << min(quality.fine, 1), trails = [trail('front', 0.025, 0.065), trail('rear', 0.045, 0.08)];
+  const pieces = new Float32Array(COUNT * SIZE), laid = new Uint8Array(COUNT), rubber = new Uint16Array(CELLS); // the ring once more, which of its pieces count, and how much rubber they leave in each cell
+  let count = 0, ridden; // pieces so far; the wheels of the last picture, for a reset makes new ones
+  const { send, draw } = ring(gl, COUNT, FS(quality));
+
   /** Adds a piece of the ring to the cells it covers; with sign -1 it takes it away again, with 0 it only looks. Returns how much room they had, 0 to 1. */
   function spread(i, sign) {
     const o = i * SIZE, x = pieces[o], z = pieces[o + 2], dx = pieces[o + 8] - x, dz = pieces[o + 10] - z, sx = pieces[o + 12], sz = pieces[o + 14];
@@ -197,14 +281,6 @@ export function createSkids(gl, quality) {
       for (const t of trails) lay(t, bike, dt);
       ridden = bike.wheels;
     },
-    draw() {
-      if (!count) return;
-      marks.use();
-      gl.bindVertexArray(vao);
-      gl.uniform1i(marks.at.uNext, count % COUNT);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, min(count, COUNT));
-      gl.disable(gl.BLEND); gl.depthMask(true);
-    },
+    draw() { draw(count); },
   };
 }

@@ -64,6 +64,7 @@ export const TUNING = {
   weightShift: 0.18, // how far full rider weight moves the centre of mass, m
   riderPull: 1.2, // pitch kick from throwing the weight, rad/s
   noseLift: 9, // weight back under throttle at low speed: the rider pulls the front up, rad/s²
+  heave: 4.4, heaveTime: 1.2, // weight forward, then thrown back: the front springs up at any speed, rad/s, and how long that takes to wear off, s
   tailLift: 7, // weight forward on the front brake: the rider pulls the rear up, rad/s²
   balanceAssist: 0.35, // share of the tipping torque cancelled near the balance point; 0 = raw
   tailSpring: 1500, tailDamping: 45, tailLimit: 80, tailDrag: 0.3, tailBite: 0.025, // the rear fender on the ground props a steep wheelie up: 1/s², 1/s, m/s², friction, and more of it per m/s, so the throttle sets a pace
@@ -109,7 +110,7 @@ const makeWheel = () => ({
   grounded: false, compression: 0, spin: 0, speed: 0, slip: 0, pos: V(), // pos: hub in the world
   n: V(0, 1, 0), t: V(0, 0, 1), arm: V(), N: 0, impact: 0, // contact, internal
   wet: 0, deep: 0, // 0..1: water on the tire, and how deep it stands in a puddle
-  on: null, bend: V(), // the piece of park.js it rolls on, and how that turns its normal from step to step
+  on: null, face: V(), bend: V(), // the piece of park.js it rolls on, which way that looks there, and how this turns from step to step
 });
 
 /** Upright, stationary, both wheels down. Lean > 0 is to the right, pitch > 0 is nose up. */
@@ -127,7 +128,7 @@ export function createBike(at = SPAWN) {
     slide: 0, // rad, > 0 when the nose points right of the travel direction
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, load: TUNING.gravity },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -143,7 +144,7 @@ function axes(bike) {
 }
 
 const RAKE_UP = cos(RAKE), RAKE_BACK = -sin(RAKE);
-const strut = V(), n = V(), S = V(), way = V(), tmp = V(), tmp2 = V(), com = V(), c = { d: 0, x: 0, y: 1, z: 0, on: null };
+const strut = V(), n = V(), S = V(), way = V(), tmp = V(), tmp2 = V(), com = V(), c = { d: 0, x: 0, y: 1, z: 0, on: null, fx: 0, fy: 1, fz: 0 };
 const dq = new Quaternion();
 
 /** Hub of one wheel relative to the centre of mass. The fork moves along the rake, the swingarm straight up. */
@@ -255,7 +256,8 @@ function probe(bike, wheel, isFront, T, dt) {
   const { pos, vel, w } = bike, previous = wheel.compression, packed = min(1, bike.sim.packed / T.packTime * 2);
   hubOffset(bike, isFront, previous, T, wheel.pos).add(pos);
   contact(wheel.pos.x, wheel.pos.y, wheel.pos.z, c);
-  if (c.on && c.on === wheel.on) wheel.bend.crossVectors(wheel.n, c); else wheel.bend.set(0, 0, 0);
+  // Not the contact normal: that turns round an edge as the wheel rolls over it, which must not take the bike along.
+  if (c.on) { tmp.set(c.fx, c.fy, c.fz); if (c.on === wheel.on) wheel.bend.crossVectors(wheel.face, tmp); else wheel.bend.set(0, 0, 0); wheel.face.copy(tmp); } else wheel.bend.set(0, 0, 0);
   const cn = wheel.n.set(c.x, c.y, c.z), low = !c.on && c.y === 1 && abs(wheel.pos.y - c.d) < 0.02;
   // A leaned round-profile tire stands on its shoulder, a little lower than the full radius.
   const radius = (WHEEL_RADIUS - CROWN) * sqrt(max(0, 1 - bike.R.dot(cn) ** 2)) + CROWN;
@@ -478,6 +480,13 @@ function ground(bike, T, riderMove, dt) {
 
   // ---- pitch ----
   rates.pitch -= T.riderPull * riderMove;
+  // Weight forward winds up the front, for a moment. Not in a wheelie or a stoppie, where the player balances with it.
+  sim.wound = rear.grounded ? max(0, front.grounded ? bike.rider : 0, sim.wound - dt / T.heaveTime) : 0;
+  if (rear.grounded && bike.rider < 0 && riderMove < 0) { // about the rear tire, which rolls on under the bike: it costs no speed
+    const by = -T.heave * riderMove * min(1, 3 * sim.wound) * (1 - smoothstep(pitch, 0.25, 0.5));
+    rates.pitch += by;
+    vel.addScaledVector(rear.n, by * tmp2.crossVectors(rear.arm, S).dot(rear.n));
+  }
   if (rear.grounded) rates.pitch += T.clutchTwist * sim.kick * dt;
   const pulls = 1 - inp.clutch * (1 - smoothstep(speed, 0, 1)); // standing still with the clutch in, the throttle lifts nothing
   if (rear.grounded) swing(bike, rear, T.noseLift * pulls * bike.throttle * max(0, -bike.rider) * (1 - smoothstep(pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLES, LANES, PARK, VOID, along, inside, outline, spread } from '../src/park.js';
+import { HOLES, LANES, PARK, POOL, VOID, along, inside, outline, spread } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { createStunts, updateStunts } from '../src/stunts.js';
 import { FEATURES, LOT, LOW, contact, heightAt, hidden, walls } from '../src/world.js';
@@ -92,7 +92,7 @@ test('over the void: with speed across, without down', () => {
 
 test('the skate pool: one smooth wall all round, deep in the round end and shallow in the other', () => {
   const pool = HOLES.find((h) => h.name === 'pool');
-  assert.ok(abs(heightAt(-137, 54) + 3.3) < 1e-9 && abs(heightAt(-117, 54) + 1.7) < 1e-9);
+  assert.ok(abs(heightAt(-137, 54) + POOL.deep) < 1e-9 && abs(heightAt(-117, 54) + POOL.shallow) < 1e-9);
   for (let x = pool.x0; x < pool.x1; x += 0.7) for (let z = pool.z0; z < pool.z1; z += 0.7) {
     const { d } = inside(pool, x, z);
     if (d < 0.02) continue;
@@ -106,11 +106,31 @@ test('the skate pool: one smooth wall all round, deep in the round end and shall
   }
 });
 
-test('one rides into the pool, up its far wall and back; too slow over the deep edge is over the bars', () => {
+test('one rides into the pool, up its far wall and back; over the deep edge with the weight forward is over the bars', () => {
   const { bike, low, named } = ride({ x: -104, z: 54, yaw: -PI / 2 }, 12, () => ({ throttle: 0.15 }), 5);
   assert.equal(bike.crashed, null);
   assert.ok(low < 0.4 && named.some((n) => n.startsWith('POOL')), `${low} ${named}`);
-  assert.equal(ride({ x: -157, z: 54, yaw: PI / 2 }, 5, (b) => ({ throttle: max(0, 0.12 + (5 - b.speed) * 0.2) }), 5).bike.crashed, 'over the bars');
+  const drop = (weight) => ride({ x: -157, z: 54, yaw: PI / 2 }, 3, (b) => ({ throttle: max(0, 0.12 + (3 - b.speed) * 0.2), weight }), 5).bike.crashed;
+  assert.deepEqual([drop(0), drop(1)], [null, 'over the bars']);
+});
+
+test('over the edge of the pool at a slant, in and out, the bike goes on as it was: the edge does not roll it round', () => {
+  for (const v of [5, 8, 11]) for (const slant of [0.5, 0.8]) {
+    const yaw = -PI / 2 + slant;
+    assert.equal(ride({ x: -124 - 4 * sin(yaw), z: 46.5 - 4 * cos(yaw), yaw }, v, () => ({ throttle: 0.2 }), 4 / v + 1).bike.crashed, null, `into it at ${v} m/s, slanted ${slant}`);
+    let most = 0, up = null; // rad/s
+    ride({ x: -122, y: heightAt(-122, 54), z: 54, yaw: slant }, v + 3, ({ U }) => { if (up) most = max(most, hypot(hypot(U.x - up.x, U.y - up.y), U.z - up.z) * 60); up = { x: U.x, y: U.y, z: U.z }; return { throttle: 0.2 }; }, 1.6);
+    assert.ok(most < 4.5, `out of it at ${v + 3} m/s, slanted ${slant}: turned at ${most} rad/s`);
+  }
+});
+
+test('off the void ramps a little askew the bike flies as straight as it rode: the lip does not roll it', () => {
+  for (const z of [-88, -95]) for (const v of [14, 20]) for (const askew of [-0.1, 0.05, 0.1]) {
+    const yaw = -PI / 2 + askew;
+    let lean = 0;
+    ride({ x: 34, z: z - 17.5 * Math.tan(askew), yaw }, v, (b) => { if (!b.grounded) lean = max(lean, Math.abs(b.lean)); return { throttle: 0.4 }; }, 28 / v);
+    assert.ok(lean > 0 && lean < 0.12, `ramp at ${z}, ${v} m/s, askew ${askew}: leant ${lean}`);
+  }
 });
 
 test('a bike climbs what is lower than half its wheel, at any speed and slanted, and hard braking stops it there', () => {
