@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OPEN } from '../src/blur.js';
 import { Vector3 } from '../src/math.js';
-import { PARK, VOID, along } from '../src/park.js';
+import { PARK, along } from '../src/park.js';
 import { TAIL, createBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSparks } from '../src/sparks.js';
@@ -53,7 +53,7 @@ test('at walking pace there are few; none lies under the ground, and none is see
 });
 
 test('on the walls and over the pits of the stunt park they fly from where the tail drags, and none behind the surface', () => {
-  const [loop, pipe, bank] = ['loop', 'pipe', 'bank'].map((name) => PARK.filter((p) => p.name === name).at(-1)), board = PARK.find((p) => p.name === 'board' && p.x === VOID.x1);
+  const [loop, pipe, bank] = ['loop', 'pipe', 'bank'].map((name) => PARK.filter((p) => p.name === name).at(-1)), board = PARK.find((p) => p.name === 'board' && p.x === 24);
   for (const [p, part, s] of [[loop, 1, 4], [loop, 1, 10], [pipe, 0, 4], [bank, 0, 3], [board, 1, 0.5]]) {
     const { bike, sparks, calls } = start(), tip = new Vector3();
     for (let i = 0; i < 20; i++) {

@@ -57,6 +57,8 @@ Browsers keep a page silent until you press a key or a button; then the engine s
 
 ## How it is made
 
+What stands on the lot and what is painted on it comes from one file, [`maps/lot.json`](maps/lot.json). [`docs/MAP.md`](docs/MAP.md) is the standard for such files.
+
 Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The colours of bike and rider are one table, `LIVERY` in `livery.js`; `settings.js` puts the player's own choice into it.
 
 | `src/` | |

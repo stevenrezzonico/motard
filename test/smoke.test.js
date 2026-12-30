@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSmoke } from '../src/smoke.js';
-import { STRIP } from '../src/world.js';
+import { STRIPS } from '../src/world.js';
 
 const HANDS_OFF = { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, weight: 0, sway: 0, clutch: 0 };
 const camera = { near: 0.12, far: 900, viewProj: { elements: Object.assign(Array(16).fill(0), { 15: 5 }) } }; // everything lies 5 m ahead in the middle of the picture
@@ -35,7 +35,7 @@ function start(quality, speed = 0, at = { x: 0, z: -60, yaw: 0 }) {
     },
   };
 }
-const BURNOUT = { frontBrake: 1, throttle: 1 }, STRAIGHT = { x: STRIP.x, z: STRIP.z, yaw: Math.PI / 2 }; // the strip is dry
+const BURNOUT = { frontBrake: 1, throttle: 1 }, [STRAIGHT] = STRIPS; // the strip is dry
 
 test('riding, cornering and braking gently make no smoke', () => {
   const { ride } = start(PROFILES.high, 14);

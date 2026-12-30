@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contact, heightAt, hidden, walls, BARRIER, BARRIERS, CONTAINERS, CONTAINER, FEATURES, LOT, STACKS, STRIP, TRACK, createCones } from '../src/world.js';
+import { contact, heightAt, hidden, walls, BARRIER, BARRIERS, CONTAINERS, CONTAINER, FEATURES, LOT, STACKS, STRIPS, TRACKS, createCones } from '../src/world.js';
+
+const [STRIP] = STRIPS, [TRACK] = TRACKS;
 
 const at = (x, y, z) => ({ ...contact(x, y, z, {}) });
 const byType = (type) => FEATURES.find((f) => f.type === type);

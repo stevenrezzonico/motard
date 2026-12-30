@@ -2,7 +2,7 @@
 import { Ry, Sc, Tr, blend, clamp, mix, mm, norm, triangulate } from './builder.js';
 import { mat } from './look.js';
 import { rng } from './noise.js';
-import { BARRIER, BARRIERS, LOT, STACKS, TIRE } from './world.js';
+import { BARRIER, BARRIERS, STACKS, TIRE } from './world.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sign, sin } = Math;
 const RED = 0xb23c32, WHITE = 0xf0eee6, ORANGE = 0xdc7a45, DIRT = 0x625d52, SOOT = 0x45423c, MOSS = 0x6b7840, RUST = 0x86502f, STEEL = 0x9a9d9c, HOLLOW = 0x100f0e, STRAP = 0x6e6854;
@@ -136,11 +136,11 @@ function addBlocks(g, rand, level) {
     if (left-- < 1) { left = 12 + rand() * 40; lot = rand(); } // four sides in turn
     const slip = () => (rand() - 0.5) * 0.02, place = (turn) => mm(Tr(b.x + slip(), 0, b.z + slip()), Ry(b.yaw + (turn ? PI : 0) + slip() * 0.7), Sc(1, 1 - 0.012 * rand(), 1));
     if (b.edge) { // built with the side that shows towards +x
-      const across = b.yaw ? b.z : b.x, corner = b.x > LOT - 1 && b.z > 14 && b.z < 78, odd = rand(); // corner: outside the fastest one of the track
-      const kind = corner ? (i >> 2 & 1 ? red : white) : odd < 0.02 ? red : odd < 0.05 ? white : across < 0 ? mossy : clean, at = corner ? rand() : lot * 0.6 + rand() * 0.4 + (rand() < 0.1 ? 0.4 : 0);
+      const across = b.yaw ? b.z : b.x, odd = rand();
+      const kind = b.paint ? (i >> 2 & 1 ? red : white) : odd < 0.02 ? red : odd < 0.05 ? white : across < 0 ? mossy : clean, at = b.paint ? rand() : lot * 0.6 + rand() * 0.4 + (rand() < 0.1 ? 0.4 : 0);
       g.in(place(b.yaw ? across < 0 : across > 0), () => kind[clamp(at * kind.length | 0, 0, kind.length - 1)](g));
     } else {
-      const kind = i < 13 || (i > 18 && i < 29) ? (i % 2 ? near.red : near.white) : i % 3 && i !== 17 ? near.orange : near.plain;
+      const kind = near[b.paint];
       g.in(place(i >> 3 & 1), () => kind[(i >> 1) % kind.length](g));
     }
   });
@@ -182,7 +182,7 @@ function addTyres(g, rand, fine) {
   const red = some(4, seg, 0xb8453a), white = some(4, seg, 0xe4decf), free = some(3, seg * 2, 0xe4decf);
   STACKS.forEach((s, k) => {
     const last = STACKS[k - 1];
-    if (s.wall) { if (!last.wall || hypot(s.x - last.x, s.z - last.z) > 0.8) runs.push([]); runs.at(-1).push(s); }
+    if (s.wall) { if (!last?.wall || hypot(s.x - last.x, s.z - last.z) > 0.8) runs.push([]); runs.at(-1).push(s); }
     g.in(mm(Tr(s.x, 0, s.z), Ry(fine ? rand() * 6 : (rand() * 8 | 0) * PI / 4)), () => any(!s.wall ? free : k / 5 & 1 ? white : red)(g));
   });
   for (const run of runs) { // a strap holds each wall together, and boards on top show the way round the corner

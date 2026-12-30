@@ -7,7 +7,7 @@ import { Matrix4 } from '../src/math.js';
 import { rng } from '../src/noise.js';
 import { createDetail } from '../src/textures.js';
 import { WATER_GLSL, createMirror } from '../src/water.js';
-import { CONTAINERS, LOT, SPAWN, STRIP, heightAt } from '../src/world.js';
+import { CONTAINERS, LOT, SPAWN, STRIPS, heightAt } from '../src/world.js';
 
 const { abs } = Math;
 
@@ -20,6 +20,7 @@ test('puddles cover a few per cent of the lot, and neither the start box nor the
     if (level < -0.6) continue;
     damp++; wet += level > 0;
     assert.ok(Math.hypot(x - SPAWN.x, z - SPAWN.z) > 3, 'in the start box');
+    const [STRIP] = STRIPS;
     assert.ok(Math.abs(z - STRIP.z) > STRIP.width / 2 || x < STRIP.x || x > STRIP.x + STRIP.length, `on the strip: ${x} ${z}`);
     assert.ok(HOLLOWS.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 1), 'where the mirror does not look for it');
   }

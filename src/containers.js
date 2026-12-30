@@ -8,12 +8,11 @@ import { CONTAINER, CONTAINERS, hidden } from './world.js';
 const { PI, abs, cos, hypot, max, min, sign, sin, sqrt } = Math;
 const W = CONTAINER.width / 2, H = CONTAINER.height;
 const RUST = 0x5b3220, DUST = 0x6f675b, ZINC = 0x85898a, DARK = 0x0d0b0a, WHITE = 0xd9d8d0;
-/** What has become of each colour of world.js on the boxes that have it, in their order. */
+/** What has become of each colour of map.js on the boxes that have it, in their order; a colour of the map's own stays as it is. */
 const PAINT = {
   0x2c4f78: [0x1d4a80, 0x27598c, 0x16365f, 0x3a6f9c, 0x1f4468], 0x9c3a2a: [0x8c2f1f, 0x7a2a20, 0xa3402a, 0x6d2c22], 0x3f6350: [0x2c6a4a, 0x1f5a44, 0x48785a, 0x2a5550, 0x3b6b3f],
   0x8d9194: [0x969ea3, 0xbfc5c7, 0xa9b1b6, 0x7f9f9b, 0xcdd0cf], 0xb5813a: [0xb5612a, 0xc98a22, 0xd19a35, 0xb9781f],
 };
-const WORDS = { 5: 'VARASTO 2' }; // somebody uses the sixth one as a shed
 const PAINTED = -1, BARS = -2, IRON = -3, INK = -4; // tints a container chooses for itself; others are colours
 
 /** Points and triangles as Builder.pour() takes them, and how to paint each point: its tint, how much of the sky it sees, how rusty it is. */
@@ -242,7 +241,7 @@ export function addContainers(g, quality) {
   // A stock of beaten sides, from hardly to badly; containers of the same age share them, end for end and in other paint.
   const stock = {}, beaten = (L) => stock[L] ??= Array.from({ length: 4 }, (_, k) => { const side = Part(3000); into(side); fold(sideOf(L, true), 0.17, 2.53, SHEET, wounds(rng(200 + k), 0.3 + k / 5, L - 0.2, 0.8 * L, 1.2 * L)); return side; });
   CONTAINERS.forEach((c, i) => {
-    const rand = rng(100 + i), L = c.length / 2, low = c.y > 1, small = L < 3.5, k = used[c.color] = (used[c.color] ?? -1) + 1, paint = PAINT[c.color][k % PAINT[c.color].length];
+    const rand = rng(100 + i), L = c.length / 2, low = c.y > 1, small = L < 3.5, k = used[c.color] = (used[c.color] ?? -1) + 1, shades = PAINT[c.color] ?? [c.color], paint = shades[k % shades.length];
     const covered = CONTAINERS.some((o) => o.y > c.y && hypot(o.x - c.x, o.z - c.z) < 0.1 && o.length === c.length), hangs = low && !CONTAINERS.some((o) => o.y < c.y && hypot(o.x - c.x, o.z - c.z) < 2);
     const out = L + 0.9, shut = (s) => hidden(c.x + s * c.sin * out, c.y + 1.3, c.z + s * c.cos * out), turn = rand() < 0.3 ? !shut(-1) && shut(1) : !shut(-1), yaw = c.yaw + (turn ? PI : 0), sun = [cos(yaw) * SUN.x - sin(yaw) * SUN.z, SUN.y, sin(yaw) * SUN.x + cos(yaw) * SUN.z]; // the doors go where there is room to open them
     const age = 0.25 + rand() * 0.75, wear = Array.from({ length: 8 }, () => rand() * 0.6 * age), bars = rand() < 0.6 ? ZINC : blend(paint, 0, 0.12), letters = blend((paint >> 8 & 255) > 0x7c ? 0x1c1c1c : WHITE, paint, 0.1 + 0.2 * age);
@@ -272,7 +271,7 @@ export function addContainers(g, quality) {
 
       ends.size = ends.count = paints.size = paints.count = 0;
       const code = `${Array.from({ length: 3 }, () => 'BDHKQVWY'[rand() * 8 | 0]).join('')}X ${100000 + rand() * 899999 | 0} ${rand() * 10 | 0}`; // real ones end their letters with U, J or Z
-      const side = kinds[L] ??= sideOf(L, true), walls = beaten(L), word = WORDS[i];
+      const side = kinds[L] ??= sideOf(L, true), walls = beaten(L), word = c.text;
       for (const m of SIDES) at(m, () => {
         g.in(mm(m, CORNERS[rand() * 2 | 0]), () => show('container', walls[min(max((age - 0.25) * 5 + rand() * 3 - 1.5, 0), 3) | 0], 0));
         into(paints);

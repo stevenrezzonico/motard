@@ -1,7 +1,9 @@
 // The whole lot from above, for ground-look.js: tone is the rubber the tyres left, the last channel the dust nobody rides over,
 // and the two halves of the normal, the slopes of hills that mean nothing, are two soft noises that have nothing to do with each other.
+import { MAP } from '../map.js';
 import { N, noise } from '../noise.js';
-import { BARRIERS, CONTAINERS, FEATURES, LOT, SKIDPADS, STACKS, STRIP, TIRE, TRACK } from '../world.js';
+import { whole } from '../pieces.js';
+import { BARRIERS, CIRCLES, CONTAINERS, FEATURES, LOT, SPAWN, STACKS, STRIPS, TIRE, TRACKS } from '../world.js';
 
 const { abs, ceil, cos, max, min, sin, sqrt, PI } = Math, STEP = 2 * LOT / N; // metres between texels
 const place = (v) => (v + LOT) / STEP - 0.5;
@@ -30,25 +32,28 @@ export default {
     for (const b of BARRIERS) if (!b.edge) dirt(b, 1.5, 0.3, 1.3, 0.5);
     for (const s of STACKS) dirt({ x: s.x, z: s.z, sin: 0, cos: 1 }, 0, 0, TIRE.radius + 1.2, 0.5);
 
-    const { line } = TRACK, mean = (i, n) => { let sum = 0; for (let k = -n; k <= n; k++) sum += line[(i + k + line.length) % line.length].bend; return sum / (2 * n + 1); };
-    const lap = line.map((p, i) => { // wide into a corner, close to the inside, wide out of it
-      const out = max(-2.7, min(2.7, (mean(i, 8) - mean(i, 3)) * 60)), hard = min(1, 0.45 + 7 * abs(mean(i + 2, 3)));
-      return { x: p.x - p.tz * out, z: p.z + p.tx * out, hard };
-    });
-    lap.forEach((p, i) => {
-      const q = lap[(i + 1) % lap.length];
-      rubber(p.x, p.z, 3.6, 0.3);
-      for (let k = 0; k < 3; k++) rubber(p.x + (q.x - p.x) * k / 3, p.z + (q.z - p.z) * k / 3, 1.7, p.hard);
-    });
-    for (const { x, z, radii: [a, b] } of SKIDPADS) for (let k = 0; k < 7; k++) { // laps that drifted a little apart
+    for (const { line } of TRACKS) {
+      const mean = (i, n) => { let sum = 0; for (let k = -n; k <= n; k++) sum += line[(i + k + line.length) % line.length].bend; return sum / (2 * n + 1); };
+      const lap = line.map((p, i) => { // wide into a corner, close to the inside, wide out of it
+        const out = max(-2.7, min(2.7, (mean(i, 8) - mean(i, 3)) * 60)), hard = min(1, 0.45 + 7 * abs(mean(i + 2, 3)));
+        return { x: p.x - p.tz * out, z: p.z + p.tx * out, hard };
+      });
+      lap.forEach((p, i) => {
+        const q = lap[(i + 1) % lap.length];
+        rubber(p.x, p.z, 3.6, 0.3);
+        for (let k = 0; k < 3; k++) rubber(p.x + (q.x - p.x) * k / 3, p.z + (q.z - p.z) * k / 3, 1.7, p.hard);
+      });
+    }
+    for (const { x, z, radii: [a, b] } of CIRCLES) for (let k = 0; k < 7; k++) { // laps that drifted a little apart
       const r = a + (b - a) * (0.2 + 0.6 * rand()), cx = x + rand() - 0.5, cz = z + rand() - 0.5, from = rand() * 2 * PI, turn = 2 + 4 * rand();
       for (let w = 0; w < turn; w += 0.5 / r) rubber(cx + r * sin(from + w), cz + r * cos(from + w), 1.3, (0.35 + 0.1 * k) * min(1, w * 2, (turn - w) * 2));
     }
-    const streak = (x, z, dx, dz, long, from, to) => { for (let s = 0; s <= long; s += 0.4) rubber(x + dx * s, z + dz * s, 0.95, from + (to - from) * s / long); };
-    streak(0, -66, 0, 1, 14, 1, 0.1); // away from the start box, the grid and the wheelie strip
-    for (let i = 0; i < 8; i++) streak(line[0].x + (i % 2 ? -1.8 : 1.8), -63.6 - i * 3.5, 0, 1, 7, 0.9, 0.4);
-    streak(STRIP.x, STRIP.z, 1, 0, 60, 0.8, 0.25); streak(STRIP.x + STRIP.length, STRIP.z, 1, 0, 6 + STRIP.box, 0.2, 0.9);
-    for (const f of FEATURES) if (f.type !== 'landing') streak(f.x - f.sin * 16, f.z - f.cos * 16, f.sin, f.cos, 16, 0.05, 0.5);
+    /** From `at` metres along the way of something and `aside` to its left, for `long` metres. */
+    const streak = ({ x, z, yaw }, at, aside, long, from, to) => { const dx = whole(sin(yaw)), dz = whole(cos(yaw)); for (let s = 0; s <= long; s += 0.4) rubber(x + dx * (at + s) + dz * aside, z + dz * (at + s) - dx * aside, 0.95, from + (to - from) * s / long); };
+    streak(SPAWN, 0, 0, 14, 1, 0.1); // away from the start box, the grids and the wheelie strips
+    for (const o of MAP.objects) if (o.type === 'grid') for (let i = 0; i < 8; i++) streak(o, -3.6 - i * 3.5, (i % 2 ? -1 : 1) * (o.width / 2 - 2.2), 7, 0.9, 0.4);
+    for (const o of STRIPS) { streak(o, 0, 0, 60, 0.8, 0.25); streak(o, o.length, 0, 6 + o.box, 0.2, 0.9); }
+    for (const f of FEATURES) if (f.marks !== 'landing') streak(f, -16, 0, 16, 0.05, 0.5);
     for (let i = 0; i < N * N; i++) dust[i] = 0.03 + 0.94 * max(0, dust[i]) * (1 - 0.9 * t[i]); // tyres sweep it away
   },
 };

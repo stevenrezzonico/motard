@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FEET, HOLES, LANES, PARK, POOL, VOID, along, inside, outline, spread } from '../src/park.js';
+import { FEET, HOLES, LANES, PARK, along, inside, outline, spread } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { createStunts, updateStunts } from '../src/stunts.js';
 import { FEATURES, LOT, LOW, contact, heightAt, hidden, walls } from '../src/world.js';
@@ -72,8 +72,8 @@ test('the backs, the sides and the rock of the park are solid', () => {
 test('all of the park lies on the lot, clear of the start, and its holes are closed rings', () => {
   for (const p of PARK) spread(p, (x, z) => assert.ok(max(abs(x), abs(z)) < LOT - 4 && hypot(x, z + 66) > 20, `${p.name} at ${x}, ${z}`));
   for (const h of HOLES) for (const [x, z] of outline(h)) assert.ok(abs(inside(h, x, z).d) < 1e-6);
-  for (const [x, z, yaw] of LANES) for (let k = 1; k < 14; k++) assert.equal(heightAt(x - k * sin(yaw), z - k * cos(yaw)), 0); // nothing stands in the way in
-  assert.ok(heightAt(77, 50) < -3 && heightAt(12, -90) === -VOID.depth && heightAt(12, -99.7) === 0);
+  for (const { x, z, yaw } of LANES) for (let k = 1; k < 14; k++) assert.equal(heightAt(x - k * sin(yaw), z - k * cos(yaw)), 0); // nothing stands in the way in
+  assert.ok(heightAt(77, 50) < -3 && heightAt(12, -90) === -40 && heightAt(12, -99.7) === 0);
 });
 
 test('the loop: round with speed, down again without', () => {
@@ -127,7 +127,7 @@ test('over the void: with speed across, without down', () => {
 
 test('the skate pool: one smooth wall all round, deep in the round end and shallow in the other', () => {
   const pool = HOLES.find((h) => h.name === 'pool');
-  assert.ok(abs(heightAt(-137, 54) + POOL.deep) < 1e-9 && abs(heightAt(-117, 54) + POOL.shallow) < 1e-9);
+  assert.ok(abs(heightAt(-137, 54) + 5) < 1e-9 && abs(heightAt(-117, 54) + 2.4) < 1e-9);
   for (let x = pool.x0; x < pool.x1; x += 0.7) for (let z = pool.z0; z < pool.z1; z += 0.7) {
     const { d } = inside(pool, x, z);
     if (d < 0.02) continue;

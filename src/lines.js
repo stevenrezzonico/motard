@@ -1,19 +1,19 @@
-// Everything painted on the ground or rubbed onto it: old bays and lanes, the start box, the wheelie strip, the track with its kerbs, and the marks of tyres.
+// Everything painted on the ground or rubbed onto it: the paint of the map, what belongs to its strips, tracks, circles, ramps and lanes, and the marks of tyres.
 import { Ry, Tr, curve, mm } from './builder.js';
 import { program, VERTEX_SIZE } from './gl.js';
 import { strokes } from './livery.js';
 import { mat } from './look.js';
+import { MAP, PAINTS } from './map.js';
 import { Strips } from './marks.js';
 import { rng } from './noise.js';
 import { surfaceShaders } from './shaders.js';
-import { LANES } from './park.js';
-import { CONTAINER, CONTAINERS, CORE, FEATURES, LOT, SKIDPADS, STRIP, TRACK, createCones, heightAt } from './world.js';
+import { LANES, frame } from './park.js';
+import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, heightAt } from './world.js';
 
-const { PI, abs, ceil, cos, hypot, max, min, sin, sqrt } = Math;
-const [WHITE, GREY, YELLOW, ORANGE, RED, BLACK] = [0xc9c6bc, 0xa9a599, 0xc79a3a, 0xb8562c, 0x9c3527, 0x1c1c1d].map((color) => mat('line', color)); // paint that has been outside for years: white is 0.57 here
+const { PI, abs, ceil, cos, hypot, max, min, round, sin, sqrt } = Math, paints = {}, paint = (color) => paints[color] ??= mat('line', color); // each colour one object
+const [WHITE, GREY, YELLOW, ORANGE, RED, BLACK] = ['white', 'grey', 'yellow', 'orange', 'red', 'black'].map((name) => paint(PAINTS[name]));
 const RUBBER = mat('scuff', 0x1f1e1e);
 const LOW = 0.005; // metres above what a mark lies on
-const TAXI = [[-40, -78], [-35, -56], [-12, -45], [14, -31], [36, -4], [50, 24], [58, 50], [78, 62]];
 
 /** All that is painted, then the rubber over it. g: Strips of marks.js. quality.fine: how closely curves are followed and how much detail the ends and the wear get. */
 export function addLines(g, quality) {
@@ -45,69 +45,58 @@ export function addLines(g, quality) {
       g.strip(color, [[a[0] - dx, a[1] - dz, left, high(a[1]), half], [b[0] + dx, b[1] + dz, left, high(b[1]), half]], seed);
     }
   });
-  /** An arrow on the lane, its tip at (x, z). */
-  const arrow = (x, z, yaw, left) => g.in(mm(Tr(x, 0, z), Ry(yaw)), () => {
-    line([0, -4], [0, -1.2], 0.15, WHITE, left);
-    g.strip(WHITE, [[0, -1.35, left, LOW, 0.4], [0, 0, left, LOW, 0.02]], rand());
-  });
+  /** An arrow, its tip at the middle. */
+  const arrow = (color, left) => {
+    line([0, -4], [0, -1.2], 0.15, color, left);
+    g.strip(color, [[0, -1.35, left, LOW, 0.4], [0, 0, left, LOW, 0.02]], rand());
+  };
   const box = (w, l, width, color, left) => { for (const s of [-1, 1]) { line([s * w / 2, -l / 2], [s * w / 2, l / 2], width, color, left); line([-w / 2, s * l / 2], [w / 2, s * l / 2], width, color, left); } };
 
-  // ---- the middle: a lorry park once, then a place to train ----
-  for (let i = 0; i < 25; i++) line([-76, -68 + i * 3.6], [-63, -72 + i * 3.6], 0.12, WHITE, between(0.2, 0.7)); // bays for lorries
-  line([-62.7, -72.5], [-62.7, 14], 0.12, WHITE, 0.45);
-  for (let i = 0; i < 8; i++) line([-33 + i * 3.2, 12], [-28 + i * 3.2, 25], 0.12, WHITE, between(0.2, 0.75));
-  for (let i = 0; i < 25; i++) line([-74 + i * 2.5, 63], [-74 + i * 2.5, 73], 0.1, i % 3 ? WHITE : GREY, between(0.2, 0.75)); // and a double row for cars
-  line([-74.5, 68], [-13.5, 68], 0.1, WHITE, 0.5);
-  along(Array.from({ length: 61 }, (_, i) => curve(TAXI, i / 60)), 0.15, YELLOW, 0.42); // where aeroplanes were led to their stands, longer ago still
-  for (const [x0, x1, z] of [[14, 76, -30], [-56, -14, -50], [14, 76, 20]]) { line([x0, z], [x1, z], 0.1, WHITE, 0.6); line([x0, z + 0.01], [x1, z - 0.01], 0.15, BLACK, 0.62); } // painted over when nobody needed them any more
-  for (let x = -56; x < 76; x += 10) for (let z = -70; z < 60; z += 10) if (abs(x) > 12 && rand() < 0.8 && !heightAt(x, z) && hypot(x + 50, z - 40) > 15) { // crosses to set cones by, 10 m apart
-    const at = [x + between(-0.08, 0.08), z + between(-0.08, 0.08)], left = between(0.35, 0.9), r = between(0.3, 0.42);
-    line([at[0] - r, at[1]], [at[0] + r, at[1]], 0.1, WHITE, left); line([at[0], at[1] - r], [at[0], at[1] + r], 0.1, WHITE, left);
-  }
+  const there = ({ x, z, yaw }, fn) => g.in(mm(Tr(x, 0, z), Ry(yaw)), fn), left = (fresh) => (fresh.length ? between(...fresh) : fresh);
 
-  line([0, -64], [0, 48], 0.18, YELLOW, 0.72); // runway centre line, from the start box to the quarter-pipe
-  for (const s of [-1, 1]) {
-    for (const edge of [CORE - 1.6, LOT - 1.6]) { line([s * edge, -edge], [s * edge, edge], 0.16, YELLOW, edge > CORE ? 0.6 : 0.5); line([-edge, s * edge], [edge, s * edge], 0.16, YELLOW, edge > CORE ? 0.6 : 0.5); }
-    renewed([s * 1.2, -68], [s * 1.2, -64], 0.12, WHITE, 0.8); // start box
-    renewed([-1.26, -66 + s * 2], [1.26, -66 + s * 2], 0.12, WHITE, 0.8);
-    for (let z = -60; z < 48; z += 10) { line([s * 5, z], [s * 5, z + 3], 0.12, WHITE, between(0.45, 0.8)); line([s * 5, z], [s * 6.3, z], 0.12, WHITE, between(0.5, 0.85)); } // the lane, marked every 10 m
-  }
-  for (let z = -40; z < 48; z += 20) line([-5, z], [5, z], 0.12, WHITE, between(0.4, 0.7));
-  for (let k = 1; k < 6; k++) word(String(k * 20), 7.4, -60 + k * 20, 0.9, WHITE, 0.65);
-  for (const [x, z] of [[2.6, -44], [2.6, 6], [24, -26], [-56, -46], [-56, -10]]) arrow(x, z, 0, between(0.45, 0.75));
+  // ---- the paint of the map, in its order ----
+  const draw = {
+    line({ from, to, width, color, fresh, renewed: share }) { (share && (share === 1 || rand() < share) ? renewed : line)(from, to, width, paint(color), left(fresh)); },
+    curve({ points, width, color, fresh }) { // points about 3 m apart
+      const n = round(points.reduce((sum, [x, z], i) => sum + (i && hypot(x - points[i - 1][0], z - points[i - 1][1])), 0) / 3.25);
+      along(Array.from({ length: n + 1 }, (_, i) => curve(points, i / n)), width, paint(color), left(fresh));
+    },
+    word(o) { there(o, () => word(o.text, 0, 0, o.size, paint(o.color), left(o.fresh))); },
+    arrow(o) { there(o, () => arrow(paint(o.color), left(o.fresh))); },
+    box(o) { there(o, () => box(...o.size, o.width, paint(o.color), left(o.fresh))); },
+    crosses(o) { // to set cones by; none on a ramp or in the drift circles
+      const at = frame(o), [wide, long] = o.count;
+      for (let i = 0; i < wide; i++) for (let k = 0; k < long; k++) {
+        const [x, z] = at(k * o.step, i * o.step);
+        if ((o.share < 1 && rand() >= o.share) || heightAt(x, z) || CIRCLES.some((c) => hypot(x - c.x, z - c.z) <= c.radii[1] + 1)) continue;
+        const u = between(-0.08, 0.08), v = between(-0.08, 0.08), much = left(o.fresh), r = between(0.3, 0.42);
+        there({ x, z, yaw: o.yaw }, () => { line([u - r, v], [u + r, v], 0.1, WHITE, much); line([u, v - r], [u, v + r], 0.1, WHITE, much); });
+      }
+    },
+    doughnuts() {}, // rubber, below
+  };
+  for (const o of MAP.paint) draw[o.type](o);
 
-  for (const [x, from, to] of [[-49, -70, 16], [36, -56, 12], [48, -56, 12]]) for (let z = from; z < to; z += 7) line([x, z], [x, z + 2.5], 0.12, WHITE, between(0.35, 0.8)); // the lorries' lane, and the two beside the slalom
+  // ---- what belongs to the things of the map ----
+  for (const { x, z, y, yaw, length } of CONTAINERS) if (!y) there({ x, z, yaw }, () => box(CONTAINER.width + 0.7, length + 0.7, 0.1, YELLOW, 0.45));
+  for (const [x, z] of MAP.cones) line([x, z - 0.17], [x, z + 0.17], 0.34, WHITE, 0.45); // where the cones belong
+  for (const { x, z, radii } of CIRCLES) for (const r of radii) { const n = ceil(sqrt(r) * (fine ? 30 : 15)); along(Array.from({ length: n + 1 }, (_, i) => [x + r * sin(i / n * 2 * PI), z + r * cos(i / n * 2 * PI)]), 0.14, ORANGE, 0.66); }
 
-  // ---- round it: a road, the parking bays along the south edge, and the container yard ----
-  for (let side = 0; side < 4; side++) g.in(Ry(side * PI / 2), () => {
-    for (let u = -72; u < 72; u += 9) line([86, u], [86, u + 3], 0.12, WHITE, between(0.25, 0.8));
-    line([89.4, -80], [89.4, 80], 0.12, WHITE, 0.4);
-    arrow(84.2, 50, 0, 0.55); arrow(87.8, -50, PI, 0.55);
-    for (let i = 0; i < 7; i++) line([83.3 + i * 0.9, 20], [83.3 + i * 0.9, 23], 0.45, WHITE, between(0.35, 0.75)); // a crossing
-  });
-  for (const x of [-52, 2, 56]) arrow(x, -LOT + 14, PI / 2, 0.5);
-  for (const { x, z, y, yaw, length } of CONTAINERS) if (!y) g.in(mm(Tr(x, 0, z), Ry(yaw)), () => box(CONTAINER.width + 0.7, length + 0.7, 0.1, YELLOW, 0.45));
-  word('STOP', 122.5, 80, 1.5, WHITE, 0.6);
-  g.in(Tr(122.5, 0, 88.5), () => { box(6, 8, 0.14, YELLOW, 0.65); for (let k = -5; k < 7; k += 2) { const from = max(-3, -4 - k), to = min(3, 4 - k); line([from, from + k], [to, to + k], 0.12, YELLOW, 0.55); } }); // to be kept clear
-
-  for (const { pos: { x, z } } of createCones()) line([x, z - 0.17], [x, z + 0.17], 0.34, WHITE, 0.45); // where the cones belong
-  for (let z = -LOT + 7, x = -78; x <= 78; x += 3) (rand() < 0.2 ? renewed : line)([x, z - 2.75], [x, z + 2.75], 0.12, WHITE, between(0.3, 0.8)); // parking bays along the south edge
-  for (const { x, z, radii } of SKIDPADS) for (const r of radii) { const n = ceil(sqrt(r) * (fine ? 30 : 15)); along(Array.from({ length: n + 1 }, (_, i) => [x + r * sin(i / n * 2 * PI), z + r * cos(i / n * 2 * PI)]), 0.14, ORANGE, 0.66); }
-
-  for (const f of FEATURES) g.in(mm(Tr(f.x, 0, f.z), Ry(f.yaw)), () => { // in front of each ramp lies its run-up lane, on each pad a scale, and one down the slope for stoppies
-    if (f.type === 'slope') {
+  for (const f of FEATURES) there(f, () => { // in front of each ramp its run-up lane, or a scale along it, or one down its far side for stoppies
+    if (f.marks === 'stoppie') {
       const { u0, u1, y0 } = f.prims.at(-1), half = f.width / 2 - 0.6, high = (u) => y0 * (u1 - u) / (u1 - u0) + 4 * LOW; // strips lie level: this keeps their upper edge out of the slope
       word('STOPPIE', 0, -9, 1, WHITE, 0.75);
       for (let u = 0; u < u1 - u0; u += 5) { line([-half, u0 + u], [half, u0 + u], 0.14, u % 10 ? WHITE : ORANGE, 0.75, high(u0 + u)); if (u && u % 10 === 0) word(String(u), 0, u0 + u - 1.4, 1.4, WHITE, 0.8, high); }
     }
-    if (f.type === 'pad') {
-      for (let u = 5; u < f.length - 1; u += 5) line([-f.width / 2, u], [f.width / 2, u], 0.12, u % 10 ? WHITE : ORANGE, 0.7, 0.105);
-      for (const s of [-1, 1]) line([s * (f.width / 2 - 0.12), 0.8], [s * (f.width / 2 - 0.12), f.length - 0.8], 0.1, WHITE, 0.6, 0.105);
-    } else if (f.type !== 'landing') for (const s of [-1, 1]) for (let i = 0; i < 6; i++) line([s * f.width / 2, -2.05 - i * 2], [s * f.width / 2, -0.95 - i * 2], 0.12, YELLOW, between(0.4, 0.85));
+    if (f.marks === 'scale') for (const { u0, u1, y0, ty } of f.prims) { // where it is flat
+      if (ty !== 0) continue;
+      for (let u = 5; u < u1; u += 5) if (u > u0) line([-f.width / 2, u], [f.width / 2, u], 0.12, u % 10 ? WHITE : ORANGE, 0.7, y0 + LOW);
+      for (const s of [-1, 1]) line([s * (f.width / 2 - 0.12), u0], [s * (f.width / 2 - 0.12), u1], 0.1, WHITE, 0.6, y0 + LOW);
+    } else if (f.marks !== 'landing') for (const s of [-1, 1]) for (let i = 0; i < 6; i++) line([s * f.width / 2, -2.05 - i * 2], [s * f.width / 2, -0.95 - i * 2], 0.12, YELLOW, between(0.4, 0.85));
   });
 
-  g.in(mm(Tr(STRIP.x, 0, STRIP.z), Ry(PI / 2)), () => { // the wheelie strip, and the box to stop in on the front wheel
-    const { width, length, box: stop } = STRIP, half = width / 2, across = (u, w, thick, color, left) => line([-w / 2, u], [w / 2, u], thick, color, left);
+  for (const o of STRIPS) there(o, () => { // a wheelie strip, and the box to stop in on the front wheel
+    const { width, length, box: stop } = o, half = width / 2, across = (u, w, thick, color, left) => line([-w / 2, u], [w / 2, u], thick, color, left);
     for (const s of [-1, 1]) renewed([s * half, 0], [s * half, length], 0.14, WHITE, 0.78);
     for (let u = 0; u <= length; u += 5) if (u % 25) across(u, 1.2, 0.12, WHITE, 0.7); else across(u, width, 0.25, ORANGE, 0.75);
     for (let u = 25; u <= length; u += 25) word(String(u), 0, u - 2.6, 2.4, WHITE, 0.8);
@@ -116,19 +105,22 @@ export function addLines(g, quality) {
     for (const s of [-1, 1]) line([s * half, length + 6], [s * half, length + 6 + stop], 0.3, YELLOW, 0.75);
   });
 
-  // ---- the track ----
-  const { line: lap, width } = TRACK, half = width / 2, beside = (p, out) => [p.x - p.tz * out, p.z + p.tx * out]; // out > 0: to the right
-  lap.forEach((p, i) => {
-    const q = lap[(i + 1) % lap.length], bend = max(abs(p.bend), abs(q.bend));
-    if (bend > 0.028) for (const s of [-1, 1]) { const left = between(0.6, 0.95); g.strip(i % 2 ? RED : WHITE, [[...beside(p, s * (half + 0.525)), left, LOW, 0.425], [...beside(q, s * (half + 0.525)), left, LOW, 0.425]], rand()); } // kerbs
+  for (const { line: lap, width } of TRACKS) {
+    const half = width / 2, beside = (p, out) => [p.x - p.tz * out, p.z + p.tx * out]; // out > 0: to the right
+    lap.forEach((p, i) => {
+      const q = lap[(i + 1) % lap.length], bend = max(abs(p.bend), abs(q.bend));
+      if (bend > 0.028) for (const s of [-1, 1]) { const left = between(0.6, 0.95); g.strip(i % 2 ? RED : WHITE, [[...beside(p, s * (half + 0.525)), left, LOW, 0.425], [...beside(q, s * (half + 0.525)), left, LOW, 0.425]], rand()); } // kerbs
+    });
+    for (const s of [-1, 1]) along([...lap, lap[0]].map((p) => beside(p, s * half)), 0.16, WHITE, 0.75);
+  }
+  for (const o of MAP.objects) if (o.type === 'grid') there(o, () => { // a chequered line, and behind it eight places in two rows
+    const n = 2 * round(o.width), out = o.width / 2 - 2.2;
+    for (let i = 0; i < 2 * n; i++) { const row = i < n ? 0 : 1, x = 0.25 - n / 4 + (i % n) * 0.5, z = row * 0.5; g.strip((i + row) % 2 ? BLACK : WHITE, [[x, z - 0.25, 0.75, LOW, 0.25], [x, z + 0.25, 0.75, LOW, 0.25]], 0.3); }
+    for (let i = 0; i < 8; i++) { const x = i % 2 ? -out : out, z = -3 - i * 3.5; line([x - 0.86, z], [x + 0.86, z], 0.12, WHITE, 0.7); for (const s of [-1, 1]) line([x + s * 0.8, z - 1.05], [x + s * 0.8, z], 0.12, WHITE, 0.7); }
   });
-  for (const s of [-1, 1]) along([...lap, lap[0]].map((p) => beside(p, s * half)), 0.16, WHITE, 0.75);
-  const grid = lap[0]; // the start is on the long straight, which runs along +z
-  for (let i = 0; i < 32; i++) { const x = grid.x - half + 0.25 + (i % 16) * 0.5, z = -60 + (i >> 4) * 0.5; g.strip((i + (i >> 4)) % 2 ? BLACK : WHITE, [[x, z - 0.25, 0.75, LOW, 0.25], [x, z + 0.25, 0.75, LOW, 0.25]], 0.3); }
-  for (let i = 0; i < 8; i++) { const x = grid.x + (i % 2 ? -1.8 : 1.8), z = -63 - i * 3.5; line([x - 0.86, z], [x + 0.86, z], 0.12, WHITE, 0.7); for (const s of [-1, 1]) line([x + s * 0.8, z - 1.05], [x + s * 0.8, z], 0.12, WHITE, 0.7); }
-  for (const [x, z, yaw, wide, text] of LANES) g.in(mm(Tr(x, 0, z), Ry(yaw)), () => { // where one rides into the stunt park
-    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) line([s * wide / 2, -2.3 - i * 2], [s * wide / 2, -1.2 - i * 2], 0.14, YELLOW, between(0.55, 0.9));
-    word(text, 0, -9, 1.5, WHITE, 0.75);
+  for (const o of LANES) there(o, () => { // where one rides into the stunt park
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) line([s * o.width / 2, -2.3 - i * 2], [s * o.width / 2, -1.2 - i * 2], 0.14, YELLOW, between(0.55, 0.9));
+    word(o.text, 0, -9, 1.5, WHITE, 0.75);
   });
   addRubber(g, quality);
 }
@@ -154,16 +146,16 @@ function addRubber(g, { fine }) {
   };
   const spin = (x, z, r, turns, dark) => slide(x + r, z, 0, turns * 2 * PI * r, dark, { bend: -1 / r, half: between(0.06, 0.1) }); // a doughnut
 
-  for (const { x, z, radii: [a, b] } of SKIDPADS) {
+  for (const { x, z, radii: [a, b] } of CIRCLES) {
     for (let k = 0; k < (fine ? 15 : 7); k++) { // drifts between the circles, some with both wheels
       const r = between(a + 0.8, b - 0.8), at = between(0, 2 * PI), cx = x + between(-0.8, 0.8), cz = z + between(-0.8, 0.8), turn = side();
       slide(cx + r * sin(at), cz + r * cos(at), at + turn * PI / 2, r * between(0.6, 3.6), between(0.35, 0.95), { bend: turn / r, half: between(0.05, 0.085), pair: rand() < 0.35 && between(0.12, 0.3) });
     }
     for (let k = 0; k < 4; k++) spin(x + between(-3, 3), z + between(-3, 3), between(1.3, 2.4), between(0.9, 2.6), between(0.5, 1));
   }
-  for (const [x, z, n] of [[34, -56, 4], [-48, -60, 2], [62, 34, 3], [112, 82, 3], [-60, 96, 2], [70, 100, 3]]) for (let k = 0; k < n; k++) spin(x + between(-2, 2), z + between(-2, 2), between(1.1, 2.6), between(0.8, 2.2), between(0.4, 0.95));
+  for (const { type, x, z, count } of MAP.paint) if (type === 'doughnuts') for (let k = 0; k < count; k++) spin(x + between(-2, 2), z + between(-2, 2), between(1.1, 2.6), between(0.8, 2.2), between(0.4, 0.95));
 
-  for (const f of FEATURES) if (f.type !== 'landing' && f.type !== 'pad') for (let k = 0; k < 4; k++) { // brakes before a ramp; too late, or for fun
+  for (const f of FEATURES) if (f.marks !== 'landing' && f.marks !== 'scale') for (let k = 0; k < 4; k++) { // brakes before a ramp; too late, or for fun
     const back = between(4, 15), v = between(-0.4, 0.4) * f.width;
     slide(f.x - f.sin * back + f.cos * v, f.z - f.cos * back - f.sin * v, f.yaw, between(1.5, back - 1), between(0.3, 0.8), { stop: rand() < 0.6, bend: between(-0.02, 0.02) });
   }
@@ -177,14 +169,13 @@ function addRubber(g, { fine }) {
         return [v, q * sin(a), lip.R - q * cos(a)];
       }), dark);
     };
-    for (let k = 0; k < (lip.R ? 5 : f.type === 'landing' ? 6 : 0); k++) {
+    for (let k = 0; k < (lip.R ? 5 : f.marks === 'landing' ? 6 : 0); k++) {
       const v = between(-0.36, 0.36) * f.width;
       if (lip.R) on(between(0, 0.5), 0.995, v, between(0.25, 0.7)); else { const u = between(0.45, 0.98) * lip.u1; on(u, u - between(0.8, 2.6), v, between(0.5, 0.95)); }
     }
   });
 
-  const { width, length } = STRIP;
-  for (let k = 0; k < 12; k++) slide(STRIP.x + length + between(-6, 12), STRIP.z + between(-0.42, 0.42) * width, PI / 2 + between(-0.02, 0.02), between(2, 9), between(0.4, 1), { stop: true });
+  for (const o of STRIPS) for (let k = 0; k < 12; k++) slide(...frame(o)(o.length + between(-6, 12), between(0.42, -0.42) * o.width), o.yaw + between(-0.02, 0.02), between(2, 9), between(0.4, 1), { stop: true });
 }
 
 /** The marks as an effect of scene.js: drawn over the solid world and under everything that flies. */

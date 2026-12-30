@@ -1,5 +1,5 @@
 // The low things one rides over: logs, kerbs, railway sleepers and tyres. Their size is that of LOW in world.js; the rest is only looks.
-import { Tr, aim, blend } from './builder.js';
+import { Ry, Tr, aim, blend, mm } from './builder.js';
 import { SURFACE, mat } from './look.js';
 import { rng } from './noise.js';
 import { LOW, TIRE } from './world.js';
@@ -9,7 +9,7 @@ const BARK = 0x5a4a3a, CUT = 0xb8976a, OAK = 0x6b5743, CAST = 0xcfc9bd, YELLOW =
 export function addLogs(g, { fine }) {
   const rand = rng(29), foot = (x, y) => 0.5 + 1.6 * y; // the ground takes away half of the sky
   g.casts(true).shade(foot);
-  for (const { kind, x, z, h, halfU, halfV } of LOW) g.in(Tr(x, 0, z), () => {
+  for (const { kind, x, z, yaw, h, halfU, halfV } of LOW) g.in(mm(Tr(x, 0, z), Ry(yaw)), () => {
     const wide = 2 * halfV;
     if (kind === 'log') {
       const r = h / 2, seg = fine ? 14 : 7, rings = fine ? 9 : 3;
@@ -27,7 +27,7 @@ export function addLogs(g, { fine }) {
     } else if (kind === 'sleepers') {
       for (const k of [-1, 1]) g.in(Tr((rand() - 0.5) * 0.15, h / 2, k * halfU / 2), () => g.set(mat('wood', blend(OAK, DUST, 0.35 * rand()))).box(wide - 0.15, h, halfU - 0.012, fine && 0.012, fine && 0.015));
     } else { // cast in pieces, painted like the edge of a pavement
-      const n = 6, l = wide / n, round = fine ? 0.015 : 0;
+      const n = Math.round(wide / 0.8), l = wide / n, round = fine ? 0.015 : 0;
       for (let i = 0; i < n; i++) g.in(Tr((i + 0.5) * l - halfV, h / 2, 0), () => g.set(mat('slab', blend(i & 1 ? BLACK : YELLOW, CAST, 0.25 + 0.3 * rand()))).box(l - 0.008, h, 2 * halfU, round, round));
     }
   });

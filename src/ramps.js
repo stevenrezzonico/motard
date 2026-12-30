@@ -7,25 +7,27 @@ import { createClouds } from './textures.js';
 import { FEATURES } from './world.js';
 
 const { sin, cos, abs, sign, PI, min, max, sqrt, ceil, round } = Math;
-const YELLOW = 0xf0b41c, BLACK = 0x17181a, WHITE = 0xd6d2c6, RED = 0xa8402f, BLUE = 0x4a6a86, RUBBER = 0x2a2724, DIRT = 0x2b2621, DARK = 0x2a251f, ZINC = 0xa9adad, STEEL = 0xc6c1b8, TIMBER = 0xa8977b, CAST = 0xd8d2c6;
+const YELLOW = 0xf0b41c, BLACK = 0x17181a, WHITE = 0xd6d2c6, RED = 0xa8402f, RUBBER = 0x2a2724, DIRT = 0x2b2621, DARK = 0x2a251f, ZINC = 0xa9adad, STEEL = 0xc6c1b8, TIMBER = 0xa8977b, CAST = 0xd8d2c6;
 
-// What each is built of. deck: the surface one rides on; tint: its colours new and old, dirty and where the tyres go; body: what carries it, cast concrete, a frame of steel or timber, or a frame behind painted boards.
-const cast = { deck: 'slab', tint: [0xe2dfd8, 0xc8c4bb, 0x858075, 0x55514b], body: 'cast' };
-const birch = { deck: 'wood', tint: [0xcdb088, 0xab9c84, 0x8b7e6a, 0x534c43], body: 'steel' };
-const film = { deck: 'film', tint: [0x5f5145, 0x74685c, 0x8c8378, 0xa8a094], body: 'steel' };
-const pad = (paint) => ({ deck: 'slab', tint: [paint, blend(paint, 0x8f887c, 0.25), 0xa8a296, 0x4a4641], body: 'pad' });
-const BUILT = [ // in the order of FEATURES
-  { ...birch, wheels: true, number: '1' }, cast, { ...cast, scale: true }, pad(0xa65846),
-  { ...birch, body: 'timber', number: '1' }, { ...birch, body: 'boards', paint: [WHITE, RED], number: '2' }, { ...film, wheels: true, number: '3' }, film,
-  { ...film, body: 'timber', number: '4' }, { ...birch, body: 'timber' }, { ...birch, body: 'timber', number: '5' }, { ...birch, body: 'boards', paint: [WHITE, BLUE] },
-  { ...birch, number: '6' }, cast, { ...film, wheels: true, number: '7' },
-  cast, { ...cast, crossed: true }, { ...cast, scale: true }, { ...film, body: 'timber' },
-  { ...film, number: '8' }, { ...birch, body: 'boards', paint: [WHITE, RED] }, { ...birch, body: 'boards', paint: [WHITE, RED] },
-  pad(0x64798a), pad(0xb5b0a4),
-  { ...film, body: 'boards', paint: [BLACK, YELLOW] }, { ...film, wheels: true, number: '9' }, { ...film, body: 'boards', paint: [BLACK, WHITE] }, { ...film, body: 'boards', paint: [BLACK, YELLOW] },
-  birch, birch,
-  cast,
-];
+// What one rides on: its surface, its colours new and old, dirty and where the tyres go; and how a colour of the map's own ages into the last three.
+const DECKS = {
+  slab: { tint: [0xe2dfd8, 0xc8c4bb, 0x858075, 0x55514b], ages: [0x8f887c, 0xa8a296, 0x4a4641] },
+  wood: { tint: [0xcdb088, 0xab9c84, 0x8b7e6a, 0x534c43], ages: [0x8b7e6a, 0x8b7e6a, 0x534c43] },
+  film: { tint: [0x5f5145, 0x74685c, 0x8c8378, 0xa8a094], ages: [0x8c8378, 0x8c8378, 0xa8a094] },
+};
+/** What a ramp is built of, from its look in the map. body: what carries the deck, cast concrete, a frame of steel or timber, a frame behind painted boards, or the steel edge of a pad. */
+function built({ look: { deck: { surface, color }, body, ...look } }) {
+  const { tint, ages: [old, dirty, tyre] } = DECKS[surface];
+  return { ...look, deck: surface, tint: color === null ? tint : [color, blend(color, old, 0.25), dirty, tyre], body: body ?? (surface === 'slab' ? 'cast' : 'steel') };
+}
+/** Whether the flat top of ramp i lies in that of an earlier one, which has it already: as in a funbox, two that cross. */
+const crossed = (i) => {
+  const { x, z, sin: s, cos: c, width, prims: [, top] } = FEATURES[i];
+  return !!top && top.ty === 0 && FEATURES.slice(0, i).some((f) => f.prims[1]?.ty === 0 && abs(f.prims[1].y0 - top.y0) < 1e-6 && [[top.u0, 1], [top.u0, -1], [top.u1, 1], [top.u1, -1]].every(([u, k]) => {
+    const dx = x + s * u + c * k * width / 2 - f.x, dz = z + c * u - s * k * width / 2 - f.z, ahead = dx * f.sin + dz * f.cos;
+    return ahead > f.prims[1].u0 - 1e-6 && ahead < f.prims[1].u1 + 1e-6 && abs(dx * f.cos - dz * f.sin) < f.width / 2 + 1e-6;
+  }));
+};
 
 const PS = [], NS = [], CS = [], IS = [], OPEN = 0xff << 24; // for pour(): points, normals, colours and indices, used again and again; and the whole sky above
 const NONE = [], UP = [0, 1, 0], DOWN = [0, -1, 0];
@@ -174,7 +176,7 @@ function addRamp(g, { prims, width, length }, kind, fine, rand, tile, v, across)
           const h1 = w.to - (k - 1) * piece, old = rand(), p = max(a[0], h1 - piece), q = min(a[1], h1), upper = (h) => [h, min(y1, w.height(h) - 0.04)];
           if (q <= p) continue;
           const ps = [[p, y], [q, y], upper(q), ...[b[1], b[0]].filter((h) => h > p && h < q).map(upper), upper(p)].map((c) => w.at(...c, 0.004));
-          send(ps, ps.map(() => w.out), blend(kind.paint[k & 1], 0x8f8471, old < 0.08 ? 1 : old * 0.5), min(1, 0.6 + y), ps.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
+          send(ps, ps.map(() => w.out), blend(kind.boards[k & 1], 0x8f8471, old < 0.08 ? 1 : old * 0.5), min(1, 0.6 + y), ps.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
         }
       }
     } else {
@@ -203,11 +205,11 @@ function addRamp(g, { prims, width, length }, kind, fine, rand, tile, v, across)
 
   g.casts(false);
   if (kind.number) { use('line'); const foot = sqrt(0.12 * prims[0].R), high = fine ? 0.003 : 0.0045; write(kind.number, 0.8, WHITE, (a, b) => { const [u, y, nx, ny] = at(prims[0], foot + b); return [[u + nx * high, y + ny * high, a], [nx, ny, 0]]; }); } // above the straight pieces a bend is made of, below the rubber of lines.js
-  if (kind.scale) for (const k of [-1, 1]) { // how high it is, every half metre
+  if (kind.ruler) for (const k of [-1, 1]) { // how high it is, every half metre
     use('mark');
-    const place = (a, b) => [[4.6 + k * a, b, k * half], [0, 0, k]];
-    for (let y = 0.5; y < 2.7; y += 0.5) quad([[0, y - 0.02], [0, y + 0.02], [y % 1 ? 0.16 : 0.3, y + 0.02], [y % 1 ? 0.16 : 0.3, y - 0.02]].map((q) => place(...q)[0]), [0, 0, k], 0x5c564e);
-    for (const y of [1, 2]) write(String(y), 0.24, 0x5c564e, (a, b) => place(a + 0.48, y - 0.12 + b));
+    const high = max(...outline.map((o) => o[1])), from = round(10 * outline.find((o) => o[1] === high)[0] + 6.5) / 10, place = (a, b) => [[from + k * a, b, k * half], [0, 0, k]];
+    for (let y = 0.5; y < high - 0.05; y += 0.5) quad([[0, y - 0.02], [0, y + 0.02], [y % 1 ? 0.16 : 0.3, y + 0.02], [y % 1 ? 0.16 : 0.3, y - 0.02]].map((q) => place(...q)[0]), [0, 0, k], 0x5c564e);
+    for (let y = 1; y < high - 0.2; y++) write(String(y), 0.24, 0x5c564e, (a, b) => place(a + 0.48, y - 0.12 + b));
   }
   if (!prims[0].R && top > 0.01) { // the edge a jump may fall short of
     const n = round(width / 0.5), z = (k, t) => min(max(-half + (k + 0.6 * t) * width / n, -half), half);
@@ -219,10 +221,11 @@ function addRamp(g, { prims, width, length }, kind, fine, rand, tile, v, across)
 export function addRamps(g, { fine }) {
   const rand = rng(17);
   FEATURES.forEach((f, i) => {
+    const kind = { ...built(f), crossed: crossed(i) };
     const m = mm(Tr(f.x, 0, f.z), Ry(f.yaw - PI / 2)), wide = abs(m[8]) > 0.5 ? 0 : 2, ahead = 2 - wide, place = [f.x, 0, f.z], way = sign(m[ahead]); // the world's axes that run across the ramp and along it
-    const tile = BUILT[i].deck === 'film' ? 1.5 : 1.25; // a sheet begins in the middle of a tile
+    const tile = kind.deck === 'film' ? 1.5 : 1.25; // a sheet begins in the middle of a tile
     // the shader lays the detail with U level and V up the slope; on the flat V runs along the world's z
     const v = (p, s) => { const [u, y, nx] = at(p, s); return (nx > 0.03 || (nx > -0.03 && way < 0) ? u - y : u + y) + place[ahead] * way + tile / 2; };
-    g.in(m, () => addRamp(g, f, BUILT[i], fine > 0, rand, tile, v, tile / 2 - place[wide] * sign(m[8 + wide])));
+    g.in(m, () => addRamp(g, f, kind, fine > 0, rand, tile, v, tile / 2 - place[wide] * sign(m[8 + wide])));
   });
 }

@@ -5,7 +5,7 @@ import { VERTEX_SIZE } from '../src/gl.js';
 import { addGround } from '../src/ground.js';
 import { DETAIL } from '../src/look.js';
 import { createDetail } from '../src/textures.js';
-import { FEATURES, LOT, SKIDPADS, TRACK } from '../src/world.js';
+import { CIRCLES, FEATURES, LOT, TRACKS } from '../src/world.js';
 
 const { size, data } = createDetail(), at = (layer, x, y, c) => data[((DETAIL[layer] * size + y) * size + x) * 4 + c] / 255;
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -29,9 +29,9 @@ test('the two soft noises swing about zero, mostly within -1 to 1', () => {
 
 test('the map of the lot lies where the track, the circles and the ramps are', () => {
   const texel = (v) => Math.floor((v / (2 * LOT) + 0.5) * size), map = (x, z, c) => at('lot', texel(x), texel(z), c);
-  const rubber = TRACK.line.map((p) => Math.max(...[-3, -2, -1, 0, 1, 2, 3].map((k) => map(p.x - p.tz * k, p.z + p.tx * k, 0))));
+  const rubber = TRACKS[0].line.map((p) => Math.max(...[-3, -2, -1, 0, 1, 2, 3].map((k) => map(p.x - p.tz * k, p.z + p.tx * k, 0))));
   assert.ok(Math.min(...rubber) > 0.3, 'the track has a gap in its racing line');
   assert.ok(map(60, -80, 0) < 0.05, 'open ground is dark with rubber');
-  for (const { x, z, radii: [a, b] } of SKIDPADS) assert.ok(map(x, z, 0) < 0.05 && Array.from({ length: 24 }, (_, i) => { for (let r = a; r < b; r += 0.5) if (map(x + r * Math.sin(i), z + r * Math.cos(i), 0) > 0.2) return 1; return 0; }).reduce((s, v) => s + v) > 18);
+  for (const { x, z, radii: [a, b] } of CIRCLES) assert.ok(map(x, z, 0) < 0.05 && Array.from({ length: 24 }, (_, i) => { for (let r = a; r < b; r += 0.5) if (map(x + r * Math.sin(i), z + r * Math.cos(i), 0) > 0.2) return 1; return 0; }).reduce((s, v) => s + v) > 18);
   for (const f of FEATURES) assert.ok(map(f.x + f.cos * (f.width / 2 + 0.5) + f.sin * f.length / 2, f.z - f.sin * (f.width / 2 + 0.5) + f.cos * f.length / 2, 3) > 0.2, `no dirt beside the ${f.type} at ${f.x}, ${f.z}`);
 });
