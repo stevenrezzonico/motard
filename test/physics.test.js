@@ -106,6 +106,30 @@ test('weight forward, then thrown back, lifts the front at any speed, the faster
   for (const from of [-14, -13, -12]) assert.ok(flip((z) => (z > from ? -1 : z > from - 4 ? 1 : 0)) < flip(() => -1) + 0.1, 'and a flip is no faster for it');
 });
 
+test('in a slow wheelie the body thrown from all the way back to forward makes the bike hop, once, the same at every picture rate', () => {
+  /** Up into a wheelie of `goal` rad with the body at `back`, then `move(s since)` as the body. Returns the most both wheels were off the ground, m. */
+  const hop = (move, { speed = 3, goal = 0.75, back = -1, hz = 120 } = {}) => {
+    const b = createBike({ x: 0, z: -60, yaw: 0 }); b.vel.set(0, 0, speed); b.speed = b.sim.wheelSpeed = speed;
+    let since = -1, high = 0, jumps = 0, up = false;
+    for (let i = 0; i < 4 * hz && !b.crashed; i++) {
+      const want = goal - b.pitch - 0.35 * b.rates.pitch;
+      if (since < 0 && b.pitch > goal - 0.05) since = 0; else if (since >= 0) since += 1 / hz;
+      stepBike(b, since < 0 ? { weight: back, throttle: Math.min(1, Math.max(0, 0.25 + 1.5 * want)), rearBrake: Math.min(1, Math.max(0, -2 * want)) } : { weight: move(since) }, 1 / hz);
+      if (!b.grounded && !up && since >= 0) jumps++;
+      up = !b.grounded;
+      if (since >= 0) high = Math.max(high, Math.min(b.wheels.front.pos.y, b.wheels.rear.pos.y) - 0.31);
+    }
+    assert.ok(since >= 0 && !b.crashed && b.pitch < 0.1, `${speed} m/s, ${goal} rad: ${b.crashed}`);
+    return { high, jumps };
+  };
+  for (const speed of [1.5, 3]) for (const goal of [0.5, 0.75, 1]) for (const move of [() => 1, (t) => (t < 0.15 ? 1 : 0)]) {
+    const { high, jumps } = hop(move, { speed, goal });
+    assert.ok(high > 0.1 && high < 0.5 && jumps === 1, `${speed} m/s, ${goal} rad: ${high} m, ${jumps} jumps`);
+  }
+  assert.ok(Math.abs(hop(() => 1, { hz: 25 }).high - hop(() => 1, { hz: 240 }).high) < 0.03);
+  for (const [name, move, more] of [['slowly', (t) => Math.min(1, 4 * t - 1)], ['only to the middle', () => 0], ['a little forward', () => 0.35], ['from half back', () => 1, { back: -0.6 }], ['at speed', () => 1, { speed: 9 }]]) assert.ok(hop(move, more).high < 0.02, `${name}: ${hop(move, more).high} m`);
+});
+
 test('on a standing bike the same throw lifts nothing, with the clutch in or out, nor on one that rolls back', () => {
   for (const speed of [0, 0.5, -1]) for (const clutch of [0, 1]) {
     let most = 0;
