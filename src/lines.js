@@ -178,7 +178,7 @@ function addRubber(g, { fine }) {
     }
   });
 
-  const { width, length, box: stop } = STRIP;
+  const { width, length } = STRIP;
   for (let k = 0; k < 12; k++) slide(STRIP.x + length + between(-6, 12), STRIP.z + between(-0.42, 0.42) * width, PI / 2 + between(-0.02, 0.02), between(2, 9), between(0.4, 1), { stop: true });
 }
 

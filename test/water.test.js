@@ -7,7 +7,7 @@ import { Matrix4 } from '../src/math.js';
 import { rng } from '../src/noise.js';
 import { createDetail } from '../src/textures.js';
 import { WATER_GLSL, createMirror } from '../src/water.js';
-import { CONTAINERS, LOT, SPAWN, STRIP } from '../src/world.js';
+import { CONTAINERS, LOT, SPAWN, STRIP, heightAt } from '../src/world.js';
 
 test('puddles cover a few per cent of the lot, and neither the start box nor the wheelie strip', () => {
   const { size, data } = createDetail(), from = DETAIL.puddles * size * size * 4;
@@ -78,4 +78,8 @@ test('every container stands in the list that far puddles mirror, and no puddle 
     const near = CONTAINERS.some((c) => Math.hypot(c.x - x, c.z - z) < r + 25);
     assert.ok(!near || Math.min(x, z) - r > line || x + r < line || z + r < line, `the puddle at ${x}, ${z} would show a straight cut`);
   }
+});
+
+test('no puddle hangs over the bowl or the void', () => {
+  for (const [x, z, r] of HOLLOWS) for (let k = 0; k < 48; k++) for (const share of [0, 0.5, 0.95]) assert.ok(heightAt(x + share * r * Math.sin(k * Math.PI / 24), z + share * r * Math.cos(k * Math.PI / 24)) >= 0, `the one at ${x}, ${z}`);
 });

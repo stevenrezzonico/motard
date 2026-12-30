@@ -2,7 +2,7 @@
 import { LOT, contact, heightAt, hidden, walls } from './world.js';
 import { Vector3, Quaternion, Matrix4, clamp, lerp, smoothstep } from './math.js';
 
-const { sin, cos, PI, min, max, abs, hypot, atan2, exp } = Math;
+const { sin, cos, acos, PI, min, max, abs, hypot, atan2, exp } = Math;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
 
 // orbit: angle round the bike from straight behind, > 0 to the rider's right. up: height above it. ahead: how far in front
@@ -67,9 +67,12 @@ export function createCamera() {
   /** How far to go towards a goal in this frame; all the way after a change of camera. */
   const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
 
-  /** How much of the way from the bike to a point is free of containers: 1 for all of it. */
+  /** How much of the way from the bike to a point is free of containers and of the rock round the void: 1 for all of it. */
   function sight(pos, x, y, z) {
-    for (let i = 0.15; i <= 1; i += 0.05) if (hidden(lerp(pos.x, x, i), lerp(pos.y, y, i), lerp(pos.z, z, i))) return i - 0.1;
+    for (let i = 0.15; i < 1.01; i += 0.05) { // up to the camera itself: the steps do not add up to 1 exactly
+      const px = lerp(pos.x, x, i), py = lerp(pos.y, y, i), pz = lerp(pos.z, z, i);
+      if (hidden(px, py, pz) || (py < -4 && heightAt(px, pz) > py)) return i - 0.1;
+    }
     return 1;
   }
 
@@ -95,13 +98,16 @@ export function createCamera() {
     if (wall === 0 || snap) { up.copy(Y); way.set(sin(yaw), 0, cos(yaw)); if (snap) wall = 0; }
     if (!steep && wall < 0.01) { wall = 0; return; }
     wall += ((steep ? 1 : 0) - wall) * k(steep ? 7 : 3);
-    up.lerp(to, k(on ? 9 : 2.5)).normalize();
+    const far = acos(clamp(up.dot(to), -1, 1)), part = far * k(on ? 9 : 2.5); // by the angle: after a fall from a ceiling the straight way there would leave the picture on its head for seconds
+    if (far > 1e-3) up.multiplyScalar(sin(far - part)).addScaledVector(to, sin(part)).normalize();
     const v = vel.length();
     to.copy(F).lerp(side.copy(vel).divideScalar(v || 1), smoothstep(v, 3, 9));
     way.lerp(to, k(8)).addScaledVector(up, -way.dot(up)).normalize();
   }
 
+  /** Follows the bike for dt seconds. Returns whether the camera was put elsewhere instead of moving there. */
   function update(bike, head, dt) {
+    let jumped = snap;
     time = dt;
     const { pos, vel, R } = bike, flat = hypot(vel.x, vel.z);
     const name = mode === 'helmet' && bike.crashed ? 'chase' : mode, view = VIEWS[name];
@@ -143,7 +149,7 @@ export function createCamera() {
       if (bike.crashed) target.lerp(bike.ragdoll.pos, 0.5);
       if (name === 'trackside') {
         const far = hypot(post.x - pos.x, post.z - pos.z), passed = (post.x - pos.x) * s + (post.z - pos.z) * c < 0;
-        if (snap || far > 45 || (passed && far > 16 && !bike.crashed)) standAhead(pos);
+        if (snap || far > 45 || (passed && far > 16 && !bike.crashed)) { standAhead(pos); jumped = true; }
         camera.position.copy(post);
         look.copy(target);
         want = clamp(2 * atan2(2.6, camera.position.distanceTo(target)) * (180 / PI), 14, 62);
@@ -190,6 +196,7 @@ export function createCamera() {
     camera.fov = fov += (want - fov) * k(6);
     camera.update();
     snap = false;
+    return jumped;
   }
 
   /** Moves the custom camera; from any other view it switches to it first. Returns 'custom' on that switch. */

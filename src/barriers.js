@@ -1,14 +1,11 @@
 // The concrete barriers and the stacks and walls of tyres. None of them ever moves.
-import { Ry, Sc, Tr, clamp, mix, mm, norm, triangulate } from './builder.js';
+import { Ry, Sc, Tr, blend, clamp, mix, mm, norm, triangulate } from './builder.js';
 import { mat } from './look.js';
 import { rng } from './noise.js';
 import { BARRIER, BARRIERS, LOT, STACKS, TIRE } from './world.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sign, sin } = Math;
 const RED = 0xb23c32, WHITE = 0xf0eee6, ORANGE = 0xdc7a45, DIRT = 0x625d52, SOOT = 0x45423c, MOSS = 0x6b7840, RUST = 0x86502f, STEEL = 0x9a9d9c, HOLLOW = 0x100f0e, STRAP = 0x6e6854;
-
-/** From one colour to another. */
-export const blend = (a, b, t) => { t = clamp(t, 0, 1); const p = a >> 16, q = a >> 8 & 255, r = a & 255; return p + ((b >> 16) - p) * t + 0.5 << 16 | q + ((b >> 8 & 255) - q) * t + 0.5 << 8 | r + ((b & 255) - r) * t + 0.5; };
 
 /** Triangles whose corners have a colour each: places, normals and colours in step. Which way round they go does not matter: the builder turns them to their normals. */
 export function facets(g, surface, ps, ns, cs, is) {

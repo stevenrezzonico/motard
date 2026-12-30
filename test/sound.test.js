@@ -41,6 +41,13 @@ test('tyres howl when they slide on the ground, and only then', () => {
   assert.equal(soundOf(b, 0).skid, 0);
 });
 
+test('a wreck scrapes along the ground, not while it falls into the void; the wind goes by the whole speed', () => {
+  const wreck = (x, y, z, ...vel) => { const b = bike({ crashed: 'into the void' }); b.pos.set(x, y, z); b.vel.set(...vel); return soundOf(b, 0); };
+  assert.ok(wreck(0, 0.5, 0, 9, 0, 0).scrape > 0.7 && wreck(12, -39.5, -90, 9, 0, 0).scrape > 0.7);
+  assert.equal(wreck(12, -20, -90, 9, -20, 0).scrape, 0);
+  assert.equal(wreck(12, -20, -90, 0, -20, 0).wind, wreck(0, 0.5, 0, 20, 0, 0).wind);
+});
+
 test('silent until the player acts, then every value is a number; mute is remembered', () => {
   const made = [], store = {}, number = (...values) => assert.ok(values.every(Number.isFinite), `${values}`);
   const param = () => ({ value: 0, setValueAtTime: number, setTargetAtTime: number, exponentialRampToValueAtTime: number });

@@ -5,7 +5,7 @@ import { createLines } from './lines.js';
 import { createLitter } from './litter.js';
 import { createArt } from './livery.js';
 import { Vector3 } from './math.js';
-import { createMovers, fitParts, startParts } from './parts.js';
+import { fitParts, startParts } from './parts.js';
 import { PROFILES } from './quality.js';
 import { createRenderer } from './renderer.js';
 import { createSkids } from './skids.js';
@@ -62,13 +62,13 @@ export function createScene(canvas, cones, model) {
   addEventListener('resize', resize);
 
   return {
-    get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera() { jumped = true; return view.cycle(); }, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
+    get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
     /** A promise, kept when all is there for the first picture. */
     get whole() { return whole; },
     /** The bike was put elsewhere. */
-    snapCamera() { jumped = true; view.snap(); },
+    snapCamera: view.snap,
     /** After LIVERY changed. */
-    repaint() { renderer.repaint(parts.movers = createMovers(model, cones, quality), createArt()); },
+    repaint() { fitParts(parts, model, cones, quality); renderer.repaint(parts.movers, createArt()); },
     /** Lowers the resolution one step, fullResolution() takes that back; returns false at the lower limit. */
     lowerResolution() {
       if (ratio <= 0.7) return false;
@@ -88,7 +88,7 @@ export function createScene(canvas, cones, model) {
       const seen = head.visible;
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
-      view.update(bike, head, dt);
+      if (view.update(bike, head, dt)) jumped = true;
       if (head.visible !== seen) { model.update(bike, 0); jumped = true; } // the helmet camera came or went: its head must do so in this same picture
       draw(bikeAt.copy(bike.pos), dt);
     },

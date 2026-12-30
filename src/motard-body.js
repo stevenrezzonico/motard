@@ -5,7 +5,7 @@ import { BONE } from './bones.js';
 import { FIT, SPEC } from './fit.js';
 import { bodyUV } from './livery.js';
 import { mat } from './look.js';
-import { BARE, DUST, around, banjo, block, bolt, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
+import { BARE, DUST, around, block, bolt, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
 
 const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round } = Math;

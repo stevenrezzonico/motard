@@ -5,10 +5,11 @@ import { GRADE_GLSL } from './grade.js';
 import { Vector3 } from './math.js';
 import { rng } from './noise.js';
 import { TAIL } from './physics.js';
-import { heightAt } from './world.js';
+import { contact } from './world.js';
 
-const { exp, hypot, max, min, sin } = Math;
+const { exp, max, min, sin } = Math;
 const COUNT = 1000, FLOATS = 9; // sparks at most, and what the shader gets of each
+const SKIN = 0.005; // metres above a surface where they start and bounce
 const HEAD = '#version 300 es\nprecision highp float;';
 
 // The quad round a streak, on the screen: from where the spark is back to where it was when the shutter opened, seen from where the camera was then.
@@ -55,7 +56,7 @@ void main() {
 const REACH = 1.3; // metres
 const GLOW_VS = `${HEAD}${BLOCKS}
 uniform vec4 uSpot; // position, strength
-uniform vec3 uFlat; // the ground's normal
+uniform vec3 uFlat; // the normal of what the tail drags on
 out vec2 vAt;
 void main() {
   vAt = vec2(gl_VertexID & 1, gl_VertexID >> 1) * ${(REACH * 2).toFixed(2)} - ${REACH.toFixed(2)};
@@ -71,8 +72,8 @@ void main() {
 }`;
 
 export function createSparks(gl, quality) {
-  const rand = rng(5), some = (k) => (rand() * 2 - 1) * k, data = new Float32Array(COUNT * FLOATS), tip = new Vector3();
-  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, floor: 0, thick: 0 }));
+  const rand = rng(5), some = (k) => (rand() * 2 - 1) * k, data = new Float32Array(COUNT * FLOATS), tip = new Vector3(), way = new Vector3(), under = Object.assign(new Vector3(), { d: 0 }); // under: the normal of the nearest surface, and how far it is
+  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, free: 0, thick: 0 }));
   let live = 0, owed = 0, time = 0, glow = 0; // the live ones come first, in `sparks` and in `data`
   const spot = new Vector3(), flat = new Vector3(0, 1, 0);
 
@@ -84,22 +85,27 @@ export function createSparks(gl, quality) {
   [4, 4, 1].forEach((size, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null);
 
-  function make(life, thick, floor) {
+  function make(life, thick) {
     const s = sparks[live < COUNT ? live++ : COUNT - 1];
-    s.age = 0; s.life = life; s.thick = thick; s.burst = Infinity; s.floor = floor;
+    s.age = 0; s.life = life; s.thick = thick; s.burst = Infinity; s.free = 0;
     return s;
   }
   function fly(s, dt) {
     s.age += dt;
     s.v.multiplyScalar(1 - 1.5 * dt).y -= 9.8 * dt;
     s.p.addScaledVector(s.v, dt);
-    if (s.p.y < s.floor) {
-      s.p.y = s.floor = min(heightAt(s.p.x, s.p.z) + 0.005, s.floor + 0.3); // not up a wall
-      s.v.multiplyScalar(0.7).y *= -0.6;
+    if ((s.free -= s.v.length() * dt) < 0) { // since the last look it may have come to a surface: ground, ramp or wall
+      const gap = contact(s.p.x, s.p.y, s.p.z, under).d - SKIN;
+      if (gap < -0.3) s.life = 0; // inside of something
+      else if (gap < 0) {
+        s.p.addScaledVector(under, -gap);
+        s.v.multiplyScalar(0.7).addScaledVector(under, -1.6 * min(s.v.dot(under), 0));
+      }
+      s.free = max(gap, 0);
     }
     if (s.age < s.burst) return;
     for (let i = 3 + rand() * 3 | 0; i--;) {
-      const bit = make(0.2 + rand() * 0.1, s.thick * 0.7, s.floor);
+      const bit = make(0.2 + rand() * 0.1, s.thick * 0.7);
       bit.p.copy(s.p);
       bit.v.set(s.v.x + some(1.6), s.v.y + some(1.6), s.v.z + some(1.6));
     }
@@ -126,27 +132,31 @@ export function createSparks(gl, quality) {
 
   return {
     update(bike, dt) {
-      const { pos, vel, U, F } = bike, speed = hypot(vel.x, vel.z);
+      const { pos, vel, U, F } = bike;
       for (let i = live; i--;) { // from the end: there the new bits come in, and one of the last fills a gap
         const s = sparks[i];
         fly(s, dt);
         if (s.age >= s.life) { sparks[i] = sparks[--live]; sparks[live] = s; }
       }
       time += dt;
-      const rub = bike.scrape ? min(1, speed / 9) ** 2 * (0.6 + 0.4 * sin(time * 71) * sin(time * 47)) : 0; // the tail chatters over the stones
-      glow = max(rub, glow * exp(-25 * dt));
-      owed = bike.scrape ? owed + rub * 2600 * dt : 0;
-      if (bike.scrape) {
+      glow *= exp(-25 * dt);
+      if (!bike.scrape) owed = 0;
+      else {
         tip.copy(pos).addScaledVector(U, TAIL.y).addScaledVector(F, TAIL.z);
-        const floor = heightAt(tip.x, tip.z) + 0.005;
-        spot.set(tip.x, floor + 0.01, tip.z); flat.copy(bike.wheels.rear.n);
+        contact(tip.x, tip.y, tip.z, under);
+        tip.addScaledVector(flat.copy(under), SKIN - under.d);
+        spot.copy(tip).addScaledVector(flat, 0.01);
+        way.copy(vel).addScaledVector(flat, -vel.dot(flat)); // along the surface
+        const speed = way.length(), out = 0.3 + 0.12 * speed, rub = min(1, speed / 9) ** 2 * (0.6 + 0.4 * sin(time * 71) * sin(time * 47)); // the tail chatters over the stones
+        glow = max(rub, glow);
+        owed += rub * 2600 * dt;
         for (; owed >= 1; owed--) { // they leave slower than the bike, so they trail behind it
-          const big = rand() ** 3, life = 0.2 + (0.3 * rand() + 0.7 * big) * 0.7, s = make(life, 0.0009 + 0.0018 * big, floor), carry = 0.6 * rand(), out = 0.3 + 0.12 * speed;
+          const big = rand() ** 3, life = 0.2 + (0.3 * rand() + 0.7 * big) * 0.7, s = make(life, 0.0009 + 0.0018 * big), carry = 0.6 * rand();
           if (rand() < 0.12) s.burst = life * (0.2 + 0.4 * rand());
-          s.p.set(tip.x + some(0.025), floor, tip.z + some(0.025));
-          s.v.set(vel.x * carry + some(out), 0.2 + rand() ** 2 * 0.4 * speed, vel.z * carry + some(out));
+          s.p.set(tip.x + some(0.025), tip.y, tip.z + some(0.025));
+          s.v.set(some(out), 0, 0).addScaledVector(flat, 0.2 + rand() ** 2 * 0.4 * speed).addScaledVector(way, carry); s.v.z += some(out);
           const age = rand() * dt; // made at any moment since the last picture
-          s.p.addScaledVector(vel, -age);
+          s.p.addScaledVector(way, -age);
           fly(s, age);
         }
       }

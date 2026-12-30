@@ -1,14 +1,12 @@
 // The look of the stunt park. Its faces are where park.js has them; decks, coping, ribs, posts and the rock of the void are only looks.
-import { Tr, aim, mix } from './builder.js';
+import { Tr, aim, blend, mix } from './builder.js';
 import { SURFACE, mat } from './look.js';
 import { DECK, HOLES, PARK, POSTS, VOID, along, outline } from './park.js';
 import { createClouds } from './textures.js';
 
 const { sin, cos, abs, min, max, ceil, sqrt, hypot, acos, exp, PI, round } = Math;
-const channel = (a, b, t, k) => mix(a >> k & 255, b >> k & 255, t) + 0.5 << k;
-const blend = (a, b, t) => { t = min(max(t, 0), 1); return channel(a, b, t, 16) | channel(a, b, t, 8) | channel(a, b, t, 0); };
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
-const CAST = 0xd3cec3, DIRTY = 0x8a8479, RUBBER = 0x4b4742, ZINC = 0xa9adad, YELLOW = 0xe0a81c, BLACK = 0x1b1c1e, TILE = 0x3e7c8c, PLY = 0xc3a67c, GREY = 0x7d776c;
+const CAST = 0xd3cec3, DIRTY = 0x8a8479, RUBBER = 0x4b4742, ZINC = 0xa9adad, YELLOW = 0xe0a81c, BLACK = 0x1b1c1e, TILE = 0x3e7c8c, PLY = 0xc3a67c;
 const PAINT = { loop: 0xb5452a, corkscrew: 0x2f6292, board: 0xd9a01f };
 
 /** How a colour ages from place to place. The same for all that touches, so that no joint shows. */

@@ -30,7 +30,7 @@ function createHud() {
   const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push');
   return (bike, now, connected, sound) => {
     const lean = Math.round(bike.lean * DEG), pitch = Math.round(bike.pitch * DEG);
-    set(speed, 'text', String(Math.round(Math.hypot(bike.vel.x, bike.vel.z) * 3.6)));
+    set(speed, 'text', String(Math.round(bike.vel.length() * 3.6)));
     set($('gear'), 'text', String(bike.gear));
     rpm.style.transform = `scaleX(${bike.rpm.toFixed(2)})`;
     set($('leanText'), 'text', `${Math.abs(lean)}°`);
@@ -107,7 +107,7 @@ function start() {
   sound.setVolume(volume);
   model.update(bike, 0); // the first frame's time can lie before `last`: it then draws without a tick
   const graphics = createGraphics(scene, { choice: settings.graphics, card: cardName(), area: Math.max(innerWidth * innerHeight, screen.width * screen.height), density: devicePixelRatio || 1 }, menu.drawing);
-  const still = () => Math.hypot(bike.vel.x, bike.vel.z) < 0.3 && bike.sim.wheelSpeed < 0.5 && !bike.wheelie && !bike.stoppie;
+  const still = () => bike.vel.length() < 0.3 && bike.sim.wheelSpeed < 0.5 && !bike.wheelie && !bike.stoppie;
 
   function setVolume(percent) {
     if (percent === volume) return;

@@ -2,9 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OPEN } from '../src/blur.js';
+import { Vector3 } from '../src/math.js';
+import { PARK, VOID, along } from '../src/park.js';
 import { TAIL, createBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSparks } from '../src/sparks.js';
+import { contact } from '../src/world.js';
 
 function start(quality = PROFILES.high) {
   const calls = [], answers = { getProgramParameter: true, getActiveUniform: { name: 'uSpot' } };
@@ -20,7 +23,7 @@ function start(quality = PROFILES.high) {
     sparks.draw(); sparks.late();
     return [...calls];
   };
-  return { ride, codes, bike, room };
+  return { ride, codes, bike, room, sparks, calls };
 }
 /** What was sent to the shader: [x, y, z, heat, vx, vy, vz, seconds seen, thickness] of every spark. */
 const sent = (calls) => { const c = calls.find(([n]) => n === 'bufferSubData'); return c ? Array.from({ length: c[5] / 9 }, (_, i) => [...c[3].slice(i * 9, i * 9 + 9)]) : []; };
@@ -47,6 +50,25 @@ test('at walking pace there are few; none lies under the ground, and none is see
   assert.ok(slow.length > 2 && slow.length < 40, `${slow.length}`);
   assert.ok(fast.length > 10 * slow.length);
   for (const s of [...slow, ...fast]) assert.ok(s[1] > 0 && s[1] < 1.5 && s[3] >= 0 && s[3] <= 1 && s[7] >= 0 && s[7] <= Math.fround(OPEN), `${s}`);
+});
+
+test('on the walls and over the pits of the stunt park they fly from where the tail drags, and none behind the surface', () => {
+  const [loop, pipe, bank] = ['loop', 'pipe', 'bank'].map((name) => PARK.filter((p) => p.name === name).at(-1)), board = PARK.find((p) => p.name === 'board' && p.x === VOID.x1);
+  for (const [p, part, s] of [[loop, 1, 4], [loop, 1, 10], [pipe, 0, 4], [bank, 0, 3], [board, 1, 0.5]]) {
+    const { bike, sparks, calls } = start(), tip = new Vector3();
+    for (let i = 0; i < 20; i++) {
+      const { u, y, nu, ny } = along(p.prims[part], s + i * 0.1), aside = p.slope * (p.prims[part].s0 + s + i * 0.1), n = new Vector3(nu * p.sin, ny, nu * p.cos), way = new Vector3(ny * p.sin, -nu, ny * p.cos);
+      tip.set(p.x + p.sin * u + p.cos * aside, y, p.z + p.cos * u - p.sin * aside);
+      bike.F.copy(way).multiplyScalar(0.436).addScaledVector(n, 0.9); bike.U.copy(n).multiplyScalar(0.436).addScaledVector(way, -0.9);
+      bike.pos.copy(tip).addScaledVector(bike.U, -TAIL.y).addScaledVector(bike.F, -TAIL.z);
+      bike.vel.copy(way).multiplyScalar(6); bike.scrape = true;
+      sparks.update(bike, 1 / 60);
+    }
+    calls.length = 0; sparks.draw(); sparks.late();
+    const [, , ...spot] = calls.find(([name]) => name === 'uniform4f'), list = sent(calls), far = ([x, y, z]) => Math.hypot(x - tip.x, y - tip.y, z - tip.z);
+    assert.ok(far(spot) < 0.05 && list.length > 100 && Math.min(...list.map(far)) < 0.1 && Math.max(...list.map(far)) < 4, `${p.name} at ${s} m: light ${far(spot)} m away, ${list.length} sparks`);
+    for (const [x, y, z] of list) assert.ok(contact(x, y, z, {}).d > 0, `${p.name} at ${s} m: a spark at ${[x, y, z]}`);
+  }
 });
 
 test('there is room for all of them at full speed: none goes out before its time', () => {

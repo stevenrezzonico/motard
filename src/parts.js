@@ -16,9 +16,6 @@ function shape(...parts) {
   for (const add of parts) add(g);
   return g.mesh();
 }
-/** The bike, the rider and the cones in the colours of LIVERY. quality: a row of quality.js. */
-export const createMovers = (model, cones, quality) => shape((g) => model.add(g, quality), (g) => addCones(g, cones));
-
 const NAMES = Object.keys(DETAIL), SHARES = 3; // of the layers
 const JOBS = {
   world: ({ quality, from, to }) => shape((g) => addPlayground(g, quality, from, to)),
@@ -48,7 +45,7 @@ function join(meshes) {
   return { vertices: vertices.buffer, indices, casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
 }
 
-const kind = ({ fine, ao }) => `${fine} ${!!ao}`; // all that the meshes take from the profile
+const kind = ({ fine, ao }) => `${fine} ${!!ao}`, dress = () => JSON.stringify(LIVERY); // all that the meshes take from the profile, and the movers from the settings
 /** What createRenderer() needs for the first picture: { world, movers, detail }, as promises; what is made takes its promise's place. whole: a promise of them all. */
 export function startParts(quality) {
   const order = (name, input) => { input = { quality, livery: LIVERY, ...input }; return ask([name, input], () => JOBS[name](input)); };
@@ -62,9 +59,12 @@ export function startParts(quality) {
     }),
   };
   for (const [name, part] of Object.entries(parts)) part.then((made) => { if (parts[name] === part) parts[name] = made; }); // unless newer ones came first
-  return Object.assign(parts, { kind: kind(quality), whole: Promise.all(Object.values(parts)) });
+  return Object.assign(parts, { kind: kind(quality), dress: dress(), whole: Promise.all(Object.values(parts)) });
 }
-/** Makes the meshes anew, here and now, if this profile wants others. */
+/** Makes the meshes anew, here and now, if this profile or LIVERY wants others. */
 export function fitParts(parts, model, cones, quality) {
-  if (parts.kind !== kind(quality)) Object.assign(parts, { kind: kind(quality), world: JOBS.world({ quality }), movers: createMovers(model, cones, quality) });
+  const other = parts.kind !== kind(quality);
+  if (other) parts.world = JOBS.world({ quality });
+  if (other || parts.dress !== dress()) parts.movers = shape((g) => model.add(g, quality), (g) => addCones(g, cones));
+  Object.assign(parts, { kind: kind(quality), dress: dress() });
 }

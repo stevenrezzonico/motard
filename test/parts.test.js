@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBikeModel } from '../src/bike.js';
 import { VERTEX_SIZE } from '../src/gl.js';
+import { LIVERY } from '../src/livery.js';
 import { fitParts, startParts } from '../src/parts.js';
 import { PROFILES } from '../src/quality.js';
 import { createDetail } from '../src/textures.js';
@@ -30,4 +31,13 @@ test('the meshes take nothing from a profile but what fitParts() looks at', () =
   const read = new Set(), quality = new Proxy(PROFILES.fast, { get: (own, name) => { read.add(name); return own[name]; } });
   fitParts({}, createBikeModel(), createCones(), quality);
   assert.deepEqual([...read].filter((name) => !['fine', 'ao'].includes(name)), []);
+});
+
+test('colours chosen together with another profile are in the meshes, and nothing is made twice', () => {
+  const parts = {}, fit = (profile) => { const { world, movers } = parts; fitParts(parts, createBikeModel(), createCones(), PROFILES[profile]); return [parts.world !== world, parts.movers !== movers]; }, { body } = LIVERY;
+  assert.deepEqual(fit('normal'), [true, true]);
+  assert.deepEqual(fit('high'), [false, false]);
+  LIVERY.body = 0x123456;
+  assert.deepEqual(fit('normal'), [false, true]);
+  LIVERY.body = body;
 });

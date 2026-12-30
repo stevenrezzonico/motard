@@ -1,5 +1,5 @@
 // The ramps and pads one can ride on. Their faces are exactly what physics uses; what carries them is only looks: cast concrete, or a frame with plywood on it.
-import { Ry, TAU, Tr, add, cross, mix, mm, mul, norm, sub } from './builder.js';
+import { Ry, TAU, Tr, add, blend, cross, mix, mm, mul, norm, sub } from './builder.js';
 import { strokes } from './livery.js';
 import { SURFACE } from './look.js';
 import { rng } from './noise.js';
@@ -8,8 +8,6 @@ import { FEATURES } from './world.js';
 
 const { sin, cos, abs, sign, PI, min, max, sqrt, ceil, round } = Math;
 const YELLOW = 0xf0b41c, BLACK = 0x17181a, WHITE = 0xd6d2c6, RED = 0xa8402f, BLUE = 0x4a6a86, RUBBER = 0x2a2724, DIRT = 0x2b2621, DARK = 0x2a251f, ZINC = 0xa9adad, STEEL = 0xc6c1b8, TIMBER = 0xa8977b, CAST = 0xd8d2c6;
-const channel = (a, b, t, k) => mix(a >> k & 255, b >> k & 255, t) + 0.5 << k;
-const blend = (a, b, t) => { if (t <= 0) return a; t = min(t, 1); return channel(a, b, t, 16) | channel(a, b, t, 8) | channel(a, b, t, 0); };
 
 // What each is built of. deck: the surface one rides on; tint: its colours new and old, dirty and where the tyres go; body: what carries it, cast concrete, a frame of steel or timber, or a frame behind painted boards.
 const cast = { deck: 'slab', tint: [0xe2dfd8, 0xc8c4bb, 0x858075, 0x55514b], body: 'cast' };

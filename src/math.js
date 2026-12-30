@@ -1,6 +1,6 @@
 // Vectors, rotations and matrices: the few operations this game needs. The arithmetic order is fixed on purpose:
 // the physics must give the same ride, digit for digit, as it did when it was tuned.
-export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => (1 - t) * a + t * b;
 export const smoothstep = (x, lo, hi) => { if (x <= lo) return 0; if (x >= hi) return 1; x = (x - lo) / (hi - lo); return x * x * (3 - 2 * x); };
 /** Math.hypot of two numbers, to the last bit, at a fraction of its cost. */

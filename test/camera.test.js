@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CAMERAS, createCamera } from '../src/camera.js';
 import { Quaternion, Vector3 } from '../src/math.js';
 import { createBike, stepBike } from '../src/physics.js';
-import { CONTAINERS, heightAt, hidden } from '../src/world.js';
+import { CONTAINERS, contact, heightAt, hidden } from '../src/world.js';
 
 const store = { value: null, saved: null };
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => store.value, setItem: (key, value) => { store.saved = [key, value]; } } });
@@ -149,10 +149,44 @@ test('in the loop the camera turns over with the bike, stays inside and keeps it
   assert.ok(bike.crashed === null && low < -0.95 && most < 0.5, `${bike.crashed}, up ${low}, ${most} off the middle`);
 });
 
+test('a camera that keeps its distance does not go through the track of the loop', () => {
+  for (const mode of ['far', 'side']) {
+    const view = createCamera(), bike = createBike({ x: -82.2, z: -34, yaw: 0.16 }), head = { position: bike.pos, visible: true };
+    while (view.cycle() !== mode);
+    bike.speed = bike.sim.wheelSpeed = 16; bike.gear = 2; bike.vel.set(16 * Math.sin(0.16), 0, 16 * Math.cos(0.16));
+    for (let i = 0; i < 200; i++) {
+      stepBike(bike, { throttle: 0.5 }, 1 / 60); view.update(bike, head, 1 / 60);
+      const { x, y, z } = view.camera.position, { d } = contact(x, y, z, {});
+      assert.ok(d > 0.39, `${mode}: ${d} m from it at ${y}`);
+    }
+  }
+});
+
+test('after a fall from the top of the loop the picture is soon upright again', () => {
+  const view = createCamera(), bike = createBike({ x: 0, z: -60, yaw: 0 }), head = { position: bike.pos, visible: true }, { front, rear } = bike.wheels;
+  const after = (seconds) => { for (let i = 0; i < seconds * 60; i++) view.update(bike, head, 1 / 60); return new Vector3(0, 1, 0).applyQuaternion(view.camera.quaternion).y; };
+  after(0.1);
+  bike.pos.y = 9; bike.vel.set(0, 0, 12); front.on = rear.on = {};
+  for (let a = 0; a < 3.13; a += 0.05) { for (const { n } of [front, rear]) n.set(0, Math.cos(a), -Math.sin(a)); bike.F.set(0, Math.sin(a), Math.cos(a)); bike.vel.copy(bike.F).multiplyScalar(12); after(0.02); }
+  assert.ok(after(0.5) < -0.9, 'on its head with the bike');
+  front.on = rear.on = null; bike.crashed = 'looped out'; bike.ragdoll = { pos: bike.pos.clone() }; bike.pos.y = 0.5; bike.vel.set(0, 0, 0);
+  assert.ok(after(0.7) > 0, 'on its feet');
+});
+
 test('among the containers the camera comes closer instead of looking through steel', () => {
   const c = CONTAINERS.find((o) => o.x === 127), bike = createBike(), camera = createCamera();
   bike.pos.set(c.x, 0.65, c.z + c.halfU + 2); // just past its end, coming from it
   for (let i = 0; i < 120; i++) camera.update(bike, { visible: true, position: bike.pos }, 1 / 60);
   const { x, y, z } = camera.camera.position;
   assert.ok(!hidden(x, y, z) && z < bike.pos.z - 0.5, `${[x, y, z]}`);
+});
+
+test('turning round a wreck in the void the camera stays down there with it', () => {
+  const bike = createBike(), head = { visible: true, position: bike.pos };
+  bike.pos.set(3.5, -39.7, -90); bike.crashed = 'into the void'; bike.ragdoll = { pos: bike.pos.clone() }; // near a wall of the pit
+  for (const mode of CAMERAS.filter((m) => m !== 'trackside' && m !== 'helmet')) {
+    const view = createCamera(); while (view.cycle() !== mode);
+    let high = -40; for (let i = 0; i < 16 * 60; i++) { view.update(bike, head, 1 / 60); high = Math.max(high, view.camera.position.y); }
+    assert.ok(high < -15, `${mode}: up at ${high}`);
+  }
 });

@@ -1,7 +1,7 @@
 // What a tree is made of: a sheet with holes and four kinds of twigs, and two kinds of bark between them. See textures.js for what a recipe is.
 import { N } from '../noise.js';
 
-const { sin, cos, min, max, abs, floor, ceil, PI } = Math;
+const { sin, cos, min, max, abs, ceil, PI } = Math;
 /** Where each piece lies, in texels: left, top, width, height. The birch's twigs hang from the top, the branches of spruce and pine grow from the left; the bark's left to right is up the trunk. Above and below the bark is room, or it would show at the edges of the twigs from afar. */
 export const PIECES = { spruce: [0, 0, 256, 176], pine: [256, 0, 256, 176], birchBark: [0, 192, 256, 48], bark: [256, 192, 256, 48], birch: [0, 256, 256, 256], broad: [256, 256, 256, 256] };
 /** What a hole counts. In the smaller pictures of the sheet leaves and holes run together, and this keeps them above a half wherever a third is leaves: so a crown stays as dense from afar. */

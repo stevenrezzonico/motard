@@ -5,7 +5,7 @@ import { BONE_COUNT } from './bones.js';
 /** Fixed places, the same in every program: uniform blocks and texture units. A shader names its samplers like this and needs no more. */
 export const BLOCK = { Frame: 0, Surfaces: 1, Bones: 2, LastBones: 3, Shadows: 4 };
 export const UNIT = {
-  uDetail: 0, uArt: 1, uShadow: 2, uEnv: 3, uClouds: 4, uDot: 5,
+  uDetail: 0, uArt: 1, uShadow: 2, uEnv: 3, uClouds: 4,
   uEarly: 6, uDepth: 7, // early.js: normal and motion, depth
   uShade: 8, uMirror: 9, uShafts: 10, // ao.js, water.js, fog.js
   uScene: 11, uGlow: 12, uBlurred: 13, // the picture before any finishing, bloom.js, blur.js

@@ -1,4 +1,6 @@
 // Gamepad (standard mapping) and keyboard, merged into one InputState per frame.
+import { clamp } from './math.js';
+
 const STEER_DEADZONE = 0.12, STEER_CURVE = 1.4;
 const BODY_DEADZONE = 0.15, BODY_CURVE = 1.3; // right stick: the rider's body
 const BODY_GUARD = 0.27; // tan 15°: a thumb pushing straight drifts sideways by up to this much
@@ -9,8 +11,7 @@ const KEYS = { throttle: 'KeyW', frontBrake: 'KeyS', rearBrake: 'Space', clutch:
 // Units per second [press, release]. Buttons and keys are on/off, so ramps make them progressive.
 const RAMP = { steer: [3.5, 7], weight: [5, 7], sway: [5, 7], throttle: [2.2, 7], frontBrake: [1.5, 8], rearBrake: [3, 10] };
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-export const deadzone = (v, zone) => (Math.abs(v) <= zone ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - zone) / (1 - zone)));
+const deadzone = (v, zone) => (Math.abs(v) <= zone ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - zone) / (1 - zone)));
 const curve = (v, power) => Math.sign(v) * Math.abs(v) ** power;
 const larger = (a, b) => (Math.abs(b) > Math.abs(a) ? b : a);
 
@@ -92,6 +93,7 @@ export function createInput(busy = () => false) {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code) || busy()) return; // leave browser shortcuts and the menu alone
     e.preventDefault();
+    if (e.repeat && e.code === KEYS.pause) return; // still held from closing the menu, which it would open again
     down.add(e.code);
     if (!e.repeat) tapped.add(e.code);
   });

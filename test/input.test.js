@@ -185,3 +185,18 @@ test('the arrow keys move the rider and do not scroll the page', () => {
     read(1);
   }
 });
+
+test('Escape that is still held from closing the menu does not open it again; a new press does', () => {
+  const listeners = {}, press = (code, repeat = false) => listeners.keydown({ code, repeat, preventDefault() {} });
+  let shown = true;
+  globalThis.addEventListener = (type, listener) => { listeners[type] = listener; };
+  const read = createInput(() => shown);
+  delete globalThis.addEventListener;
+  press('Escape'); press('KeyW');
+  shown = false;
+  press('Escape', true); press('KeyW', true);
+  const { pause, throttle } = read(0.1);
+  assert.ok(!pause && throttle > 0, 'the throttle goes on');
+  listeners.keyup({ code: 'Escape' }); press('Escape');
+  assert.ok(read(0.1).pause && !read(0.1).pause);
+});

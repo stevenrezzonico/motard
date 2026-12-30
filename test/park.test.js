@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HOLES, LANES, PARK, VOID, along, inside, outline, spread } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { createStunts, updateStunts } from '../src/stunts.js';
-import { LOT, contact, heightAt, walls } from '../src/world.js';
+import { LOT, contact, heightAt, hidden, walls } from '../src/world.js';
 
 const { sin, cos, hypot, abs, min, max, PI } = Math, clamp = (v) => max(-1, min(1, v));
 const REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
@@ -42,6 +42,24 @@ test('every face of the park is felt where its profile says', () => {
     assert.ok(abs(c.d - 0.3) < 1e-6 && hypot(c.x - nx, c.y - ny, c.z - nz) < 1e-6 && c.on.name === p.name, `${p.name} at ${s} m: ${c.d}`);
     walls(x + 0.3 * nx, y + 0.3 * ny, z + 0.3 * nz, 0.29, () => assert.fail(`${p.name}: a wall where one rides, at ${s} m`));
   }
+});
+
+test('the backs, the sides and the rock of the park are solid', () => {
+  const hits = (x, y, z, r = 0.3) => { const all = []; walls(x, y, z, r, (nx, ny, nz, depth) => all.push([nx, ny, nz, depth])); return all; };
+  for (const p of PARK.filter((p) => p.thin)) for (const part of p.prims) for (let i = 1; i < 12; i++) {
+    const s = part.l * i / 12, { u, y, nu, ny } = along(part, s), w = p.slope * (part.s0 + s), n = [nu * p.sin, ny, nu * p.cos], b = p.thin + 0.1; // 10 cm behind the shell
+    if (y < 1) continue;
+    const found = hits(p.x + p.sin * u + p.cos * w - b * n[0], y - b * n[1], p.z + p.cos * u - p.sin * w - b * n[2]);
+    assert.ok(found.some((h) => abs(h[3] - 0.2) < 0.02 && h[0] * n[0] + h[1] * n[1] + h[2] * n[2] < -0.99), `${p.name} at ${s} m: ${JSON.stringify(found)}`);
+  }
+  for (const p of PARK.filter((p) => p.name === 'bank')) {
+    const r = p.r + p.out * (p.u1 + 0.1), [x, z] = p.out ? [p.x, p.z + r] : [p.x + p.sin * (p.u1 + 0.1), p.z + p.cos * (p.u1 + 0.1)];
+    assert.deepEqual([hits(x, 2, z).map((h) => h.map((v) => +v.toFixed(3) + 0)), hits(x, 5, z).length], [[[+p.sin.toFixed(3) + 0, 0, +p.cos.toFixed(3) + 0, 0.2]], 0]);
+  }
+  assert.ok(hidden(-77, 2, 68 + 9.5 + 5.6) && !hidden(-77, 5, 68 + 9.5 + 5.6), 'the camera does not look through the bank');
+  const { x0, z0, z1 } = HOLES.find((h) => h.cliff), z = (z0 + z1) / 2, [[nx, ny, nz, depth]] = hits(x0 + 0.1, -20, z);
+  assert.ok(nx === 1 && ny === 0 && nz === 0 && abs(depth - 0.2) < 1e-9 && !hits(x0 + 0.1, 0.5, z).length);
+  assert.ok(!hits(77, -2, 50).length && !hits(60, -2, 50).length, 'nothing in the bowl or behind it');
 });
 
 test('all of the park lies on the lot, clear of the start, and its holes are closed rings', () => {

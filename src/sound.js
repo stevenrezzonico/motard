@@ -1,19 +1,20 @@
 // Everything there is to hear, made from oscillators and noise. It only listens: nothing here changes the ride.
 import { clamp, smoothstep } from './math.js';
+import { contact } from './world.js';
 
 const { PI, abs, exp, hypot, max, min, random, sin, tanh } = Math;
 const IDLE = 1650, IDLING = 0.15; // 1/min, and bike.rpm there
 /** Engine speed to hear at bike.rpm = 1. Each gear is let a little higher than the last, so that the note climbs evenly with road speed and a single stays in its low, thumping range in town. */
 const ceiling = (gear) => 3300 + 1000 * gear;
-const STORE = 'motard-sound';
+const STORE = 'motard-sound', under = {}; // under: the surface nearest to the wreck
 
 /** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter; `gear` may lie between two while it changes. */
 export function soundOf(bike, clock, gear = bike.gear) {
-  const { rpm, sim, vel, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.z);
+  const { rpm, sim, vel, pos, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
   const cut = sim.shift > 0 || (rpm > 1.02 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
   const skid = (wheel) => (wheel.grounded && !crashed ? wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
-  const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && bike.pos.y < 1.2;
+  const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && contact(pos.x, pos.y, pos.z, under).d < 1.2;
   return {
     engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
     pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
@@ -32,7 +33,7 @@ function pulseWave(ctx) {
 }
 
 /** The sounds in any audio context, live or offline. `set` glides to what soundOf() returned, `hit` starts a single sound; `t` is the context's time. */
-export function createVoices(ctx, out) {
+function createVoices(ctx, out) {
   const make = (type, params, ...to) => { // a node with its parameters set, plugged into the ones after it
     const node = ctx[`create${type}`]();
     for (const [key, value] of Object.entries(params)) if (node[key]?.setValueAtTime) node[key].value = value; else node[key] = value;

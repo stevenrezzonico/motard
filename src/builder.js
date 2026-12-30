@@ -6,6 +6,8 @@ const { sin, cos, abs, sqrt, PI, min, max, hypot, pow, round, floor, sign, imul 
 export const TAU = PI * 2, rad = d => d * PI / 180;
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const mix = (a, b, t) => a + (b - a) * t;
+/** From one colour, 0xrrggbb, to another. */
+export const blend = (a, b, t) => { t = clamp(t, 0, 1); const part = (k) => mix(a >> k & 255, b >> k & 255, t) + 0.5 << k; return part(16) | part(8) | part(0); };
 export const sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

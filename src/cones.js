@@ -1,7 +1,7 @@
 // The loose cones, one bone each.
-import { band, blend, net, facets } from './barriers.js';
+import { band, net, facets } from './barriers.js';
 import { FIRST_CONE, bones, setBone } from './bones.js';
-import { Tr } from './builder.js';
+import { Tr, blend } from './builder.js';
 import { Matrix4 } from './math.js';
 import { rng } from './noise.js';
 import { CONE_HEIGHT } from './world.js';

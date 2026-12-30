@@ -1,13 +1,12 @@
 // The stunt playground as data plus exact contact queries. No DOM, no rendering.
 // Metres, Y up, yaw 0 faces +Z. Ground is y = 0. Ramps are 2D profiles (u forward, y up) extruded across their width.
 
-import { hypot } from './math.js';
-import { HOLES, PARK, POSTS, VOID, inside, parkContact, parkHeight, parkWalls, spread } from './park.js';
+import { clamp, hypot } from './math.js';
+import { HOLES, PARK, POSTS, VOID, inside, parkContact, parkHeight, parkWalls, spread, whole } from './park.js';
 
 export const LOT = 160; // half size of the square lot
-export const CORE = 80; // and of its middle, with the painted grid
+export const CORE = 80; // and of its middle: a yellow line goes round it, and the lanes of asphalt turn there
 const { sin, cos, abs, min, max, atan2, sqrt, PI } = Math;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 const seg = (u0, y0, u1, y1) => { const l = hypot(u1 - u0, y1 - y0); return { u0, y0, u1, y1, l, tu: (u1 - u0) / l, ty: (y1 - y0) / l }; };
 /** Concave face that starts flat at (0, 0) and curves up to `angle`. */
@@ -22,7 +21,7 @@ function feature(type, x, z, width, first, ...points) {
   }
   return { type, x, z, yaw: 0, sin: 0, cos: 1, width, prims, length: prims.at(-1).u1 };
 }
-const whole = (v) => (abs(v) < 1e-12 ? 0 : v); // a quarter turn is exact
+
 const turned = (yaw, f) => ({ ...f, yaw, sin: whole(sin(yaw)), cos: whole(cos(yaw)) });
 /** What a jump comes down on: a slope that starts high, with its back to the rider at z and `flat` metres of deck before it falls. */
 const landing = (x, z, width, height, flat, slope) => turned(PI, feature('landing', x, z + flat + slope, width, seg(0, 0, slope, height), ...(flat ? [[flat, height]] : [])));

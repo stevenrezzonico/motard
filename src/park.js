@@ -1,10 +1,10 @@
 // The stunt park: bowl, banked wall, loop, corkscrew, full pipe and the void, as data plus exact contact queries like those of world.js.
 // No DOM, no rendering. Every piece is a side profile (u forward, y up) of straight and curved parts, pulled sideways along a line or round a circle.
 // `thin` pieces are shells, ridden on the side the profile curves to; the others stand on the ground or line a hole in it.
-import { hypot } from './math.js';
+import { clamp, hypot } from './math.js';
 
 const { sin, cos, abs, min, max, atan2, sqrt, round, PI, sign } = Math;
-const DEG = PI / 180, TAU = 2 * PI, clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const DEG = PI / 180, TAU = 2 * PI;
 const SHELL = 0.12; // metres thick
 
 // ---- profiles ----
@@ -38,14 +38,14 @@ export function along(p, s) {
 const rise = (p, u) => (p.R ? p.cy - p.k * sqrt(max(0, p.R * p.R - (u - p.cu) ** 2)) : p.y0 + p.ty / p.tu * (u - p.u0));
 
 // ---- pieces ----
-const whole = (v) => (abs(v) < 1e-12 ? 0 : v); // a quarter turn is exact
+export const whole = (v) => (abs(v) < 1e-12 ? 0 : v); // a quarter turn is exact
 /**
  * straight: `yaw` is the way along u, from (x, z); round: r and out: u = 0 is a circle of radius r about (x, z), u grows away from the middle (out 1) or towards it (-1), and yaw is the direction of the middle of the piece.
  * width: across, in metres; round pieces measure it on that circle. slope: a strip that drifts sideways, metres per metre of profile.
  */
 function piece(name, x, z, yaw, width, prims, more) {
   const last = prims.at(-1), end = { ...along(last, last.l) }, first = { ...along(prims[0], 0) };
-  return { name, x, z, yaw, sin: whole(sin(yaw)), cos: whole(cos(yaw)), width, prims, long: last.s0 + last.l, u0: first.u, u1: end.u, y0: first.y, y1: end.y, r: 0, out: 0, slope: 0, thin: 0, base: 0, ...more };
+  return { name, x, z, yaw, sin: whole(sin(yaw)), cos: whole(cos(yaw)), width, prims, long: last.s0 + last.l, u0: first.u, u1: end.u, y0: first.y, y1: end.y, r: 0, out: 0, slope: 0, thin: 0, ...more };
 }
 
 // ---- the bowl: a bean of two round ends, a straight side and a bulge between them ----
@@ -53,13 +53,13 @@ const BOWL = { x: 77, z: 50, R: 5, steep: 70 * DEG, round: 14, apart: 11, bulge:
 const foot = BOWL.R * sin(BOWL.steep), deep = BOWL.R * (1 - cos(BOWL.steep));
 const bulgeX = sqrt((BOWL.round + BOWL.bulge) ** 2 - BOWL.apart ** 2), turnAt = atan2(BOWL.apart, bulgeX); // the bulge touches both ends there
 const wall = () => profile(0, -deep, 0, [BOWL.R, BOWL.steep]);
-const round_ = (x, z, r, out, yaw, angle, name = 'bowl') => piece(name, x, z, yaw, angle * r, wall(), { r, out, base: -deep });
+const round_ = (x, z, r, out, yaw, angle, name = 'bowl') => piece(name, x, z, yaw, angle * r, wall(), { r, out });
 const bowl = () => {
   const { x, z, round: r, apart, bulge } = BOWL, inner = r - foot, lap = 1e-4; // the parts lap over a hair, so that no wheel finds a slit
   return [
     // each end goes from the straight side, which faces -x, round to where the bulge begins
     ...[1, -1].map((s) => round_(x, z + s * apart, inner, 1, s > 0 ? turnAt / 2 : PI - turnAt / 2, PI + turnAt + lap)),
-    piece('bowl', x - inner, z, -PI / 2, 2 * apart + lap, wall(), { base: -deep }),
+    piece('bowl', x - inner, z, -PI / 2, 2 * apart + lap, wall()),
     round_(x + bulgeX, z, bulge + foot, -1, -PI / 2, 2 * turnAt + lap),
   ];
 };
@@ -117,10 +117,9 @@ export const HOLES = [
   ...VOID.pits.map(([z0, z1]) => ({ name: 'void', floor: -VOID.depth, cliff: true, outline: [[VOID.x0, z0], [VOID.x0, z1], [VOID.x1, z1], [VOID.x1, z0]].map(([x, z], i, all) => edge(x, z, ...all[(i + 1) % 4])) })),
 ];
 for (const h of HOLES) { // the box round it
-  const xs = h.outline.flatMap((e) => (e.r ? [e.x - e.r, e.x + e.r] : [e.x, e.x + e.tx * e.l])), zs = h.outline.flatMap((e) => (e.r ? [e.z - e.r, e.z + e.r] : [e.z, e.z + e.tz * e.l]));
-  const bulging = h.outline.filter((e) => e.r && e.out < 0), some = h.outline.filter((e) => !(e.r && e.out < 0)); // a bulge lies between other edges
-  const all = bulging.length ? [some.flatMap((e) => (e.r ? [e.x - e.r, e.x + e.r] : [e.x, e.x + e.tx * e.l])), some.flatMap((e) => (e.r ? [e.z - e.r, e.z + e.r] : [e.z, e.z + e.tz * e.l]))] : [xs, zs];
-  Object.assign(h, { x0: min(...all[0]), x1: max(...all[0]), z0: min(...all[1]), z1: max(...all[1]) });
+  const edges = h.outline.filter((e) => !(e.out < 0)); // a bulge lies between the others
+  const xs = edges.flatMap((e) => (e.r ? [e.x - e.r, e.x + e.r] : [e.x, e.x + e.tx * e.l])), zs = edges.flatMap((e) => (e.r ? [e.z - e.r, e.z + e.r] : [e.z, e.z + e.tz * e.l]));
+  Object.assign(h, { x0: min(...xs), x1: max(...xs), z0: min(...zs), z1: max(...zs) });
 }
 /**
  * The edge of a hole as a closed ring of points [x, z, and the way out of it], `grow` metres outside of it: always the same number of them, so that rings next to each other fit together.
@@ -153,7 +152,7 @@ export function inside(h, x, z) {
     let d, ix, iz;
     if (e.r) {
       const far = hypot(dx, dz) || 1e-9;
-      if (e.half < PI && abs(round((atan2(dx, dz) - e.yaw) / TAU) * TAU - (atan2(dx, dz) - e.yaw)) > e.half + 1e-6) continue;
+      if (abs(round((atan2(dx, dz) - e.yaw) / TAU) * TAU - (atan2(dx, dz) - e.yaw)) > e.half + 1e-6) continue;
       d = e.out * (e.r - far); ix = -e.out * dx / far; iz = -e.out * dz / far;
     } else {
       const t = dx * e.tx + dz * e.tz;
@@ -269,13 +268,11 @@ export function parkWalls({ holes, pieces }, x, y, z, r, hit) {
       }
       continue;
     }
-    if (p.base < 0 && !p.front) continue; // the wall of a bowl has nothing behind it
     const half = p.width / 2, sx = SX, sz = SZ, v = V, u = U;
-    if (u < p.u0 - (p.front ? r : 0) || u > p.u1 + r || abs(v) > half + r) continue;
+    if (u < p.u0 || u > p.u1 + r || abs(v) > half + r) continue;
     U = clamp(u, p.u0, p.u1); V = 0;
-    if (top(p) < y + 0.1 || y < p.base) continue;
-    const side = half + r - abs(v), back = p.u1 + r - u, front = p.front ? u - p.u0 + r : Infinity;
-    if (side <= back && side <= front) hit(sign(v) * sz, 0, -sign(v) * sx, side);
-    else if (back < front) hit(sx, 0, sz, back); else hit(-sx, 0, -sz, front);
+    if (top(p) < y + 0.1 || y < 0) continue; // the wall of the bowl has only earth behind it
+    const side = half + r - abs(v), back = p.u1 + r - u;
+    if (side <= back) hit(sign(v) * sz, 0, -sign(v) * sx, side); else hit(sx, 0, sz, back);
   }
 }
