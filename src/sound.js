@@ -79,22 +79,22 @@ function createVoices(ctx, out) {
   const burst = (type, frequency, Q, level, time, t, to = all) => { const n = make('BufferSource', { buffer }), f = filter(type, frequency, Q); n.connect(f); once(f, level, time, t, to); n.start(t, random() * 1.5, time); };
 
   return {
-    set(s, t) {
+    set(s, t) { // the engine leads: everything else stays below it, by ear
       glide(pulse.frequency, s.fire, t, 0.015); glide(engine.gain, 0.95 * s.engine, t, 0.012);
       glide(tone.frequency, 650 + 900 * min(1, s.fire / 92) + 5200 * s.load, t); glide(rushing.gain, 0.25 + 0.9 * s.load, t); glide(drive.gain, 0.55 + 0.75 * s.load, t);
-      glide(skid.gain, 0.3 * s.skid, t, 0.05); for (const { tune, node } of tones) glide(node.frequency, s.whine * tune, t, 0.06); glide(howl.frequency, s.whine * 1.6, t, 0.06);
-      glide(roll.gain, 0.45 * s.roll, t); glide(hum.frequency, 120 + 420 * s.roll, t);
-      glide(wash.gain, 0.5 * s.wash, t, 0.05);
-      glide(wind.gain, 0.4 * s.wind, t, 0.1); glide(air.frequency, 320 + 600 * s.wind, t, 0.1);
-      glide(scrape.gain, 1.1 * s.scrape, t, 0.02);
+      glide(skid.gain, 0.055 * s.skid, t, 0.05); for (const { tune, node } of tones) glide(node.frequency, s.whine * tune, t, 0.06); glide(howl.frequency, s.whine * 1.6, t, 0.06);
+      glide(roll.gain, 0.08 * s.roll, t); glide(hum.frequency, 120 + 420 * s.roll, t);
+      glide(wash.gain, 0.05 * s.wash, t, 0.05);
+      glide(wind.gain, 0.1 * s.wind, t, 0.1); glide(air.frequency, 320 + 600 * s.wind, t, 0.1);
+      glide(scrape.gain, 0.085 * s.scrape, t, 0.02);
     },
     hit(kind, level, t) {
       if (kind === 'pop') burst('bandpass', 260 + 500 * random(), 0.9, 2.6 * level, 0.05 + 0.05 * random(), t, pipe);
-      if (kind === 'land') { thud(115, 42, 0.9 * level, 0.22, t); burst('lowpass', 700, 0.5, 0.6 * level, 0.12, t); }
-      if (kind === 'cone') { thud(340, 170, 0.4 * level, 0.1, t); burst('bandpass', 1100, 1.2, 0.6 * level, 0.07, t); }
+      if (kind === 'land') { thud(115, 42, 0.28 * level, 0.22, t); burst('lowpass', 700, 0.5, 0.18 * level, 0.12, t); }
+      if (kind === 'cone') { thud(340, 170, 0.18 * level, 0.1, t); burst('bandpass', 1100, 1.2, 0.27 * level, 0.07, t); }
       if (kind === 'crash') {
-        thud(90, 32, 1.1 * level, 0.4, t); burst('lowpass', 1300, 0.4, 1.1 * level, 0.4, t);
-        for (let i = 0; i < 8; i++) burst('bandpass', 700 + 3000 * random(), 14, 2.4 * level * random(), 0.1 + 0.2 * random(), t + 0.03 + 0.09 * i * random() + 0.05 * i);
+        thud(90, 32, 0.32 * level, 0.4, t); burst('lowpass', 1300, 0.4, 0.32 * level, 0.4, t);
+        for (let i = 0; i < 8; i++) burst('bandpass', 700 + 3000 * random(), 14, 0.7 * level * random(), 0.1 + 0.2 * random(), t + 0.03 + 0.09 * i * random() + 0.05 * i);
       }
     },
   };
