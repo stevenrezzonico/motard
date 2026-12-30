@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
+import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING, wreck } from '../src/physics.js';
 import { Quaternion, Vector3 } from '../src/math.js';
 import { createCones, FEATURES, heightAt, LOT } from '../src/world.js';
 import { createInputState, mapInput } from '../src/input.js';
@@ -562,11 +562,24 @@ test('a crashed bike and rider come to rest above the ground', () => {
   for (let i = 0; i < 120 * 8; i++) stepBike(bike, {}, DT);
   assert.ok(bike.vel.length() < 0.3 && bike.ragdoll.vel.length() < 0.3, `${bike.vel.length()} ${bike.ragdoll.vel.length()}`);
   assert.ok(bike.pos.y > 0.05 && bike.ragdoll.pos.y > 0.05);
-  const { bike: flipped } = ride(4, () => ({ frontBrake: 1, weight: 1 }), { speed: 12 }), { pos, quat } = flipped.ragdoll;
-  for (let i = 0; i < 120 * 5; i++) stepBike(flipped, {}, DT);
-  for (const [part, ...at] of [['chin', 0, 0.67, 0.2], ['peak of the helmet', 0, 0.8, 0.32], ['right knee', -0.38, -0.24, 0.25], ['left knee', 0.29, -0.35, 0.2]]) {
-    const y = pos.y + new Vector3(...at).applyQuaternion(quat).y;
-    assert.ok(y > -0.04, `${flipped.crashed}: the ${part} lies ${y} m deep`);
+});
+
+test('at a wall the rider flies on into it while the bike bounces back, and neither gets through', () => {
+  const { bike } = ride(6, () => ({}), { speed: 15, at: { x: 104, z: 130, yaw: 0 } }), { ragdoll } = bike;
+  assert.ok(bike.crashed === 'hit a wall' && bike.vel.z < -1 && ragdoll.vel.z > 9, `${bike.crashed}: the bike at ${bike.vel.z} m/s, the rider at ${ragdoll.vel.z}`);
+  for (let i = 0; i < 120 * 6; i++) { stepBike(bike, {}, DT); assert.ok(Math.max(bike.pos.z, ragdoll.pos.z) < 160); }
+  assert.ok(ragdoll.vel.length() < 0.3 && ragdoll.pos.y < 0.3, `${ragdoll.vel.length()} m/s, ${ragdoll.pos.y} m up`);
+});
+
+test('a wreck does not lie inside its rider', () => {
+  for (const [name, speed, input] of [['over the bars', 14, () => ({ frontBrake: 1, weight: 1 })], ['tipped over', 5, (b) => ({ throttle: b.pitch < 0.8 ? 1 : 0, weight: -1, sway: b.pitch > 0.5 ? 1 : 0 })]]) {
+    const { bike } = ride(9, input, { speed }), { pos, quat } = bike.ragdoll;
+    assert.equal(bike.crashed, name);
+    for (let i = 0; i < 120 * 6; i++) stepBike(bike, {}, DT);
+    for (const up of [-0.22, 0, 0.2]) { // hips, belly, chest
+      const at = new Vector3(0, up, 0).applyQuaternion(quat).add(pos);
+      wreck(bike, at.x, at.y, at.z, 0.1, (x, y, z, depth) => assert.ok(depth < 0.04, `${name}: ${depth} m into the bike, ${up} m up the back`));
+    }
   }
 });
 
@@ -621,7 +634,7 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0 }; // some of them run through puddles, which were only looks then
-  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back. Change them only together with a deliberate retune.
+  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
       [-0.048513234, 0.313644875, -37.798038989, -0.462735478, -0.67445731, 0.382839444, 0.429438208, 1.295621799, 0.02667354]],
@@ -632,7 +645,7 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
       [-13.705350377, 0.568386319, -30.893233737, -0.147691557, -0.605165543, 0.195983312, 0.757332431, 7.552438398, 0.232053792]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
-      [23.425034536, 0.470994582, 10.232109212, -0.824842599, -0.541828917, -0.130899689, 0.094453071, 4.440045124, 0.305499444]],
+      [23.84522467, 0.314121707, 10.649192577, -0.671625719, -0.632798723, 0.173578108, 0.344028066, 4.78932969, 0.305499444]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
       [30.849608916, 0.303698978, 37.829153117, 0.036778941, 0.200662659, 0.678603615, 0.705605372, 0.003938682, 0.00076214]],
   ];

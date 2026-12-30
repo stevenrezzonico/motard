@@ -182,7 +182,7 @@ function crash(bike, reason) {
   if (bike.crashed) return;
   const { pos, vel, quat, w, U, R } = bike, side = sign(bike.lean) || 1;
   Object.assign(bike, { crashed: reason, crashTime: 0, wheelie: false, stoppie: false, scrape: false, air: null, throttle: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 } });
-  const ragdoll = { pos: pos.clone().addScaledVector(U, 0.55), vel: vel.clone(), quat: quat.clone(), w: w.clone() };
+  const seat = tmp.copy(U).multiplyScalar(0.55 + BELLY), ragdoll = { pos: pos.clone().add(seat), vel: vel.clone().add(tmp2.crossVectors(w, seat)), quat: quat.clone(), w: w.clone() }; // thrown off the way the seat was moving
   if (reason === 'highside') { // the bike snaps upright and throws the rider over the outside
     ragdoll.vel.addScaledVector(R, -side * 2.5).y += 4;
     ragdoll.w.addScaledVector(bike.F, -side * 5);
@@ -191,7 +191,7 @@ function crash(bike, reason) {
   } else if (reason === 'lowside') {
     w.addScaledVector(bike.F, side * 2.5);
     ragdoll.vel.multiplyScalar(0.95);
-  } else ragdoll.vel.y += 1;
+  }
   bike.ragdoll = ragdoll;
   bike.events.push({ type: 'crash', reason });
 }
@@ -695,10 +695,11 @@ function bump(x, y, z, depth) {
   const into = -vel.dot(wall.set(x, y, z));
   pos.addScaledVector(wall, depth);
   if (into <= 0) return;
-  if (into > 5) { // hits hard: bounce back off it and go down
+  if (into > 5) { // hits hard: the rider flies on, the bike bounces back off it and goes down
+    crash(bumped, 'hit a wall');
     vel.addScaledVector(wall, into * 1.25);
     w.add(tmp.crossVectors(arm, wall).multiplyScalar(into / 0.8));
-    return crash(bumped, 'hit a wall');
+    return;
   }
   vel.addScaledVector(wall, into);
   rates.turn -= clamp(tmp.crossVectors(arm, wall).y * into * 1.5, -2, 2); // scraping along turns the bike away
@@ -715,9 +716,10 @@ const BIKE_BODY = {
     [0, 0.35, -0.95, 0.05], [0.14, 0.28, 0.25, 0.06], [-0.14, 0.28, 0.25, 0.06],
   ),
 };
-const RIDER_BODY = {
+export const BELLY = 0.22; // the thrown rider turns about this point of the back, up from the hips
+const RIDER_BODY = { // helmet and trunk, up from the hips: rider.js hangs the arms and legs on it
   inertia: 0.16, friction: 0.7, bounce: 0.1,
-  points: points([0, 0.75, 0.03, 0.13], [0, 0.67, 0.13, 0.13], [0, 0.79, 0.29, 0.04], [0, 0, 0, 0.13], [0, 0.4, 0, 0.14], [0.5, 0.45, 0.1, 0.06], [-0.5, 0.3, 0.1, 0.06], [0.2, -0.75, 0, 0.07], [-0.25, -0.6, 0.1, 0.07], [0.29, -0.35, 0.16, 0.07], [-0.38, -0.24, 0.22, 0.07]), // head, chin, peak of the helmet, hip, back, hands, feet, knees
+  points: points([0, 0.73, 0.04, 0.14], [0.2, 0.45, 0, 0.09], [-0.2, 0.45, 0, 0.09], [0, 0.35, 0.02, 0.13], [0, 0.18, 0, 0.12], [0.1, 0, 0, 0.12], [-0.1, 0, 0, 0.12]).map((p) => ({ ...p, y: p.y - BELLY })),
 };
 const CONE_BODY = {
   inertia: 0.02, friction: 0.6, bounce: 0.25,
@@ -776,10 +778,46 @@ function touch(x, y, z, depth, tire = false) {
   if (slip > 1e-4) impulse(b, ft.divideScalar(-slip), min(grip * j, slip / yieldAt(ft, inertia)), inertia);
 }
 
+const SLAB = { x: 0.1, low: -0.62, high: 0.3, z: 1 }; // the bike without its bars, for the rider to hit
+const slabQuat = new Quaternion(), slabAt = V();
+/** The wreck against a sphere: calls hit(nx, ny, nz, depth) if they overlap. */
+export function wreck({ pos, quat }, x, y, z, r, hit) {
+  const p = slabAt.set(x, y, z).sub(pos).applyQuaternion(slabQuat.copy(quat).invert());
+  const side = SLAB.x - abs(p.x), top = SLAB.high - p.y, way = sign(p.x) || 1;
+  p.set(p.x - clamp(p.x, -SLAB.x, SLAB.x), p.y - clamp(p.y, SLAB.low, SLAB.high), p.z - clamp(p.z, -SLAB.z, SLAB.z));
+  const far = p.length();
+  if (far >= r) return;
+  if (far > 1e-4) p.divideScalar(far); else if (top < side) p.set(0, 1, 0); else p.set(way, 0, 0); // inside it: out of the nearest face
+  p.applyQuaternion(quat);
+  hit(p.x, p.y, p.z, r - far + (far > 1e-4 ? 0 : min(side, top)));
+}
+
+const BIKE_YIELD = 0.6; // the rider's weight against the bike's
+let falling, pinned; // the bike `shove` is about, and whether the rider is on the ground
+/** The rider's point `fr` against the wreck. In the air the rider alone gives way, on the ground the bike comes to lie on the body. */
+function shove(x, y, z, depth) {
+  const { ragdoll, pos, vel, w } = falling, gives = pinned ? BIKE_YIELD : 0;
+  fn.set(x, y, z);
+  addTo(ragdoll.pos, fn, 0.3 * depth); if (pinned) addTo(pos, fn, -0.2 * depth);
+  const from = slabAt.copy(ragdoll.pos).add(fr).sub(pos);
+  const vn = fv.crossVectors(ragdoll.w, fr).add(ragdoll.vel).sub(fw.crossVectors(w, from)).sub(vel).dot(fn);
+  if (vn >= 0) return;
+  const j = -1.1 * vn / (yieldAt(fn, RIDER_BODY.inertia) + gives * (1 + fw.crossVectors(from, fn).lengthSq() / BIKE_BODY.inertia));
+  impulse(ragdoll, fn, j, RIDER_BODY.inertia);
+  fr.copy(from);
+  if (pinned) impulse(falling, fn, -j * gives, BIKE_BODY.inertia);
+}
+
 function tumbling(bike, dt, last) {
   bike.crashTime += dt;
   freeBody(bike, BIKE_BODY, dt);
   freeBody(bike.ragdoll, RIDER_BODY, dt);
+  falling = bike; pinned = contact(bike.ragdoll.pos.x, bike.ragdoll.pos.y, bike.ragdoll.pos.z, c).d < 0.35;
+  for (const { x, y, z, r } of RIDER_BODY.points) {
+    fr.set(x, y, z).applyQuaternion(bike.ragdoll.quat);
+    const { pos } = bike.ragdoll;
+    wreck(bike, pos.x + fr.x, pos.y + fr.y, pos.z + fr.z, r, shove);
+  }
   limp(bike.wheels.front, dt);
   limp(bike.wheels.rear, dt);
   spinWheels(bike, dt);

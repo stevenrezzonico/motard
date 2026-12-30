@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { createRider } from '../src/rider.js';
 import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
-import { createBike, stepBike, TUNING, RAKE } from '../src/physics.js';
+import { createBike, stepBike, TUNING, RAKE, BELLY } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
 import { SURFACE } from '../src/look.js';
@@ -141,7 +141,7 @@ test('a real crash throws the rider off without breaking a joint', () => {
       assert.ok(Math.abs(knee(s).distanceTo(origin(`foot${s}`)) - 0.43) < 1e-4);
     }
   }
-  assert.ok(origin('pelvis').distanceTo(bike.ragdoll.pos) < 0.01);
+  assert.ok(origin('pelvis').distanceTo(new Vector3(0, -BELLY, 0).applyQuaternion(bike.ragdoll.quat).add(bike.ragdoll.pos)) < 0.01);
   assert.ok(Math.max(...misses(bike, chassis)) > 0.3);
 });
 
@@ -181,5 +181,31 @@ test('the finished rider: faces outwards, one skin round the waist, number on th
       over++; assert.ok(s < 0, `the panel covers the name by ${s} m at ${p.x}, ${p.y}`);
     }
     assert.ok(over > 50, `${over} points of the name over the panel`);
+  }
+});
+
+test('after a fall the rider lies on the ground: nothing hangs in the air or sinks in, on the way down neither, at any picture rate', () => {
+  for (const hz of [25, 60, 144]) for (const [name, speed, controls] of [
+    ['over the bars', 14, () => ({ frontBrake: 1, weight: 1 })],
+    ['looped out', 4, (t) => ({ throttle: 1, weight: -1, clutch: t < 0.3 ? 1 : 0 })],
+    ['lowside', 18, (t) => ({ steer: 0.9, frontBrake: t > 0.6 ? 1 : 0, sway: 1 })],
+    ['lowside', 18, (t) => ({ steer: -0.9, frontBrake: t > 0.6 ? 1 : 0, sway: -1 })],
+  ]) {
+    const bike = createBike({ x: 0, z: -60, yaw: 0 }), rider = createRider(), chassis = new Matrix4(), parts = {};
+    bike.vel.set(0, 0, speed); bike.speed = bike.sim.wheelSpeed = speed; bike.gear = 2;
+    for (let t = 0; bike.crashTime < 6; t += 1 / hz) {
+      assert.ok(t < 20, 'never crashed');
+      stepBike(bike, bike.crashed ? {} : controls(t), 1 / hz);
+      chassis.compose(bike.pos, bike.quat);
+      rider.update(bike, 1 / hz, -bike.steerAngle, chassis);
+      if (bike.crashTime < 0.2) continue;
+      for (const s of ['L', 'R']) { parts[`hand${s}`] = origin(`hand${s}`); parts[`ankle${s}`] = origin(`foot${s}`); parts[`knee${s}`] = knee(s); }
+      for (const [part, up, out] of [['chin', 0, 0.14], ['peak', 0.13, 0.24]]) parts[part] = new Vector3(0, up, out).applyQuaternion(rider.head.quaternion).add(rider.head.position);
+      for (const [part, { y }] of Object.entries(parts)) assert.ok(y > (part === 'peak' ? -0.16 : -0.07), // in a roll the head takes a moment to turn over
+        `${name}, ${bike.crashTime.toFixed(2)} s: the ${part} is ${y} m deep`);
+    }
+    assert.equal(bike.crashed, name);
+    for (const part of ['handL', 'handR', 'ankleL', 'ankleR']) assert.ok(parts[part].y < 0.15, `${name} at ${hz} Hz: ${part} ${parts[part].y} m up`);
+    assert.ok(origin('pelvis').y < 0.2 && origin('torso').y < 0.25 && Math.min(parts.chin.y, parts.peak.y) > -0.04, name);
   }
 });
