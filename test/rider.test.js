@@ -98,6 +98,34 @@ test('in a wheelie and a stoppie the rider looks where the bike goes, not at the
   }
 });
 
+test('no elbow and no look jumps from one picture to the next: a burnout with the body in and out, a kicker, crashes', () => {
+  for (const [name, start, speed, controls, seconds] of [
+    ['burnout', {}, 0, (t) => ({ frontBrake: 1, throttle: 1, steer: 1, sway: t % 2 > 1 ? 1 : 0 }), 6],
+    ['kicker', { x: -98, z: -120 }, 11, () => ({ throttle: 0.3 }), 1.6],
+    ['over the bars', {}, 12, () => ({ frontBrake: 1, weight: 1 }), 4],
+    ['lowside', {}, 16, (t) => ({ frontBrake: t > 1 ? 1 : 0, steer: 1, sway: -1 }), 4],
+  ]) {
+    const bike = createBike({ x: 0, z: 0, yaw: 0, ...start }), rider = createRider(), chassis = new Matrix4();
+    let before;
+    bike.vel.set(0, 0, speed); bike.speed = bike.sim.wheelSpeed = speed;
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      const was = bike.crashed;
+      stepBike(bike, controls(t), 1 / 60);
+      chassis.compose(bike.pos, bike.quat);
+      rider.update(bike, 1 / 60, -bike.steerAngle, chassis);
+      const { pos, quat } = bike.crashed ? bike.ragdoll : bike, back = quat.clone().invert();
+      const elbows = ['L', 'R'].map((s) => { const o = BONE[`upperArm${s}`] * 12; return new Vector3(bones[o + 1], bones[o + 5], bones[o + 9]).multiplyScalar(UPPER_ARM).add(origin(`upperArm${s}`)).sub(pos).applyQuaternion(back); });
+      const eyes = new Vector3(0, 0, 1).applyQuaternion(rider.head.quaternion).applyQuaternion(back);
+      if (before && was === bike.crashed && !(bike.crashTime < 0.2 && was)) { // for that long the crash carries the rider from the bike into the air
+        const far = Math.max(...elbows.map((e, i) => e.distanceTo(before.elbows[i]))), turn = eyes.distanceTo(before.eyes);
+        assert.ok(far < 0.12 && turn < 0.3, `${name} at ${t.toFixed(2)} s: an elbow moves ${far} m, the look ${turn} rad`);
+      }
+      before = { elbows, eyes };
+    }
+    assert.equal(!!bike.crashed, seconds === 4, name);
+  }
+});
+
 test('a real crash throws the rider off without breaking a joint', () => {
   const bike = createBike(), rider = createRider(), chassis = new Matrix4();
   for (let i = 0, after = 0; after < 120; i++) {

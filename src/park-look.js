@@ -49,8 +49,9 @@ export function addPark(g, { fine }) {
   /** What a shell shows from behind and at its edges. */
   function shell(p, surface, color, edge) {
     const ss = rows(p), w = half(p), across = [p.cos, 0, -p.sin];
-    g.casts(false); // its face does
-    sheet(surface, ss.length - 1, 1, (i, j) => { const [q, n] = at(p, ss[i], j ? w : -w, -p.thin); return [q, n.map((x) => -x), worn(color, q[0] + q[1], q[2]), 0.45 + 0.3 * max(0, -n[1])]; });
+    sheet(surface, ss.length - 1, 1, // casts a shadow, as the face does: the sun shines on one or the other
+      (i, j) => { const [q, n] = at(p, ss[i], j ? w : -w, -p.thin); return [q, n.map((x) => -x), worn(color, q[0] + q[1], q[2]), 0.45 + 0.3 * max(0, -n[1])]; });
+    g.casts(false);
     for (const k of [-1, 1]) sheet(surface, ss.length - 1, 1, (i, j) => { const q = at(p, ss[i], k * w, j ? -p.thin : 0)[0]; return [j ? q : raised(q), across.map((x) => x * k), edge, 0.8]; });
     for (const [row, k] of [[ss[0], -1], [ss.at(-1), 1]]) sheet(surface, 1, 1, (i, j) => { const [q, n] = at(p, row, j ? w : -w, i ? -p.thin : 0), way = [n[1] * p.sin * k, 0, n[1] * p.cos * k]; way[1] = -k * (n[0] * p.sin + n[2] * p.cos); return [i ? q : raised(q), way, edge, 0.8]; });
     g.casts(true);
@@ -109,7 +110,7 @@ export function addPark(g, { fine }) {
   const cork = PARK.find((p) => p.name === 'corkscrew'), R = cork.prims[0].R, hoop = R + cork.thin + 0.2, from = acos(R / hoop), turns = fine ? 36 : 16;
   for (const x of [7, 14.5, 22, 29.5, 37].map((k) => cork.x + k)) {
     tube(steps(from, 2 * PI - from, turns).map((t) => [x, R - hoop * cos(t), cork.z - hoop * sin(t)]), 0.1, 'container', PAINT.corkscrew, fine ? 6 : 4);
-    for (const k of [-1, 1]) block(x, cork.z + k * (hoop * sin(from) + 0.25), 0.7, 0.9, 0.3);
+    for (const k of [-1, 1]) block(x, cork.z + k * (hoop * sin(from) + 0.25), 0.7, 0.9, 0.25); // FEET of park.js
   }
   for (const p of PARK) if (p.name === 'board') { // held from below, by the wall of the void
     const ss = rows(p), w = half(p) - 0.35, tip = ss[round(ss.length * 0.7)], root = ss[0];
@@ -154,6 +155,11 @@ export function addPark(g, { fine }) {
   sheet('slab', 2, round_, (i, j) => { const [x, z] = decks[i][j]; return [[x, 0, z], [0, 1, 0], worn(i ? 0xcfd2cc : CAST, x, z, 0.8)]; }, true);
   tube([...rim, rim[0]].map(([x, z]) => [x, -0.02, z]), 0.05, 'concrete', 0xc9ccc4, fine ? 8 : 4); // coping
   g.set(mat('plate', 0x4a4d4e)).in(aim([-137, 0.004 - POOL.deep, 54], [0, 1, 0]), () => g.lathe([[0.16, 0], [0, 0]], fine ? 16 : 8)); // the drain
+
+  // Only what faces the sun throws a shadow, and no wall of a pit on the sun's side does. A curtain in the ground behind the edges throws it: nobody sees it.
+  g.casts(true);
+  for (const pit of HOLES) { const edge = outline(pit, 0.02); sheet('concrete', 1, edge.length, (i, j) => { const [x, z, ox, oz] = edge[j]; return [[x, i ? pit.floor : 0, z], [ox, 0, oz], BLACK]; }, true); }
+  g.casts(false);
 
   // ---- the void: a kerb, the layers of the road, then rock, into the dark ----
   const depths = [0, 0.3, 0.31, 0.8, 0.82, ...steps(2, VOID.depth, fine ? 16 : 6)];

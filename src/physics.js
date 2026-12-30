@@ -4,6 +4,7 @@
 // Orientation is always a quaternion, so flips and steep faces have no singular angles.
 import { Vector3, Quaternion, hypot } from './math.js';
 import { wetness } from './detail/puddles.js';
+import { DEEPEST } from './park.js';
 import { contact, walls, SPAWN } from './world.js';
 
 export const WHEELBASE = 1.48, WHEEL_RADIUS = 0.31, COM_HEIGHT = 0.65, SUSPENSION_TRAVEL = 0.25;
@@ -341,7 +342,7 @@ function ground(bike, T, riderMove, dt) {
 
   let drive = engine(bike, T, v, dt), frontForce = inp.front * T.frontBrake, rearForce = inp.rear * T.rearBrake;
   // At a standstill, letting go of the front brake and pulling it again walks the bike backwards.
-  if (speed > 0.8 || inp.throttle > 0.05) { sim.reverse = false; sim.freshBrake = false; }
+  if (v > 0.8 || v < (sim.reverse ? -2 : -0.8) || inp.throttle > 0.05) { sim.reverse = false; sim.freshBrake = false; }
   else if (inp.front < 0.1) { sim.freshBrake = true; sim.reverse = false; }
   else if (sim.freshBrake) sim.reverse = true;
   if (sim.reverse) {
@@ -441,7 +442,9 @@ function ground(bike, T, riderMove, dt) {
     const k = share(hypot(sx, sy)), swivel = onFront ? tilted : 0, travel = 1 / max(flat, 0.01), rolls = 1 - swivel * (1 - speed * travel);
     const force = sy * k * sideLimit * (1 - swivel) - swivel * abs(sx) * share(abs(sx)) * lengthways * side * travel;
     frontSide = force;
-    push(bike, front, sx * k * lengthways * rolls, force, T, dt);
+    // Steered, it pushes square to itself and not to the frame: that holds the bike back by as much as the sideways push would speed it up.
+    const holds = (1 - hold) * max(0, force * (side + rates.turn * front.arm.dot(front.t))) / max(speed, 1) * sign(v);
+    push(bike, front, sx * k * lengthways * rolls - holds, force, T, dt);
     rates.turn += (1 - hold) * (force - rearSide) * HALF / YAW_INERTIA * dt + donut * (T.donutSpin * stick * clamp(T.lazyDonut + (1 - T.lazyDonut) * inside, 0, 1) - rates.turn) * 6 * dt;
     const over = max(0, hypot(sx, corner / wetFront) - 1);
     front.slip = clamp(over, 0, 1);
@@ -705,7 +708,7 @@ const BIKE_BODY = {
 };
 const RIDER_BODY = {
   inertia: 0.16, friction: 0.7, bounce: 0.1,
-  points: points([0, 0.75, 0.03, 0.13], [0, 0, 0, 0.13], [0, 0.4, 0, 0.14], [0.5, 0.45, 0.1, 0.06], [-0.5, 0.3, 0.1, 0.06], [0.2, -0.75, 0, 0.07], [-0.25, -0.6, 0.1, 0.07]),
+  points: points([0, 0.75, 0.03, 0.13], [0, 0.67, 0.13, 0.13], [0, 0.79, 0.29, 0.04], [0, 0, 0, 0.13], [0, 0.4, 0, 0.14], [0.5, 0.45, 0.1, 0.06], [-0.5, 0.3, 0.1, 0.06], [0.2, -0.75, 0, 0.07], [-0.25, -0.6, 0.1, 0.07], [0.29, -0.35, 0.16, 0.07], [-0.38, -0.24, 0.22, 0.07]), // head, chin, peak of the helmet, hip, back, hands, feet, knees
 };
 const CONE_BODY = {
   inertia: 0.02, friction: 0.6, bounce: 0.25,
@@ -739,7 +742,7 @@ function freeBody(b, kind, dt) {
     fr.set(x, y, z).applyQuaternion(q);
     fp.set(b.pos.x, b.pos.y, b.pos.z).add(fr);
     contact(fp.x, fp.y, fp.z, c);
-    if (c.d < r) touch(c.x, c.y, c.z, r - c.d, tire);
+    if (c.d < r && c.d > -DEEPEST) touch(c.x, c.y, c.z, r - c.d, tire);
     walls(fp.x, fp.y, fp.z, r, touch);
   }
   const calm = 1 - 0.6 * dt;

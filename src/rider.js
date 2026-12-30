@@ -64,7 +64,7 @@ function orient(yDir, zRef) {
 
 export function createRider() {
   const head = { position: V(), quaternion: new Quaternion(), visible: true };
-  let stand = 0, planted = 1, squat = 0, legOut = 0, footDown = 0, rightDown = 0, loose = 0, nod = 0, chassis;
+  let stand = 0, planted = 1, squat = 0, legOut = 0, footDown = 0, rightDown = 0, loose = 0, nod = 0, wild = 0, chassis;
   const pair = () => [V(), V()];
   const hips = V(), chest = V(), front = V(), waist = V(), up = V(), lat = V(), headUp = V(), headFwd = V(), mid = V(), bodyAt = V(), ground = V();
   const hands = pair(), bars = pair(), wrists = pair(), palms = pair(), feet = pair(), toes = pair(), soles = pair(), shoulders = pair(), hipJoints = pair(), poles = pair(), legPoles = pair();
@@ -146,7 +146,7 @@ export function createRider() {
       soles[i].set(0, 1, 0).lerp(ground, inside);
       toes[i].set(s * 0.12, -0.6 * down, 1); toes[i].addScaledVector(ground, -toes[i].dot(ground) * inside);
       const over = max(s * side, 0); // the elbow on the side the body hangs to comes up, off the end of the bar
-      poles[i].set(s * (1 - 0.6 * over), 0.1 + 0.4 * stand + 0.4 * over, -0.35);
+      poles[i].set(s, 0.1 + 0.4 * stand + 0.4 * over, -0.35 + 0.65 * over);
       const open = max(inside, s * side), far = max(-s * side, footDown - down, abs(legOut) - inside, 0); // the knee on the side the body hangs to opens, the other comes up to lay its thigh across the seat
       legPoles[i].set(s * (0.5 + 0.3 * open + 1.4 * far * stand), 0.25 + 0.4 * open + 2.3 * far, 1 - 0.9 * b * stand);
       grasp(i);
@@ -161,7 +161,7 @@ export function createRider() {
       for (let i = 0; i < 2; i++) pullWithin(chest, shoulders[i], wrists[i], ARM_REACH);
     }
     frame();
-    nod = planted * clamp(bike.pitch, -1, 1.25); // eyes on the road in a wheelie or a stoppie too, as far as a neck goes
+    nod += (planted * clamp(bike.pitch, -1, 1.25) - nod) * ease; // eyes on the road in a wheelie or a stoppie too, as far as a neck goes
     headFwd.set(steer * 0.5 - tilt * 0.25, -0.12, 1).applyAxisAngle(X_AXIS, nod);
     headUp.set(counter * 0.45, 1, 0).lerp(up, 0.3).applyAxisAngle(X_AXIS, nod);
   }
@@ -169,8 +169,9 @@ export function createRider() {
   const throwAt = (out, x, y, z) => out.lerp(t1.set(x, y, z).applyQuaternion(bodyQuat).add(bodyAt), loose);
   const throwTo = (out, x, y, z) => out.lerp(t1.set(x, y, z).applyQuaternion(bodyQuat), loose);
   /** Follows the thrown rider's rigid body, with loose limbs. */
-  function crashPose(bike) {
-    const body = bike.ragdoll, wild = min(body.w.length() / 5, 1), k = bike.crashTime * 10;
+  function crashPose(bike, dt) {
+    const body = bike.ragdoll, k = bike.crashTime * 10;
+    wild += (min(body.w.length() / 5, 1) - wild) * (1 - exp(-dt / 0.1));
     toBike.copy(bike.quat).invert();
     bodyQuat.copy(toBike).multiply(body.quat);
     bodyAt.copy(body.pos).sub(bike.pos).applyQuaternion(toBike);
@@ -183,7 +184,7 @@ export function createRider() {
       throwTo(bars[i], 0, -s, 0.2);
       grasp(i);
       throwAt(feet[i], i ? -0.25 : 0.2, (i ? -0.6 : -0.75) + 0.1 * wild, 0.03 + 0.3 * wild * sin(k * 0.9 + i * 3));
-      throwTo(poles[i], s, -0.3, -0.2); throwTo(legPoles[i], s * 0.6, 0.2, 0.6);
+      throwTo(poles[i], s * 0.2, -1, -0.3); throwTo(legPoles[i], s * 0.6, 0.2, 0.6);
     }
   }
 
@@ -229,7 +230,7 @@ export function createRider() {
     chassis = matrix;
     ridingPose(bike, dt, steerAngle);
     loose = bike.crashed ? smoothstep(bike.crashTime, 0, 0.15) : 0;
-    if (loose) crashPose(bike);
+    if (loose) crashPose(bike, dt); else wild = 0;
     placeRider(bike);
   }
   return { head, update };

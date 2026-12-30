@@ -2,7 +2,7 @@
 // Metres, Y up, yaw 0 faces +Z. Ground is y = 0. Ramps are 2D profiles (u forward, y up) extruded across their width.
 
 import { clamp, hypot } from './math.js';
-import { HOLES, PARK, POSTS, VOID, inside, parkContact, parkHeight, parkWalls, spread, whole } from './park.js';
+import { FEET, HOLES, PARK, POSTS, VOID, inside, parkContact, parkHeight, parkWalls, spread, whole } from './park.js';
 
 export const LOT = 160; // half size of the square lot
 export const CORE = 80; // and of its middle: a yellow line goes round it, and the lanes of asphalt turn there
@@ -147,7 +147,8 @@ export const SPAWN = { x: 0, z: -66, yaw: 0 };
 
 // Most of the lot is bare asphalt: a 4 m square lists only what stands within REACH of it, and an empty one ends `contact` and `walls` at once.
 const CELL = 4, SIDE = 2 * LOT / CELL, REACH = 0.6, cells = new Array(SIDE * SIDE).fill(null);
-const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity }))];
+const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity })),
+  ...FEET.map(([x, z, halfV, halfU, top]) => ({ x, z, sin: 0, cos: 1, y: -Infinity, halfU, halfV, top, reach: 1 }))];
 const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, z, n: high / TIRE.width }))]; // a post is as thick as a tire
 const ALL = { features: FEATURES, low: LOW, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
 const cell = (v) => Math.floor((v + LOT) / CELL), around = (x, z) => (abs(x) < EDGE && abs(z) < EDGE ? cells[cell(x) * SIDE + cell(z)] : ALL);
@@ -213,7 +214,7 @@ export function contact(x, y, z, out) {
       }
       d = (u - cu) * nu + (y - cy) * ny;
       const gap = hypot(u - cu, y - cy);
-      if (gap >= best) continue;
+      if (gap >= best || (d < 0 && u > f.length)) continue; // behind the back wall there is air
       if (gap > abs(d) + 1e-6) { // past an end: push away from the edge itself
         if (d < 0) continue;
         d = gap; nu = (u - cu) / gap; ny = (y - cy) / gap;

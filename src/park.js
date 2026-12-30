@@ -103,6 +103,11 @@ export const PARK = [
 
 /** Upright posts one can run into: [x, z, height]. They carry the loop. */
 export const POSTS = [[-80.5, -9.2, 7], [-76.6, -9.2, 7], [-76.9, -20.6, 7], [-73.2, -20.6, 7]];
+/** The concrete that carries the corkscrew and the pipe: [x, z, half its size along x and along z, height]. Of the pipe's only what stands beside it, so that nothing reaches inside. */
+export const FEET = [
+  ...[7, 14.5, 22, 29.5, 37].flatMap((k) => [1, -1].map((s) => [CORK.x + k, CORK.z + s * 2.07, 0.35, 0.45, 0.25])),
+  ...[3.7, 10.6, 17.5, 24.4].flatMap((k) => [1, -1].map((s) => [80 + s * 3.2, -68 - k, 0.3, 0.45, 0.98])),
+];
 /** Where one rides in: [x, z, yaw, width of the lane, what is written on it]. */
 export const LANES = [
   [LOOP_AT.x, LOOP_AT.z, 0, LOOP.width, 'LOOP'], [CORK.x, CORK.z, PI / 2 + atan2(TAU * CORK.R, CORK.lead), 4, 'TWIST'],
@@ -261,7 +266,7 @@ export function parkContact({ holes, pieces }, x, y, z, out, best) {
       nearest(q, y);
       let { d, nu, ny } = near, gap = abs(d);
       if (abs(V - p.slope * near.s) > p.width / 2 * (p.slope ? sqrt(1 + p.slope * p.slope) : 1)) continue;
-      if (p.thin && d < -p.thin) continue;
+      if (d < 0 && (p.thin ? d < -p.thin : y > 0 && U > p.u1)) continue; // on the far side of a shell, or behind the back wall, there is air
       if (near.past) { // past an end: push away from the edge itself
         if (d < 0) continue;
         gap = hypot(d, near.past);
@@ -290,9 +295,12 @@ export function parkHeight({ holes, pieces }, x, z, h) {
   return h;
 }
 
+/** No body gets further than this into the ground from above, m; what lies deeper came through an upright face, and `parkWalls` pushes it back out. */
+export const DEEPEST = 0.4;
+
 /** The outsides of shells, the sides of solid pieces and the cliffs against a sphere: calls hit(nx, ny, nz, depth) for each overlap. */
 export function parkWalls({ holes, pieces }, x, y, z, r, hit) {
-  if (y < 0) for (const h of holes) if (h.cliff) { const { d, x: ix, z: iz } = inside(h, x, z); if (d > 0 && d < r) hit(ix, 0, iz, r - d); }
+  if (y < 0) for (const h of holes) if (h.cliff) { const { d, x: ix, z: iz } = inside(h, x, z); if (d > (y < -DEEPEST ? -1 : 0) && d < r) hit(ix, 0, iz, r - d); } // what is deep behind the cliff came through it
   for (const p of pieces) {
     place(p, x, z);
     if (p.thin) {

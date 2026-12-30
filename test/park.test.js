@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLES, LANES, PARK, POOL, VOID, along, inside, outline, spread } from '../src/park.js';
+import { FEET, HOLES, LANES, PARK, POOL, VOID, along, inside, outline, spread } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { createStunts, updateStunts } from '../src/stunts.js';
 import { FEATURES, LOT, LOW, contact, heightAt, hidden, walls } from '../src/world.js';
@@ -57,6 +57,10 @@ test('the backs, the sides and the rock of the park are solid', () => {
     assert.deepEqual([hits(x, 2, z).map((h) => h.map((v) => +v.toFixed(3) + 0)), hits(x, 5, z).length], [[[+p.sin.toFixed(3) + 0, 0, +p.cos.toFixed(3) + 0, 0.2]], 0]);
   }
   assert.ok(hidden(-77, 2, 68 + 9.5 + 5.6) && !hidden(-77, 5, 68 + 9.5 + 5.6), 'the camera does not look through the bank');
+  for (const [x, z, halfX, halfZ, high] of FEET) for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const found = hits(x + sx * (halfX + 0.2), high - 0.1, z + sz * (halfZ + 0.2));
+    assert.ok(found.some((h) => h[0] * sx + h[2] * sz > 0.99 && abs(h[3] - 0.1) < 1e-9), `the concrete at ${x}, ${z}: ${JSON.stringify(found)}`);
+  }
   const { x0, z0, z1 } = HOLES.find((h) => h.cliff), z = (z0 + z1) / 2, [[nx, ny, nz, depth]] = hits(x0 + 0.1, -20, z);
   assert.ok(nx === 1 && ny === 0 && nz === 0 && abs(depth - 0.2) < 1e-9 && !hits(x0 + 0.1, 0.5, z).length);
   assert.ok(!hits(77, -2, 50).length && !hits(60, -2, 50).length, 'nothing in the bowl or behind it');

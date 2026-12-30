@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
+import { Vector3 } from '../src/math.js';
 import { createCones, FEATURES, heightAt, LOT } from '../src/world.js';
 import { createInputState, mapInput } from '../src/input.js';
 
@@ -529,6 +530,42 @@ test('a crashed bike and rider come to rest above the ground', () => {
   for (let i = 0; i < 120 * 8; i++) stepBike(bike, {}, DT);
   assert.ok(bike.vel.length() < 0.3 && bike.ragdoll.vel.length() < 0.3, `${bike.vel.length()} ${bike.ragdoll.vel.length()}`);
   assert.ok(bike.pos.y > 0.05 && bike.ragdoll.pos.y > 0.05);
+  const { bike: flipped } = ride(4, () => ({ frontBrake: 1, weight: 1 }), { speed: 12 }), { pos, quat } = flipped.ragdoll;
+  for (let i = 0; i < 120 * 5; i++) stepBike(flipped, {}, DT);
+  for (const [part, ...at] of [['chin', 0, 0.67, 0.2], ['peak of the helmet', 0, 0.8, 0.32], ['right knee', -0.38, -0.24, 0.25], ['left knee', 0.29, -0.35, 0.2]]) {
+    const y = pos.y + new Vector3(...at).applyQuaternion(quat).y;
+    assert.ok(y > -0.04, `${flipped.crashed}: the ${part} lies ${y} m deep`);
+  }
+});
+
+test('with the gas shut the bike rolls out, also in a circle', () => {
+  for (const [steer, clutch] of [[0, 0], [1, 0], [-1, 0], [1, 1]]) {
+    const { bike } = ride(10, () => ({ steer, clutch }), { speed: 3 });
+    assert.ok(bike.crashed === null && bike.speed < 1, `stick ${steer}, clutch ${clutch}: ${bike.speed} m/s after 10 s`);
+  }
+});
+
+test('letting go of the front brake and pulling it again walks the bike back for as long as it is held, the harder the faster', () => {
+  const [half, full] = [0.5, 1].map((frontBrake) => ride(4.5, (b, t) => (t < 0.5 ? {} : { frontBrake })).bike.pos.z + 66);
+  assert.ok(full < 2 * half && half < -1.5 && full > -8, `${half} and ${full} m`);
+  const { bike } = ride(6, (b, t) => (t < 0.5 ? {} : t < 4 ? { frontBrake: 1 } : t < 4.2 ? {} : { frontBrake: 0, throttle: 0.4 }));
+  assert.ok(bike.speed > 2, 'the gas ends it');
+});
+
+test('who falls into the void beside its wall stays down: nothing throws bike or rider back up', () => {
+  for (const [x, z, yaw, speed] of [[30, -102.25, -0.871, 3], [5.25, -78, 3.492, 6], [-9, -92.5, 1.921, 9], [-9, -99, 1.221, 13], [3, -120, -0.35, 6]]) {
+    const bike = createBike(), last = {};
+    resetBike(bike, { x, z, yaw });
+    bike.vel.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed); bike.speed = bike.sim.wheelSpeed = speed;
+    for (let t = 0; t < 7; t += DT) {
+      stepBike(bike, bike.crashed ? {} : { throttle: 0.15 }, DT);
+      for (const [who, { pos, vel } = {}] of [['bike', bike], ['rider', bike.ragdoll ?? undefined]]) if (pos) {
+        assert.ok(!(pos.y - last[who] > 0.15 + vel.length() * DT), `in from ${x}, ${z}: the ${who} jumps from ${last[who]} to ${pos.y}`);
+        last[who] = pos.y;
+      }
+    }
+    assert.ok(bike.pos.y < -30 && bike.ragdoll.pos.y < -30, `${bike.pos.y}`);
+  }
 });
 
 test('riding over a cone knocks it away and it settles', () => {
@@ -552,16 +589,16 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0 }; // some of them run through puddles, which were only looks then
-  // Numbers from the version on three.js. Change them only together with a deliberate retune.
+  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
       [-0.048513234, 0.313644875, -37.798038989, -0.462735478, -0.67445731, 0.382839444, 0.429438208, 1.295621799, 0.02667354]],
     [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), 'over the bars',
-      [0.48578468, 0.315390325, -54.059391502, -0.622121102, -0.782568892, 0.021838755, 0.008621626, 0.182364724, 0.014663457]],
+      [0.484919991, 0.315388576, -54.059795748, -0.621253339, -0.78326792, 0.022282979, 0.006254904, 0.186210332, 0.014663737]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,
-      [-27.664806468, 0.509468356, -38.528658245, -0.266985847, -0.709084386, 0.221434029, 0.61390949, 16.025524707, 0.999999974]],
+      [-27.621085752, 0.509496922, -38.810842997, -0.268025267, -0.712017346, 0.220116838, 0.610526275, 15.967059348, 0.999999973]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
-      [-13.711181392, 0.56821408, -30.870484524, -0.14764995, -0.604550388, 0.196281458, 0.757754518, 7.567809903, 0.233725186]],
+      [-13.705350377, 0.568386319, -30.893233737, -0.147691557, -0.605165543, 0.195983312, 0.757332431, 7.552438398, 0.232053792]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
       [23.425034536, 0.470994582, 10.232109212, -0.824842599, -0.541828917, -0.130899689, 0.094453071, 4.440045124, 0.305499444]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',

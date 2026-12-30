@@ -54,7 +54,7 @@ export function mapInput(keys, pad, memory, dt) {
     rearBrake: ramp.rearBrake,
     clutch: clutch || memory.tap > 0 ? 1 : 0,
     reset: on('reset') && !held.reset, camera: on('camera') && !held.camera, mute: on('mute') && !held.mute, pause: on('pause') && !held.pause,
-    nav: { x: sideways || Math.round(pad?.axes[0] ?? 0), y: vertical || -Math.round(pad?.axes[1] ?? 0) }, ok: !!held.ok && !ok,
+    nav: { x: sideways || Math.round(pad?.axes[0] ?? 0), y: vertical || -Math.round(pad?.axes[1] ?? 0) }, ok: !!held.ok && !ok && !!pad,
     view: { x: sideways, y: zooming ? 0 : vertical, zoom: (zooming ? vertical : 0) + keys.has('KeyU') - keys.has('KeyO') }, // moves the custom camera
     connected: !!pad,
   };
@@ -89,6 +89,7 @@ function findPad() {
 /** busy(): true while the keys belong to something else, the menu. */
 export function createInput(busy = () => false) {
   const down = new Set(), tapped = new Set(), memory = createInputState();
+  let fresh = false; // whether A was up since the menu opened: letting go of a clutch pulled before that chooses nothing
   const known = new Set([...Object.values(KEYS), 'KeyA', 'KeyD', 'KeyU', 'KeyO', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code) || busy()) return; // leave browser shortcuts and the menu alone
@@ -102,6 +103,10 @@ export function createInput(busy = () => false) {
   return (dt) => {
     const keys = new Set([...down, ...tapped]); // a press shorter than one frame still counts
     tapped.clear();
-    return mapInput(keys, findPad(), memory, dt);
+    const state = mapInput(keys, findPad(), memory, dt), menu = busy();
+    if (menu) memory.tap = 0; // a quick A that closes the menu must not go on as a tap of the clutch
+    state.ok &&= fresh;
+    fresh = menu && (fresh || !memory.held.ok);
+    return state;
   };
 }

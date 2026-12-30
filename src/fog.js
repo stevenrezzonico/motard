@@ -17,7 +17,7 @@ vec3 sunlitAir(float ahead) { float k = 1. - .7 * ahead; return uSunColor.rgb * 
 vec3 haze(vec3 light, vec3 way, float distance) {
   way *= distance / dot(way, uAhead.xyz);
   float d = length(way), ahead = dot(way, uSun.xyz) / d, far = d * ${FOG_DENSITY};
-  float low = exp2(-.018 * (abs(uEye.y) + uEye.y + way.y)), glow = max(1.8 * ahead - .8, 0.); // low: for the height halfway; the eye of the mirror picture is under the ground
+  float low = exp2(-.018 * max(abs(uEye.y) + uEye.y + way.y, 0.)), glow = max(1.8 * ahead - .8, 0.); // low: for the height halfway; the eye of the mirror picture is under the ground
   float clear = exp(-low * far * (${AIR.near} + ${AIR.deep} * far * far));
   vec3 through = clear + clear * (1. - clear) * vec3(.17, 0, -.2); // blue goes first: what is dark turns blue, what is white turns warm
   low *= low; glow *= glow;
@@ -46,7 +46,7 @@ void main() {
     vec3 p = from + along * t;
     int c = ${cascades - 3};
     if (max(abs(p.x - .5), abs(p.y - .5)) > .49) { vec3 world = uEye.xyz + ray * t; c = stillAt(world); p = sunPlace(world, c); }
-    sum += (1. - shadowTap(p, c, vec2(0))) * step(max(abs(p.x - .5), abs(p.y - .5)), .49) * exp2(-.144 * (uEye.y + ray.y * t)) * (upto - before);
+    sum += (1. - shadowTap(p, c, vec2(0))) * step(max(abs(p.x - .5), abs(p.y - .5)), .49) * exp2(-.144 * max(uEye.y + ray.y * t, 0.)) * (upto - before);
     before = upto;
   }
   air = vec4(sum, far, 0, 1);

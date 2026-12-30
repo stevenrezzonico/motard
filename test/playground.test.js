@@ -7,10 +7,10 @@ import { addGround } from '../src/ground.js';
 import { addHorizon } from '../src/horizon.js';
 import { addLines } from '../src/lines.js';
 import { addLogs } from '../src/logs.js';
-import { SURFACE } from '../src/look.js';
+import { SUN, SURFACE } from '../src/look.js';
 import { Strips } from '../src/marks.js';
 import { addPark } from '../src/park-look.js';
-import { DECK, HOLES, outline } from '../src/park.js';
+import { DECK, FEET, HOLES, outline } from '../src/park.js';
 import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
@@ -65,6 +65,8 @@ test('the stunt park is where the tyres feel it, the right way out, and nothing 
       assert.ok(Math.abs(c.d) < 0.013 && Math.abs(Math.hypot(...n.map((v, k) => v - [c.x, c.y, c.z][k]))) < 0.2, `${p} is ${c.d} off, faces ${n}`);
     }
   }
+  const concrete = read(addPark).triangles.filter((t) => t.surface === SURFACE.concrete).flatMap((t) => t.points); // the feet are where one runs into them
+  for (const [x, z, halfX, halfZ] of FEET) for (const k of [-1, 1]) assert.ok(concrete.some((p) => Math.hypot(p[0] - x - Math.sign(x < 0 ? k : x - 80) * halfX, p[2] - z - k * halfZ) < 0.04), `${x}, ${z}`);
   for (const { points } of read(addGround).triangles) { const [x, z] = [0, 2].map((k) => (points[0][k] + points[1][k] + points[2][k]) / 3); assert.ok(heightAt(x, z) >= 0, `ground over the hole at ${x}, ${z}`); }
 });
 
@@ -124,5 +126,20 @@ test('logs, kerbs and tyres are as high and as wide as the tyres feel them', () 
       const own = points.filter(([, , z]) => Math.abs(z - b.z) < 1), top = Math.max(...own.map((p) => p[1])), wide = Math.max(...own.map((p) => Math.abs(p[0] - b.x)));
       assert.ok(Math.abs(top - b.h) < 0.012 && Math.min(...own.map((p) => p[1])) > -0.01 && wide > b.halfV - 0.35 && wide < b.halfV + 0.1, `${b.kind} at ${b.z}: ${top} high, ${wide} wide`);
     }
+  }
+});
+
+test('the sun does not shine through the ground into a pit, nor through a loop or a pipe', () => {
+  const S = SUN.toArray(), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], from = (a, b) => a.map((v, k) => v - b[k]);
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const casters = read(addPark, quality).triangles.filter((t) => t.casts && dot(t.n, S) > 1e-3); // as the shadow maps are drawn: without the backs
+    const shaded = (p) => casters.some(({ points: [a, b, c] }) => [[a, b], [b, c], [c, a]].every(([q, r]) => dot(cross(from(q, p), from(r, p)), S) >= 0) && dot(from(a, p), cross(from(b, a), from(c, a))) > 0);
+    for (const pit of HOLES) {
+      const sunny = outline(pit).filter(([, , ox, oz]) => (ox * S[0] + oz * S[2]) / Math.hypot(S[0], S[2]) > 0.6), y = pit.cliff ? -6 : pit.floor * 0.6;
+      assert.ok(sunny.length > 5);
+      for (const [x, z, ox, oz] of sunny) assert.ok(shaded([x - ox, y, z - oz]), `${pit.name}: light at ${[x, y, z]}`);
+    }
+    assert.ok(shaded([80, 1, -82]), 'light in the pipe');
+    assert.ok(!shaded([77, -3, 50]) && !shaded([-60, 0.1, 0]), 'no light in the open');
   }
 });

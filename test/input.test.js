@@ -136,6 +136,28 @@ test('while the menu is open the keys belong to it', () => {
   assert.equal(read(0.5).throttle, 0);
 });
 
+test('A closes the menu and stays out of the clutch, and a clutch pulled before the menu does not close it', () => {
+  let shown = true, now = pad();
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [now && { ...now, connected: true, mapping: 'standard' }] } });
+  globalThis.addEventListener = () => {};
+  const read = createInput(() => shown), next = (p) => { now = p; return read(1 / 60); };
+  next(pad()); next(pad({ 0: 1 }));
+  assert.equal(next(pad()).ok, true, 'a quick A chooses');
+  shown = false;
+  for (let i = 0; i < 12; i++) assert.equal(next(pad({ 7: 1 })).clutch, 0, 'and is no tap of the clutch');
+  assert.equal(next(pad({ 0: 1 })).clutch, 1);
+  shown = true;
+  next(pad({ 0: 1 }));
+  assert.equal(next(pad()).ok, false, 'letting go of the clutch chooses nothing');
+  next(pad({ 0: 1 }));
+  assert.equal(next(pad()).ok, true);
+  next(pad({ 0: 1 }));
+  assert.equal(next(null).ok, false, 'nor does a pad that is unplugged');
+  delete globalThis.addEventListener;
+  Object.defineProperty(globalThis, 'navigator', before);
+});
+
 test('a one-frame clutch tap is held long enough to kick', () => {
   for (const button of [0, 5]) { // A, RB
     const memory = createInputState();

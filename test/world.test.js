@@ -46,6 +46,17 @@ test('a turned ramp is the same ramp: height, slope and back wall go round with 
   assert.ok(back.z < -0.99);
 });
 
+test('behind a ramp and behind the banked wall there is air', () => {
+  let seen = 0;
+  const free = (x, y, z, name) => { const c = contact(x, y, z, {}); assert.ok(c.d === y && c.y === 1, `${name}, ${y} m up: ${c.d}`); };
+  for (const f of FEATURES) for (const past of [0.1, 0.4, 1, 2]) for (const y of [0.5, 0.9]) {
+    const u = f.length + past, x = f.x + f.sin * u, z = f.z + f.cos * u;
+    if (y < f.prims.at(-1).y1 - 0.1 && heightAt(x, z) === 0) { free(x, y, z, f.type); seen++; }
+  }
+  assert.ok(seen > 60, `${seen}`);
+  for (const past of [0.2, 1, 2, 3]) for (const y of [1, 2.5, 3.7]) free(-77, y, 68 + 9.5 + 5.5 * Math.sin(80 * Math.PI / 180) + past, 'bank');
+});
+
 test('containers are solid from every side, and the ones on top leave the way under them free', () => {
   for (const c of CONTAINERS) for (const side of [-1, 1]) {
     const y = c.y + 1, x = c.x + side * c.cos * (c.halfV + 0.2), z = c.z - side * c.sin * (c.halfV + 0.2), own = hits(x, y, z, 0.3).find((h) => h.x * side * c.cos - h.z * side * c.sin > 0.99);
