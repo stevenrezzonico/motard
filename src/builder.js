@@ -1,6 +1,6 @@
 // Shapes for everything in the game, made of triangles in plain arrays: extruded, turned, swept and skinned.
 // From the owner's Motard 450 drawing, whose helpers the bike's own code still uses.
-import { surfaceData } from './look.js';
+import { HAS_HOLES, USES_UV } from './look.js';
 
 const { sin, cos, abs, sqrt, PI, min, max, hypot, pow, round, floor, sign, imul } = Math;
 export const TAU = PI * 2, rad = d => d * PI / 180;
@@ -156,7 +156,8 @@ export function triangulate(outer, holes = []) {
   return { v, t };
 }
 
-const ART = surfaceData().filter((_, i) => i % 12 === 8); // 1 for the surfaces that read their uv
+const swap = c => c >> 16 | c & 0xff00 | (c & 255) << 16; // 0xrrggbb as the vertices hold it, red first
+const between = (a, b, t) => { let o = 0; for (let s = 0; s < 24; s += 8) o |= mix(a >> s & 255, b >> s & 255, t) << s; return o; };
 const SNAP = 1.5 * 2 ** 32; // added and taken off again it rounds a double to 2^-20 (a thousandth of a millimetre), so that points meant to be the same are
 
 /** The mesh builder. Every call bakes the current transform, surface, colour and bone into the vertices.
@@ -169,7 +170,7 @@ export function Builder() {
     if (nv + v > cap) { while (nv + v > cap) cap *= 2; W = grow(W, cap * 7); F = new Float32Array(W.buffer); }
     if (nt + t > ct) { while (nt + t > ct) ct *= 2; I = grow(I, ct * 3); S = grow(S, ct); }
   };
-  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffffff, art = false, bones = 0, ids = 0, casting = 1; // ids: surface and bones packed
+  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffff, art = false, bones = 0, ids = 0, casting = 1, shade = 255, tint, holes = 0; // ids: surface and bones packed
   const T = new Float64Array(ID); // M again, quicker to read
   const place = m => { M = m; T.set(m); };
   /* one vertex and one triangle; room() for them first */
@@ -178,9 +179,9 @@ export function Builder() {
     F[o] = T[0] * px + T[4] * py + T[8] * pz + T[12] + SNAP - SNAP; F[o + 1] = T[1] * px + T[5] * py + T[9] * pz + T[13] + SNAP - SNAP; F[o + 2] = T[2] * px + T[6] * py + T[10] * pz + T[14] + SNAP - SNAP;
     W[o + 3] = (x * l + 128.5 & 255 | (y * l + 128.5 & 255) << 8 | (z * l + 128.5 & 255) << 16) ^ 0x808080; // rounded to signed bytes
     W[o + 4] = art ? clamp(u, 0, 1) * 65535 + .5 | (clamp(v, 0, 1) * 65535 + .5) << 16 : 0;
-    W[o + 5] = color; W[o + 6] = ids | (share ? clamp(share, 0, 1) * 255 + .5 : 0) << 24;
+    W[o + 5] = (tint ? tint(color, F[o], F[o + 1], F[o + 2], y * l / 127) : color) | (typeof shade === 'number' ? shade : clamp(shade(F[o], F[o + 1], F[o + 2]), 0, 1) * 255 + .5) << 24; W[o + 6] = ids | (share ? clamp(share, 0, 1) * 255 + .5 : 0) << 24;
   };
-  const tri = (a, b, c) => { const o = nt * 3; S[nt++] = casting; I[o] = a; I[o + 1] = flip ? c : b; I[o + 2] = flip ? b : c; };
+  const tri = (a, b, c) => { const o = nt * 3; S[nt++] = casting | holes << 1; I[o] = a; I[o + 1] = flip ? c : b; I[o + 2] = flip ? b : c; };
   const quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
   /* a grid of na by nb cells over ps, (na + 1) * (nb + 1) points in one flat array; returns the smooth normals it gave them */
   const grid = (na, nb, ps, o) => {
@@ -210,12 +211,20 @@ export function Builder() {
   const flat = ps => { const o = new Float64Array(ps.length * 3); for (let i = 0; i < ps.length; i++) { const p = ps[i]; o[i * 3] = p[0]; o[i * 3 + 1] = p[1]; o[i * 3 + 2] = p[2]; } return o; };
   const g = {
     get tris() { return nt; }, get verts() { return nv; },
+    /* how much small stuff is worth building, 0 to 2: `fine` of quality.js, for who draws movers */
+    fine: 0,
     /* the surface and colour of what follows: a value made by look.js mat() */
-    set(m) { mat = m; color = (m.color >> 16 | m.color & 0xff00 | (m.color & 255) << 16 | 0xff000000) >>> 0; art = ART[m.surface] === 1; ids = m.surface | bones; return g; },
+    set(m) { mat = m; color = swap(m.color); art = USES_UV[m.surface]; holes = +HAS_HOLES[m.surface]; ids = m.surface | bones; return g; },
     /* the bone that carries what follows; with a second one, o.wt blends between the two */
     bone(a = 0, b = a) { bones = a << 8 | b << 16; ids = mat.surface | bones; return g; },
     /* whether what follows throws a shadow: turn it off for small and hidden pieces */
     casts(on) { casting = on ? 1 : 0; return g; },
+    /* how much of the sky what follows can see, 0 to 1: it dims the light from the sky, in every profile. A number, or a function of the placed point: (x, y, z) => ... */
+    shade(open) { shade = typeof open === 'number' ? clamp(open, 0, 1) * 255 + .5 | 0 : open; return g; },
+    /* dust and wear: from the packed colour (0xbbggrr), the placed point and how far the surface faces the sky, 1 being up, to the packed colour there; without an argument colours are plain again */
+    tint(fn) { tint = fn; return g; },
+    /* the same for one colour of dirt, and how much of it covers the placed point, 0 to 1: (x, y, z, up) => ...; without arguments, clean */
+    dirt(c, share) { const packed = swap(c); return g.tint(share && ((own, x, y, z, up) => between(own, packed, clamp(share(x, y, z, up), 0, 1)))); },
     /* run fn inside an extra transform */
     in(m, fn) {
       const o = M, f = flip; place(mm(M, m));
@@ -224,11 +233,19 @@ export function Builder() {
     },
     /* run fn(side) once per side, mirrored through z */
     both(fn) { g.in(ID, () => fn(1)); g.in(Sc(1, 1, -1), () => fn(-1)); return g; },
-    /* plain points, normals, uvs and triangles; an index may also count back from the first point given, for vertices sent earlier */
-    emit(ps, ns, ts, is, ws) {
-      const base = nv; room(ps.length, is.length / 3);
-      for (let i = 0; i < ps.length; i++) { const p = ps[i], n = ns[i], t = ts[i]; put(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], ws ? ws[i] : 0); }
+    /* plain points, normals, uvs and triangles; an index may also count back from the first point given, for vertices sent earlier. cs: a colour for each point */
+    emit(ps, ns, ts, is, ws, cs) {
+      const base = nv, own = color; room(ps.length, is.length / 3);
+      for (let i = 0; i < ps.length; i++) { const p = ps[i], n = ns[i], t = ts[i]; if (cs) color = cs[i] >> 16 | cs[i] & 0xff00 | (cs[i] & 255) << 16; put(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], ws ? ws[i] : 0); }
+      color = own;
       for (let i = 0; i < is.length; i += 3) tri(base + is[i], base + is[i + 1], base + is[i + 2]);
+    },
+    /* the same from flat lists, without uvs, the first `size` points and `count` indices of them: three numbers per point and normal; cs: a colour per point, 0xRRGGBB, with its shade of 0 to 255 in the byte above */
+    pour(ps, ns, cs, size, is, count) {
+      const base = nv, before = [color, shade]; room(size, count / 3);
+      for (let i = 0, j = 0; i < size; i++, j += 3) { const c = cs[i]; color = c >> 16 & 255 | c & 0xff00 | (c & 255) << 16; shade = c >>> 24; put(ps[j], ps[j + 1], ps[j + 2], ns[j], ns[j + 1], ns[j + 2], 0, 0, 0); }
+      for (let i = 0; i < count; i += 3) tri(base + is[i], base + is[i + 1], base + is[i + 2]);
+      [color, shade] = before;
     },
     /* parametric surface; o.solid orients a closed one outwards */
     surf(nu, nv, f, o = {}) {
@@ -362,7 +379,7 @@ export function Builder() {
       }, { wrapU: true, flip: true, uv: (u, v) => { const p = ps[loop[round(u * n) % n]]; return uv ? uv(0, 0, p) : [0, 0]; } });
       return s;
     },
-    /** What the renderer takes: interleaved vertices (gl.js VERTEX_SIZE) and indices, shadow casters first. Same vertices are merged and empty triangles dropped.
+    /** What the renderer takes: interleaved vertices (gl.js VERTEX_SIZE) and indices: `solids` of them for solid surfaces, the first `casters` throwing a shadow; then those with holes, the first `cutCasters` throwing one. Same vertices are merged and empty triangles dropped.
      *  Triangles stay in the order they were built: measured on the target chip, sorting them for the vertex cache gains nothing. */
     mesh() {
       let size = 1024, m = 0; while (size < nv * 2) size *= 2;
@@ -378,8 +395,8 @@ export function Builder() {
       }
       for (let i = 0; i < nt * 3; i++) I[i] = now[I[i]];
       nv = m;
-      const N = new Int8Array(W.buffer), indices = new Uint32Array(nt * 3); let n = 0, casters = 0;
-      for (const want of [1, 0]) {
+      const N = new Int8Array(W.buffer), indices = new Uint32Array(nt * 3); const ends = []; let n = 0;
+      for (const want of [1, 0, 3, 2]) {
         for (let t = 0; t < nt; t++) if (S[t] === want) {
           const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2], p = a * 7, q = b * 7, r = c * 7, i = a * 28 + 12, j = b * 28 + 12, k = c * 28 + 12;
           const ux = F[q] - F[p], uy = F[q + 1] - F[p + 1], uz = F[q + 2] - F[p + 2], vx = F[r] - F[p], vy = F[r + 1] - F[p + 1], vz = F[r + 2] - F[p + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
@@ -388,9 +405,9 @@ export function Builder() {
           const out = x * (N[i] + N[j] + N[k]) + y * (N[i + 1] + N[j + 1] + N[k + 1]) + z * (N[i + 2] + N[j + 2] + N[k + 2]) >= 0;
           indices[n] = a; indices[n + 1] = out ? b : c; indices[n + 2] = out ? c : b; n += 3;
         }
-        if (want) casters = n;
+        ends.push(n);
       }
-      return { vertices: W.buffer.slice(0, nv * 28), indices: indices.slice(0, n), casters };
+      return { vertices: W.buffer.slice(0, nv * 28), indices: indices.slice(0, n), casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
     },
   };
   return g;

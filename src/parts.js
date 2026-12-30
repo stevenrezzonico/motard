@@ -1,0 +1,70 @@
+// The parts of the picture that take long to make: the textures, the mesh of the world and the mesh of what moves in it.
+// At the start helpers make them side by side, in shares of about the same size, while the page compiles its shaders; later the page makes them itself.
+import { createBikeModel } from './bike.js';
+import { Builder } from './builder.js';
+import { addCones } from './cones.js';
+import { ask, inbox } from './crew.js';
+import { VERTEX_SIZE } from './gl.js';
+import { LIVERY } from './livery.js';
+import { DETAIL } from './look.js';
+import { addPlayground } from './playground.js';
+import { createLayers } from './textures.js';
+import { createCones } from './world.js';
+
+function shape(...parts) {
+  const g = Builder();
+  for (const add of parts) add(g);
+  return g.mesh();
+}
+/** The bike, the rider and the cones in the colours of LIVERY. quality: a row of quality.js. */
+export const createMovers = (model, cones, quality) => shape((g) => model.add(g, quality), (g) => addCones(g, cones));
+
+const NAMES = Object.keys(DETAIL), SHARES = 3; // of the layers
+const JOBS = {
+  world: ({ quality, from, to }) => shape((g) => addPlayground(g, quality, from, to)),
+  movers: ({ quality, from, to, cones }) => shape((g) => createBikeModel().add(g, quality, from, to), (g) => cones && addCones(g, createCones())),
+  layers: ({ share }) => createLayers(NAMES.filter((_, i) => i % SHARES === share)),
+};
+if (inbox) inbox.onmessage = ({ data: [[name, input], port] }) => {
+  Object.assign(LIVERY, input.livery);
+  const made = JOBS[name](input);
+  port.postMessage(made, [made.vertices, made.indices?.buffer, made.data?.buffer].filter(Boolean));
+};
+
+/** Meshes as one: the same triangles in the same order as if one builder had made them all. */
+function join(meshes) {
+  const all = (size) => meshes.reduce((sum, mesh) => sum + size(mesh), 0), vertices = new Uint8Array(all((m) => m.vertices.byteLength)), indices = new Uint32Array(all((m) => m.indices.length)), ends = [];
+  let n = 0;
+  for (const range of [(m) => [0, m.casters], (m) => [m.casters, m.solids], (m) => [m.solids, m.solids + m.cutCasters], (m) => [m.solids + m.cutCasters, m.indices.length]]) {
+    let first = 0; // vertex of this mesh in the whole
+    for (const mesh of meshes) {
+      for (let [i, end] = range(mesh); i < end; i++) indices[n++] = first + mesh.indices[i];
+      first += mesh.vertices.byteLength / VERTEX_SIZE;
+    }
+    ends.push(n);
+  }
+  let at = 0;
+  for (const mesh of meshes) { vertices.set(new Uint8Array(mesh.vertices), at); at += mesh.vertices.byteLength; }
+  return { vertices: vertices.buffer, indices, casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
+}
+
+const kind = ({ fine, ao }) => `${fine} ${!!ao}`; // all that the meshes take from the profile
+/** What createRenderer() needs for the first picture: { world, movers, detail }, as promises; what is made takes its promise's place. whole: a promise of them all. */
+export function startParts(quality) {
+  const order = (name, input) => { input = { quality, livery: LIVERY, ...input }; return ask([name, input], () => JOBS[name](input)); };
+  const parts = {
+    movers: Promise.all([order('movers', { from: 0, to: 2 }), order('movers', { from: 2, cones: true })]).then(join),
+    world: Promise.all([order('world', { from: 0, to: 3 }), order('world', { from: 3, to: 6 }), order('world', { from: 6 })]).then(join),
+    detail: Promise.all(Array.from({ length: SHARES }, (_, share) => order('layers', { share }))).then((shares) => {
+      const { size } = shares[0], one = size * size * 4, data = new Uint8Array(one * NAMES.length);
+      NAMES.forEach((_, i) => { const from = Math.floor(i / SHARES) * one; data.set(shares[i % SHARES].data.subarray(from, from + one), i * one); });
+      return { size, layers: NAMES.length, data };
+    }),
+  };
+  for (const [name, part] of Object.entries(parts)) part.then((made) => { if (parts[name] === part) parts[name] = made; }); // unless newer ones came first
+  return Object.assign(parts, { kind: kind(quality), whole: Promise.all(Object.values(parts)) });
+}
+/** Makes the meshes anew, here and now, if this profile wants others. */
+export function fitParts(parts, model, cones, quality) {
+  if (parts.kind !== kind(quality)) Object.assign(parts, { kind: kind(quality), world: JOBS.world({ quality }), movers: createMovers(model, cones, quality) });
+}

@@ -1,0 +1,24 @@
+// The early pass, half the size of the picture: for every pixel the surface's normal and how it moved since the last picture, and the depth. The passes after it work from these.
+import { UNIT, target } from './gl.js';
+
+/**
+ * vec4 early = texture(uEarly, uv): xy the packed normal, zw the way the point moved over the picture since the last one, in widths and heights (0..1).
+ * float depth = texture(uDepth, uv).r: for distanceOf(). 1 is the sky, whose early says nothing: it moves with the camera only.
+ */
+export const EARLY_GLSL = `
+uniform highp sampler2D uEarly, uDepth;
+vec2 packNormal(vec3 n) { n /= abs(n.x) + abs(n.y) + abs(n.z); return n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); }
+vec3 unpackNormal(vec2 p) { vec3 n = vec3(p.x, 1. - abs(p.x) - abs(p.y), p.y); if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
+`;
+
+export function createEarly(gl) {
+  const into = target(gl, [[UNIT.uEarly, gl.RGBA16F]], [UNIT.uDepth, gl.DEPTH_COMPONENT24]);
+  return {
+    resize(w, h) { into.resize(w / 2, h / 2); },
+    draw(everything) {
+      into.bind();
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      everything();
+    },
+  };
+}

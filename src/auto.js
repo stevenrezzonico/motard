@@ -1,0 +1,119 @@
+// Which graphics profile the game draws with: the player's choice, or a guess from the name of the graphics card, corrected by how fast it draws.
+import { PROFILES } from './quality.js';
+
+const ORDER = Object.keys(PROFILES), STORE = 'motard-graphics'; // the cheapest first
+const below = (profile) => ORDER[Math.max(0, ORDER.indexOf(profile) - 1)];
+
+/** How fast a card draws, by family; Intel's Iris Xe is 1. The first that fits counts. Some browsers tell less than the truth: the test at the first start makes up for it. */
+const FAMILIES = [
+  [/swiftshader|llvmpipe|softpipe|basic render/i, 0.01], // no card at all
+  [/RTX|RX [6-9]\d{3}|Apple M\d+ (Pro|Max|Ultra)/, 8],
+  [/GTX|RX \d|Radeon Pro|\bArc\b|Apple M\d/, 1.5],
+  [/Iris.*Xe/, 1],
+  [/Intel|Mali|Adreno|PowerVR/, 0.3],
+];
+const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 7.6 }; // ms Iris Xe needs for a million pixels, measured at the track, the slowest place
+/** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel. The 0.65 million on top are the work that does not depend on the size. */
+const cost = (profile, area, density) => COST[profile] * (0.65 + area * Math.min(density, PROFILES[profile].ratio) ** 2 / 1e6);
+
+/** The best profile that should hold 60 pictures a second, with some reserve. An unknown card gets no more than `normal`. */
+export function guess(card, area, density) {
+  const speed = FAMILIES.find(([name]) => name.test(card))?.[1];
+  return ORDER.findLast((p) => (speed || !['high', 'ultra'].includes(p)) && cost(p, area, density) / (speed ?? 0.7) < 15) ?? ORDER[0];
+}
+/** What a card can do that takes so many milliseconds for a picture in this profile: this one, or a higher one if that leaves a large reserve. */
+export const better = (profile, ms, area, density) => ORDER.findLast((p) => p === profile || ms * cost(p, area, density) / cost(profile, area, density) < 10);
+
+/**
+ * How far the pictures are behind a pace, in seconds, from that before and the time since the last picture: grows while they come slower on the average, and shrinks while they come faster.
+ * One hiccup counts for little however long it was. TOO_LATE is reached after 2 s at 40 pictures a second.
+ */
+export const lag = (before, real, pace) => Math.max(0, before + Math.min(real, 0.1) - pace);
+const FLUID = 14; // ms: a card that takes less for a picture can show 60 a second
+export const TOO_LATE = 0.5, PACE = { auto: 1 / 53, chosen: 1 / 45 }; // who chose a profile gets it, even if not quite fluid
+
+/** The name of the graphics card, as far as the browser tells it. */
+export function cardName() {
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+  if (!gl) return '';
+  const info = gl.getExtension('WEBGL_debug_renderer_info'), name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return String(name);
+}
+
+// What was found out about this card before. shortcut: one profile whatever the size of the screen, enough until someone plays on two very different ones.
+function recall(card) {
+  try { const { name, profile } = JSON.parse(localStorage.getItem(STORE)); return name === card && ORDER.includes(profile) ? profile : undefined; } catch { return undefined; }
+}
+function remember(name, profile) { try { localStorage.setItem(STORE, JSON.stringify({ name, profile })); } catch {} }
+
+/**
+ * Puts the first profile on and looks after it. choice: 'auto' or a profile, which only a card that cannot draw it changes. shown(profile): called after every change with what is drawn now.
+ * Down goes only `auto`, and only while nobody would notice the half second it takes; until then, and below the lowest, the resolution drops. Up it goes once, at the first start on this card.
+ */
+export function createGraphics(scene, { choice, card, area, density }, shown) {
+  let known = recall(card), best = known ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0;
+
+  /** This profile, or the next lower one that works here. */
+  function use(profile) {
+    let works = profile;
+    for (; ; works = below(works)) try { scene.setProfile(works); break; } catch (error) {
+      if (works === ORDER[0]) throw error;
+      console.error(`${works} graphics do not work here: ${error.message}`);
+    }
+    running = works; mine = scene.gl; age = late = usual = allowed = 0; heavy = false;
+    if (running !== profile) keep();
+    shown(running);
+  }
+  function keep() { if (choice === 'auto') remember(card, known = best = running); }
+  function revive(real) {
+    if ((wait -= real) > 0) return;
+    wait = 1;
+    const early = age < 10, { hidden } = scene.lost;
+    try { use(hidden ? running : below(running)); tries = 0; } catch (error) { if (++tries > 5) throw error; return; } // the driver may need a few seconds to come back
+    if (early && !hidden) keep(); // lost so soon: this card choked on it, and would again
+  }
+  use(choice === 'auto' ? best : choice);
+
+  return {
+    get running() { return running; },
+    /** Returns whether the picture was built anew for it. */
+    choose(next) {
+      choice = next;
+      const want = next === 'auto' ? best : next, other = want !== running;
+      if (other) use(want); else shown(running);
+      return other;
+    },
+    /** Before each picture. real: seconds since the last one; riding: the game runs; calm: a stop of half a second would disturb nobody. */
+    tick(real, riding, calm) {
+      if (scene.lost) return revive(real);
+      if (scene.gl !== mine) return; // a script has put on a profile of its own
+      real = Math.min(Math.max(real, 0), 0.25); // so a tab that was hidden is no more than one late picture
+      age += real;
+      if (choice === 'auto' && calm) {
+        if (heavy) {
+          scene.fullResolution();
+          if (!spared && scene.speed() < FLUID) { spared = true; heavy = false; age = 0; return; } // it was another program that kept the card busy; that is believed once
+          use(below(running));
+          return keep();
+        }
+        if (!known && age > 1) {
+          const more = better(running, Math.min(scene.speed(), scene.speed()), area, density); // the page has only just started: the better of two tries counts
+          if (more !== running) use(more);
+          return keep();
+        }
+      }
+      if (!riding) return;
+      const pace = choice === 'auto' ? PACE.auto : PACE.chosen;
+      usual += (Math.min(real, 0.1) - usual) * 0.05;
+      if (usual < pace) allowed = 0;
+      if (age < 1) return; // the first pictures after a change are slow on any card
+      late = lag(late, real, Math.max(pace, allowed));
+      if (late < TOO_LATE) return;
+      late = age = 0;
+      if (scene.speed() < FLUID) { allowed = usual * 1.1; return; } // not the card's fault: the screen, or a browser that saves power, shows no more. That is then the pace, until they come faster again
+      heavy = running !== ORDER[0];
+      if (!scene.lowerResolution()) age = -Infinity; // nothing left to try: looking on would only cost pictures
+    },
+  };
+}

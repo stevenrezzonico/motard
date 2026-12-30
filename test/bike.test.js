@@ -63,7 +63,7 @@ test('bars, wheels and sprocket turn the right way', () => {
 });
 
 test('the whole mover: within budget, every bone used', () => {
-  const g = Builder(); createBikeModel().add(g);
+  const g = Builder(); createBikeModel().add(g, { fine: 0 });
   const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
   for (let o = 24; o < ids.length; o += 28) { used.add(ids[o + 1]); if (ids[o + 3]) used.add(ids[o + 2]); }
   for (const name of ['chassis', ...BIKE, 'pelvis', 'torso', 'head', 'handL', 'handR', 'footL', 'footR']) assert.ok(used.has(BONE[name]), `nothing on ${name}`);

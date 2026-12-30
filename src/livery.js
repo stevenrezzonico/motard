@@ -1,4 +1,5 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
+import { wearTyre } from './tyre-wear.js';
 
 /** Black on black, unless the player chose otherwise (settings.js). Everything on the bike and the rider takes its colour, number and name from here; gloss, grain and a few shades of grey keep the shapes apart. */
 export const LIVERY = {
@@ -68,7 +69,7 @@ export function lettering(c, text, x, y, h, w, skew) {
 }
 
 const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
-const TYRE = '#19191a', GROOVE = '#090909', MARK = '#585858';
+const TYRE = '#272b33', GROOVE = '#19191a', MARK = '#43464b'; // a little blue: the sun is warm
 
 /** The art texture, 2048 x 2048. Colour as seen; alpha is relief height, 0.5 flat, the whole range about 7 mm. Its two tyre bands are half a turn long and repeat in U. */
 export function createArt() {
@@ -109,6 +110,11 @@ export function createArt() {
     c.globalCompositeOperation = 'source-atop';
     c.fillStyle = c.strokeStyle = color; draw();
   };
+  // the wear: drawn on a quarter turn of the front tyre, then copied to the next quarter and to the rear one, for it is thousands of pieces
+  const [, y0, , h0] = CELL.front, [, y1, , h1] = CELL.rear, half = SIZE / 2;
+  wearTyre(c, half, (out) => y0 + (0.5 + out / 2) * h0, emboss, 14);
+  c.globalCompositeOperation = 'source-over';
+  for (const [w, x, y, h] of [[half, half, y0, h0], [SIZE, 0, y1, h1]]) { c.clearRect(x, y, w, h); c.drawImage(canvas, 0, y0, w, h0, x, y, w, h); }
   // grooves: how many per side in half a turn, and how far each leans on its way out from the crown
   for (const [[, top, , high], grooves, lean, size] of [[CELL.front, 14, -1.35, '120/70-17'], [CELL.rear, 13, 1.15, '160/60-17']]) {
     const row = (out) => top + (0.5 + out / 2) * high; // out: -1 left bead, 0 crown, 1 right bead

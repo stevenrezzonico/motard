@@ -1,24 +1,33 @@
 // The sky: its colour in any direction, the same sky as light and reflections, and drawing it behind everything.
-import { BLOCKS, UNIT, linear, program } from './gl.js';
-import { FOG, SUN } from './look.js';
-import { createClouds } from './textures.js';
+import { BLOCKS, UNIT, program } from './gl.js';
+import { GRADE_GLSL } from './grade.js';
+import { SUN } from './look.js';
+import { CLOUDS_GLSL, startClouds } from './clouds.js';
 
-const vec = (v) => `vec3(${v.map((x) => x.toFixed(5)).join()})`, rgb = (hex) => vec(linear(hex));
-const SIZE = 128, LODS = 4; // the reflections: a cube map of 128 pixels a side, mip levels down to 8
+const vec = (v) => `vec3(${v.map((x) => x.toFixed(5)).join()})`;
+const LODS = 4; // the reflections: a cube map whose mip levels 1 to 4 get blurrier
 
-/** vec3 skyColor(vec3 d): linear light from the unit direction d. */
-export const SKY_GLSL = `
-uniform mediump sampler2D uClouds;
-vec3 skyColor(vec3 d) {
-  float up = max(d.y, 0.), glow = log2(max(dot(d, ${vec(SUN.toArray())}), 1e-4)); // its powers are the sun, its glare and the haze round it
-  vec3 c = mix(${rgb(FOG)}, ${rgb(0x86b2d8)}, smoothstep(0., .2, up));
-  c = mix(c, ${rgb(0x3a78bd)}, smoothstep(.12, .85, up));
-  vec2 uv = vec2(d.x, -d.z) / (up + .2) * .1;
-  float puff = texture(uClouds, uv).r * .62 + texture(uClouds, uv * 2.7 + vec2(.3, -.3)).r * .38;
-  float cover = smoothstep(.5, .74, puff) * smoothstep(.02, .22, up);
-  c = mix(c, mix(vec3(.72, .77, .84), vec3(1.05, 1.03, 1.), smoothstep(.55, .8, puff)), cover * .85);
-  c += vec3(1., .86, .62) * dot(exp2(glow * vec3(1400., 60., 8.)), vec3(14., .25, .14));
-  return mix(${rgb(0x6d6a65)}, c, smoothstep(-.06, 0., d.y));
+// The air as two flat layers, which has a closed form, so no texture and no texels: clear air above, whose molecules scatter blue most,
+// and low haze in the colour of the fog. Optical depth straight up for red, green and blue; ozone only swallows.
+const AIR = [0.029, 0.095, 0.255], OZONE = [0.008, 0.028, 0.002], HAZE = 0.085, POWER = 15;
+const AGAIN = [0.05, 0.18, 0.45]; // light that is scattered more than once, against once
+const sunMass = 1 / (SUN.y + 0.025 * Math.exp(-11 * SUN.y)); // the air the sunlight comes through, as `mass` below
+const once = AIR.map((t, i) => POWER * 3 / (16 * Math.PI) * t * Math.exp(-(t + OZONE[i]) * sunMass));
+
+/** vec3 skyColor(vec3 d, float disc): linear light from the unit direction d; disc: how bright the sun itself is. Needs BLOCKS. */
+export const SKY_GLSL = `${CLOUDS_GLSL}
+vec3 skyColor(vec3 d, float disc) {
+  float up = max(d.y, 0.), mass = 1. / (up + .025 * exp(-11. * up)); // the air on the way: 1 straight up, 40 at the horizon
+  vec3 off = d - uSun.xyz, thick = ${vec(AIR)} * (mass - ${sunMass.toFixed(5)});
+  thick += step(abs(thick), vec3(1e-3)) * 2e-3; // as high as the sun it is 0 / 0
+  float turn = dot(off, off), cosine = 1. - turn * .5, clear = exp(-${HAZE} / (up + .021)); // the haze lies so low that the way through it grows faster
+  float ahead = max(1. - .9 * turn, 0.); ahead *= ahead;
+  vec3 c = (${vec(once)} * cosine * cosine + ${vec(once.map((v, i) => v * (1 + AGAIN[i] / 0.75)))}) * mass * (1. - exp(-thick)) / thick;
+  c = mix(uFog.rgb, c, clear);
+  vec4 cloud = clouds(d);
+  c = mix(c, cloud.rgb, cloud.a);
+  // round the sun: the haze scatters mostly forwards; then the glare, and the disc of half a degree
+  return c + vec3(1., .94, .76) * ((1. - clear) * 1.7 * ahead * ahead + .004 / (turn + .0003) + disc * (1. - cloud.a) * (1. - smoothstep(1.5e-5, 3.5e-5, turn)));
 }`;
 
 /**
@@ -33,36 +42,58 @@ vec3 envSpecular(vec3 r, float rough) { return textureLod(uEnv, r, ${LODS}. * ro
 `;
 
 // One triangle over the whole target, just nearer than the far plane so it passes the depth test wherever nothing else was drawn.
-const VS = `#version 300 es
-${BLOCKS}
-uniform int uFace; // of the cube map while baking, then -1: the screen
+const VS = (declare, way) => `#version 300 es
+${BLOCKS}${declare}
 out vec3 vDir;
-const mat3 FACES[6] = mat3[](mat3(0, 0, -1, 0, -1, 0, 1, 0, 0), mat3(0, 0, 1, 0, -1, 0, -1, 0, 0), mat3(1, 0, 0, 0, 0, 1, 0, 1, 0),
-  mat3(1, 0, 0, 0, 0, -1, 0, -1, 0), mat3(1, 0, 0, 0, -1, 0, 0, 0, 1), mat3(-1, 0, 0, 0, -1, 0, 0, 0, -1));
 void main() {
   vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.;
   gl_Position = vec4(p, .99997, 1.);
-  mat4 rows = transpose(uViewProj); // the camera's own axes, so nothing needs inverting
-  vec3 x = rows[0].xyz, y = rows[1].xyz;
-  vDir = uFace < 0 ? rows[3].xyz + x * p.x / dot(x, x) + y * p.y / dot(y, y) : FACES[uFace] * vec3(p, 1.);
+  ${way}
 }`;
-// On the screen the sky is not tone-mapped, only sRGB-coded; none of its colours reach the straight part of that curve.
-const SKY_FS = `#version 300 es
+const SCREEN_VS = VS('', `mat4 rows = transpose(uViewProj); // the camera's own axes, so nothing needs inverting
+  vec3 x = rows[0].xyz, y = rows[1].xyz;
+  vDir = rows[3].xyz + x * p.x / dot(x, x) + y * p.y / dot(y, y);`);
+const FACE_VS = VS(`
+uniform int uFace;
+const mat3 FACES[6] = mat3[](mat3(0, 0, -1, 0, -1, 0, 1, 0, 0), mat3(0, 0, 1, 0, -1, 0, -1, 0, 0), mat3(1, 0, 0, 0, 0, 1, 0, 1, 0),
+  mat3(1, 0, 0, 0, 0, -1, 0, -1, 0), mat3(1, 0, 0, 0, -1, 0, 0, 0, 1), mat3(-1, 0, 0, 0, -1, 0, 0, 0, -1));`, 'vDir = FACES[uFace] * vec3(p, 1.);');
+
+const SKY_FS = (hdr) => `#version 300 es
 precision highp float;
-${SKY_GLSL}
-uniform highp int uFace;
+${BLOCKS}${SKY_GLSL}${hdr ? '' : GRADE_GLSL}
 in vec3 vDir; out vec4 o;
 void main() {
   vec3 d = normalize(vDir);
-  if (uFace < 0) d.y = max(d.y, 0.); // past the end of the land the screen shows the haze; only the reflections need a dark ground
-  vec3 c = skyColor(d);
-  o = vec4(uFace < 0 ? pow(c, vec3(1. / 2.4)) * 1.055 - .055 : c, 1.);
+  d.y = max(d.y, 0.); // past the end of the land the screen shows the haze
+  vec3 c = skyColor(d, 500.);
+  float noise = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; // hides the steps of the colour format
+  o = vec4(${hdr ? 'c + c * noise * vec3(.0156, .0156, .0312)' : 'grade(c) + noise / 255.'}, 1.);
 }`;
-// Averages the sky over the GGX lobe seen head-on, reading blurrier mip levels where the samples lie further apart.
+// What the reflections see: the sky without the sun, which every surface adds itself, with its shadow; and below it a sunlit lot.
+const SCENE_FS = `#version 300 es
+precision highp float;
+${BLOCKS}${SKY_GLSL}
+uniform float uTexel;
+in vec3 vDir; out vec4 o;
+float below(float y) { return clamp(.5 - y / uTexel * .4, 0., 1.); } // with a soft edge
+void main() {
+  vec3 d = normalize(vDir), under = d + uSun.xyz;
+  float bearing = atan(d.z, d.x) / 6.2831853, facing = dot(normalize(d.xz), normalize(uSun.xz)), lit = .5 - .5 * facing;
+  vec3 asphalt = vec3(.155, .143, .125) * (1. + .9 * pow(max(facing, 0.), 6.) * exp(5. * min(d.y, 0.)));
+  asphalt *= mix(vec3(.3, .36, .48), vec3(1.), smoothstep(0., .2, dot(under, under))); // away from the sun lies one's own shadow
+  float house = fract(sin(floor(bearing * 25.) * 12.9898) * 43758.5453), roof = house > .5 ? .02 + .04 * house : 0.;
+  vec3 waves = sin(bearing * 6.2831853 * vec3(9, 23, 41) + vec3(0, 1, 2)); // whole numbers, so that the ends meet
+  float crowns = .015 + dot(waves, vec3(.005, .004, .003));
+  vec3 c = min(skyColor(d, 0.), 2.);
+  c = mix(c, mix(vec3(.12, .14, .17), vec3(.5, .45, .38), lit), below(d.y - roof));
+  c = mix(c, mix(vec3(.06, .07, .07), vec3(.1, .12, .07), lit), below(d.y - crowns));
+  o = vec4(mix(c, asphalt, below(d.y)), 1.);
+}`;
+// Averages the sky over the GGX lobe seen head-on, reading blurrier mip levels where the samples lie further apart. At roughness 1 that is exactly the cosine lobe of diffuse light.
 const BLUR_FS = `#version 300 es
 precision highp float;
 uniform highp samplerCube uEnv;
-uniform float uRough, uCount;
+uniform float uRough, uCount, uSide;
 in vec3 vDir; out vec4 o;
 void main() {
   vec3 n = normalize(vDir), x = normalize(cross(abs(n.y) < .9 ? vec3(0, 1, 0) : vec3(1, 0, 0), n)), y = cross(n, x), sum = vec3(0);
@@ -71,53 +102,62 @@ void main() {
     float u = i / uCount, q = 1. / (1. - u + a * a * u), up = (1. - u - a * a * u) * q, turn = i * 2.39996;
     if (up <= 0.) break;
     vec3 l = n * up + (x * cos(turn) + y * sin(turn)) * sqrt(1. - up * up);
-    sum += textureLod(uEnv, l, log2(a * q * ${SIZE}. * sqrt(6. / uCount)) + .5).rgb * up; total += up;
+    sum += textureLod(uEnv, l, log2(a * q * uSide * sqrt(6. / uCount)) + .5).rgb * up; total += up;
   }
   o = vec4(sum / total, 1.);
 }`;
 
 /**
- * Bakes the reflections and returns the sky, to draw after everything solid. Leaves the clouds and the reflections bound to their
+ * The sky, to draw after everything solid. bake(): once before the first picture; it makes the clouds and the reflections and leaves them bound to their
  * units for good. The three uniform blocks must be bound before; the viewport is not put back.
  */
-export function createSky(gl) {
+export function createSky(gl, quality) {
   // shortcut: without half-float targets reflections stop at white and lose the sun's glint; every WebGL 2 computer has them
   const half = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'), format = half ? gl.RGBA16F : gl.RGBA8;
-  const { size, data } = createClouds(), empty = gl.createVertexArray(), target = gl.createFramebuffer();
-  const texture = (unit, kind, levels, format, side) => {
+  const side = quality.fine > 1 ? 256 : 128, empty = gl.createVertexArray();
+  const clouds = startClouds(gl, quality), sky = program(gl, SCREEN_VS, SKY_FS(quality.hdr)), scene = program(gl, FACE_VS, SCENE_FS), blur = program(gl, FACE_VS, BLUR_FS);
+  const cube = (levels) => {
     const t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t); gl.texStorage2D(kind, levels, format, side, side);
-    gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, levels, format, side, side);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     return t;
   };
-  texture(UNIT.uClouds, gl.TEXTURE_2D, Math.log2(size) + 1, gl.R8, size);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RED, gl.UNSIGNED_BYTE, data);
-  gl.generateMipmap(gl.TEXTURE_2D);
-
-  gl.bindVertexArray(empty);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
   const faces = (cube, level, { at }) => {
-    gl.viewport(0, 0, SIZE >> level, SIZE >> level);
+    gl.viewport(0, 0, side >> level, side >> level);
     for (let i = 0; i < 6; i++) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, cube, level);
       gl.uniform1i(at.uFace, i); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
   };
-  const env = texture(UNIT.uEnv, gl.TEXTURE_CUBE_MAP, LODS + 1, format, SIZE), sharp = texture(UNIT.uEnv, gl.TEXTURE_CUBE_MAP, Math.log2(SIZE) + 1, format, SIZE);
-  const sky = program(gl, VS, SKY_FS);
-  faces(env, 0, sky); faces(sharp, 0, sky);
-  gl.uniform1i(sky.at.uFace, -1);
-  gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
-  const blur = program(gl, VS, BLUR_FS);
-  for (let level = 1; level <= LODS; level++) {
-    gl.uniform1f(blur.at.uRough, 1 - Math.sqrt(1 - level / LODS)); // the inverse of envSpecular's choice of level
-    gl.uniform1f(blur.at.uCount, 32 << level); // the wider the lobe the more samples, on ever fewer pixels
-    faces(env, level, blur);
-  }
-  gl.bindTexture(gl.TEXTURE_CUBE_MAP, env);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(target); gl.deleteTexture(sharp); gl.deleteProgram(blur.program);
   return {
-    draw() { gl.useProgram(sky.program); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); },
+    bake() {
+      clouds();
+      const target = gl.createFramebuffer();
+      gl.bindVertexArray(empty);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.activeTexture(gl.TEXTURE0 + UNIT.uEnv);
+      const env = cube(LODS + 1), sharp = cube(Math.log2(side) + 1);
+      scene.use();
+      gl.uniform1f(scene.at.uTexel, 1 / side);
+      faces(env, 0, scene); faces(sharp, 0, scene);
+      gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+      blur.use();
+      gl.uniform1f(blur.at.uSide, side);
+      for (let level = 1; level <= LODS; level++) {
+        gl.uniform1f(blur.at.uRough, 1 - Math.sqrt(1 - level / LODS)); // the inverse of envSpecular's choice of level
+        gl.uniform1f(blur.at.uCount, 32 << level); // the wider the lobe the more samples, on ever fewer pixels
+        faces(env, level, blur);
+      }
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, env);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(target); gl.deleteTexture(sharp); scene.delete(); blur.delete();
+    },
+    draw() {
+      sky.use();
+      gl.bindVertexArray(empty);
+      gl.disable(gl.CULL_FACE); // the picture in the puddles is drawn with front and back swapped
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.CULL_FACE);
+    },
   };
 }

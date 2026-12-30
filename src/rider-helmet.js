@@ -5,10 +5,12 @@ import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } f
 import { LIVERY, fit } from './livery.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
-import { STRETCH, PIPING, NUMBER, RUBBER, BUCKLE, panel, skin, letters, power } from './rider-skin.js';
+import { STRETCH, RUBBER, BUCKLE, panel, skin, letters, power } from './rider-skin.js';
 
 const { sin, cos, acos, atan2, PI, min, max, abs, exp, floor, hypot } = Math;
-const SHELL = mat('satin', 'helmet'), FIELD = mat('satin', 'piping'), DARK = mat('satin', 'armour'), LENS = mat('chrome', 'lens'), HOLLOW = mat('rubber', 0x08090a);
+const SHELL = mat('paint', 'helmet'), FIELD = mat('matt', 'piping'), DARK = mat('matt', 'armour'), DECAL = mat('satin', 'light'), HOLLOW = mat('rubber', 0x08090a);
+/** The lens: a thin mirror on smoked glass, with no more than a tint of the colour chosen. */
+const smoked = (c) => mat('lens', [16, 8, 0].reduce((sum, at) => sum | 44 + (c >> at & 255) * 0.26 << at, 0));
 
 /** A table of rows, straight from one to the next, as a function of its first column. */
 const straight = (rows) => (x) => {
@@ -104,7 +106,8 @@ function shell(g) {
 function hole(g, rings, way) {
   const n = rings[0].length, turned = rings[0].reduce((sum, p, i) => add(sum, cross(p, rings[0][(i + 1) % n])), [0, 0, 0]);
   g.casts(false);
-  for (let i = 1; i < rings.length; i++) g.set(i > 1 ? HOLLOW : RUBBER).surf(n, 1, (u, v) => rings[i - 1 + v][Math.round(u * n) % n], { wrapU: true, flip: dot(turned, way) < 0 });
+  for (let i = 1; i < rings.length; i++) g.shade(i > 1 ? 0.15 : 0.7).set(i > 1 ? HOLLOW : RUBBER).surf(n, 1, (u, v) => rings[i - 1 + v][Math.round(u * n) % n], { wrapU: true, flip: dot(turned, way) < 0 });
+  g.shade(1);
 }
 
 const mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
@@ -142,8 +145,15 @@ function peak(g) {
   }
 }
 
-export function addHelmet(g) {
+export function addHelmet(g, fine) {
   const lay = (m, rows, nu, nv, up, o) => { g.set(m); panel(g, onShell, rows, nu, nv, up, o); };
+  /** A way in for the air: black, in a raised lip. rows: its outline on the shell. */
+  const vent = (rows, nu, nv, up, on = onShell) => {
+    g.shade(0.12).set(HOLLOW); panel(g, on, rows, nu, nv, up, { rim: false }); g.shade(1);
+    if (!fine) return;
+    const rim = [...rows.map((r) => r[0]), ...rows.map((r) => r.at(-1)).reverse()].map(on).map(([p, n]) => add(p, mul(n, up)));
+    g.set(DARK).tube([...rim, rim[0]], 0.0016, { n: 2, seg: 5, caps: false });
+  };
   g.bone(BONE.head).casts(true);
   shell(g);
   peak(g);
@@ -151,9 +161,9 @@ export function addHelmet(g) {
   // the wedge of the chin: a shield with a fold down its middle, and mesh behind three-cornered holes
   lay(FIELD, [[[-0.3, -0.056], [0, -0.054], [0.3, -0.056]], [[-0.62, -0.0875], [0, -0.0875], [0.62, -0.0875]], [[-0.36, -0.13], [0, -0.132], [0.36, -0.13]]], 6, 6, 0.004);
   for (const s of [-1, 1]) {
-    const cut = (rows, nu = 2, nv = 4, up = 0.0019) => lay(HOLLOW, rows.map((r) => r.map(([z, y]) => seen(s, z, y))), nu, nv, up, { rim: false });
-    lay(HOLLOW, [[[s * 0.14, -0.062], [s * 0.2, -0.063]], [[s * 0.16, -0.083], [s * 0.42, -0.083]]], 2, 3, 0.0046, { rim: false });
-    lay(HOLLOW, [[[s * 0.16, -0.093], [s * 0.44, -0.093]], [[s * 0.18, -0.122], [s * 0.24, -0.121]]], 2, 3, 0.0046, { rim: false });
+    const cut = (rows, nu = 2, nv = 4) => vent(rows.map((r) => r.map(([z, y]) => seen(s, z, y))), nu, nv, 0.0019);
+    vent([[[s * 0.14, -0.062], [s * 0.2, -0.063]], [[s * 0.16, -0.083], [s * 0.42, -0.083]]], 2, 3, 0.0046);
+    vent([[[s * 0.16, -0.093], [s * 0.44, -0.093]], [[s * 0.18, -0.122], [s * 0.24, -0.121]]], 2, 3, 0.0046);
     cut([[[0.186, -0.056], [0.183, -0.0615]], [[0.158, -0.0665], [0.162, -0.0735]]]); // beside it
     cut([[[0.142, -0.09], [0.158, -0.09]], [[0.17, -0.113], [0.178, -0.113]]]);
     cut([[[0.128, 0.0715], [0.128, 0.0795]], [[0.1, 0.0635], [0.1, 0.0775]], [[0.074, 0.058], [0.078, 0.066]]], 2, 5); // over the eyes
@@ -164,39 +174,41 @@ export function addHelmet(g) {
   }
   // graphics: a grey field with a light edge down each side, and a spine over the top with vents beside it
   for (const s of [-1, 1]) {
-    const field = [[[0.118, -0.0905], [0.13, -0.083]], [[0.05, -0.08], [0.05, -0.0665]], [[-0.02, -0.066], [-0.02, -0.0385]], [[-0.07, -0.056], [-0.07, -0.021]], [[-0.094, -0.036], [-0.1, -0.0135]], [[-0.128, -0.0085], [-0.13, -0.0055]]], thin = (rows, nv) => lay(NUMBER, rows.map((q) => q.map(([z, y]) => seen(s, z, y))), 1, nv, 0.0022, { rim: false });
+    const field = [[[0.118, -0.0905], [0.13, -0.083]], [[0.05, -0.08], [0.05, -0.0665]], [[-0.02, -0.066], [-0.02, -0.0385]], [[-0.07, -0.056], [-0.07, -0.021]], [[-0.094, -0.036], [-0.1, -0.0135]], [[-0.128, -0.0085], [-0.13, -0.0055]]], thin = (rows, nv) => lay(DECAL, rows.map((q) => q.map(([z, y]) => seen(s, z, y))), 1, nv, 0.0022, { rim: false });
     lay(FIELD, field.map((q) => q.map(([z, y]) => seen(s, z, y))), 4, 14, 0.0014);
     thin(field.map(([, [z, y]]) => [[z, y + 0.0005], [z, y + 0.0022]]), 16);
     thin([[[-0.105, 0.052], [-0.105, 0.0537]], [[-0.05, 0.045], [-0.05, 0.0467]]], 4);
     thin([[[-0.05, 0.045], [-0.05, 0.0467]], [[-0.02, 0.079], [-0.0183, 0.079]]], 4);
-    g.set(HOLLOW); panel(g, onTop, [[[s * 0.036, 0.012], [s * 0.05, 0.008]], [[s * 0.034, -0.012], [s * 0.054, -0.02]], [[s * 0.036, -0.045], [s * 0.042, -0.045]]], 2, 5, 0.0012, { rim: false });
+    vent([[[s * 0.036, 0.012], [s * 0.05, 0.008]], [[s * 0.034, -0.012], [s * 0.054, -0.02]], [[s * 0.036, -0.045], [s * 0.042, -0.045]]], 2, 5, 0.0012, onTop);
   }
   g.set(FIELD); panel(g, onTop, [[0.027, 0.04], [0.026, 0], [0.022, -0.045], [0.016, -0.085], [0.012, -0.108]].map(([x, z]) => [[-x, z], [0, z], [x, z]]), 4, 12, 0.0036);
   // the face, under a black hood
   const face = [[-0.115, 0.03, 0.03], [-0.1, 0.05, 0.05], [-0.07, 0.066, 0.07], [-0.03, 0.074, 0.08], [0.02, 0.078, 0.082], [0.06, 0.07, 0.07]];
   skin(g, face.map(([y, w, d]) => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [w * sin(a), y, 0.032 + d * cos(a) + 0.014 * exp(-(((y + 0.035) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => STRETCH);
-  goggles(g, lay);
+  goggles(g, lay, fine);
 }
 
-/** Goggles worn over the helmet: a big mirrored lens in a thick frame that fills the opening, arms that reach out of it, and a wide strap round the shell. */
-function goggles(g, lay) {
+/** Goggles worn over the helmet: a big smoked lens in a thick frame that fills the opening, arms that reach out of it, and a wide strap round the shell. */
+function goggles(g, lay, fine) {
   const Y = 0.004, R = 0.0945, bow = (a, y, r) => [r * sin(a), y, 0.1435 - R + r * cos(a) - (y - Y) * 0.2];
   // outline of the lens as [angle, height], and the same grown by k
-  const half = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]];
+  const corners = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]], F = fine ? 3 : 1, half = Array.from({ length: 11 * F + 1 }, (_, i) => curve(corners, i / 11 / F));
   const out = [...half, ...half.slice(1, -1).reverse().map(([a, y]) => [-a, y])], n = out.length, grown = (k, r) => out.map(([a, y], i) => { const [b, c] = out[(i + n - 1) % n], [d, e] = out[(i + 1) % n], t = norm([(d - b) * R, e - c, 0]); return bow(a - t[1] * k / R, Y + y + t[0] * k, r); });
   const rings = (m, list) => { for (let i = 1; i < list.length; i++) skin(g, [list[i - 1], list[i]], () => m[(i - 1) % m.length]); };
-  g.set(LENS);
-  const top = half.slice(0, 5), low = half.slice(4), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
-  g.surf(28, 6, (u, v) => { const a = mix(-1.115, 1.115, u), y = mix(at(low, abs(a)), at(top, abs(a)), v); return bow(a, Y + y, R); });
+  const top = half.slice(0, 4 * F + 1), low = half.slice(4 * F), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
+  g.set(smoked(LIVERY.lens)).surf(...(fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
+    const a = mix(-1.115, 1.115, u), y0 = at(low, abs(a)), y1 = at(top, abs(a));
+    return bow(a, Y + mix(y0, y1, v), R + 0.36 * (y1 - y0) * v * (1 - v) * (1 - (a / 1.115) ** 4));
+  });
   // the frame, from the lens outwards and back to the face
-  rings([DARK, DARK, SHELL, SHELL, STRETCH], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0125, R - 0.016), grown(0.01, R - 0.034)]);
+  rings([DARK, DARK, SHELL, SHELL, STRETCH, STRETCH], [grown(-0.001, R - 0.001), grown(0, R + 0.003), grown(0.006, R + 0.004), grown(0.0105, R - 0.002), grown(0.0115, R - 0.013), grown(0.0145, R - 0.02), grown(0.01, R - 0.036)]); // last the foam
   const small = fit(LIVERY.name, 'MOTARD');
   for (const s of [-1, 1]) {
     const arm = [bow(s * 1.12, Y, R - 0.004), add(onShell(seen(s, 0.062, 0))[0], [s * 0.004, 0, 0]), add(onShell(seen(s, 0.045, 0))[0], [s * 0.005, 0, 0]), add(onShell(seen(s, 0.026, 0.001))[0], [s * 0.004, 0, 0])];
     g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: 3, up: [0, 1, 0] });
-    g.set(NUMBER); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
+    g.set(DECAL); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
   }
   const from = turn(0.032, 0), web = (a, b) => Array.from({ length: 17 }, (_, i) => { const d = mix(from, TAU - from, i / 16), y = mix(0, 0.034, sstep(0.4, -1, cos(d))); return [[d, y + a], [d, y + b]]; });
   lay(STRETCH, web(-0.0225, 0.0225), 2, 40, 0.004, { bevel: 0.0012 });
-  for (const h of [-0.018, 0.018]) lay(PIPING, web(h - 0.0012, h + 0.0012), 1, 36, 0.0046, { rim: false }); // rubber lines that keep it from slipping
+  for (const h of [-0.018, 0.018]) lay(RUBBER, web(h - 0.0012, h + 0.0012), 1, 36, 0.0056, { rim: false }); // rubber lines that keep it from slipping
 }

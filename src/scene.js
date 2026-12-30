@@ -1,54 +1,95 @@
-// Puts the picture together: what stands still and what moves as two meshes, the textures, the camera and the sparks.
-import { Builder } from './builder.js';
+// Puts the picture together: what stands still and what moves as two meshes, the textures, the camera and the effects.
 import { createCamera } from './camera.js';
+import { poseCones } from './cones.js';
+import { createLines } from './lines.js';
 import { createArt } from './livery.js';
 import { Vector3 } from './math.js';
-import { addPlayground } from './playground.js';
-import { addCones, addProps, poseCones } from './props.js';
+import { createMovers, fitParts, startParts } from './parts.js';
+import { PROFILES } from './quality.js';
 import { createRenderer } from './renderer.js';
+import { createSkids } from './skids.js';
+import { createSmoke } from './smoke.js';
 import { createSparks } from './sparks.js';
-import { createDetail } from './textures.js';
 
-function shape(...parts) {
-  const g = Builder();
-  for (const add of parts) add(g);
-  return g.mesh();
+const free = (gl) => gl?.getExtension('WEBGL_lose_context')?.loseContext();
+/** Whether what was drawn came to nothing. Other errors of WebGL may be harmless. */
+function failed(gl) {
+  for (let e; (e = gl.getError());) if (e === gl.INVALID_FRAMEBUFFER_OPERATION || e === gl.OUT_OF_MEMORY) return true;
+  return gl.isContextLost();
 }
 
-/** model: from createBikeModel(). */
+/** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
-  const movers = () => shape(model.add, (g) => addCones(g, cones));
-  const renderer = createRenderer(canvas, { world: shape(addPlayground, addProps), movers: movers(), detail: createDetail(), art: createArt() });
-  const sparks = createSparks(renderer.gl), view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
+  const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
+  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true;
 
-  let ratio = Math.min(devicePixelRatio || 1, 2);
   function resize() {
     renderer.resize(ratio);
     camera.aspect = canvas.clientWidth / canvas.clientHeight;
   }
-  resize();
+  function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, quality.ratio); resize(); }
+  const draw = (at, dt) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped); jumped = false; };
+  const faulty = () => { draw(bikeAt, 0); return quality.hdr && failed(renderer.gl); }; // the simplest profile has none below it: better a picture with faults than none
+  /** name: of quality.js; more: numbers to try in place of the profile's own, for scripts. Throws, and leaves the picture as it was, when this card cannot draw it; if that shows only once the parts are there, at the start, `lost` tells it. */
+  function setProfile(name, more) {
+    const old = { canvas, renderer, effects, quality, ratio }, next = canvas.cloneNode(); // a new canvas with a new context: nothing of the old profile can stay behind
+    next.addEventListener('webglcontextlost', () => { if (next === canvas) lost = { hidden: document.hidden }; });
+    canvas.before(next); // it needs a place on the page to have a size; the old one covers it
+    canvas = next;
+    quality = { ...PROFILES[name], ...more };
+    if (parts) fitParts(parts, model, cones, quality);
+    else {
+      parts = startParts(quality);
+      canvas.style.visibility = 'hidden'; // it is black until something is drawn
+      whole = parts.whole.then(() => { canvas.style.visibility = ''; jumped = true; if (faulty()) lost = { hidden: false }; }); // the test below came too early
+    }
+    try {
+      renderer = createRenderer(canvas, { ...parts, art: createArt() }, quality);
+      effects = [createLines, createSkids, createSmoke, createSparks].map((create) => create(renderer.gl, quality));
+      fullResolution();
+      renderer.ready();
+      jumped = true;
+      if (faulty()) throw new Error('the graphics card cannot draw it');
+    } catch (error) {
+      next.remove(); free(next.getContext('webgl2'));
+      ({ canvas, renderer, effects, quality, ratio } = old);
+      throw error;
+    }
+    old.canvas.remove(); free(old.renderer?.gl);
+    lost = null; jumped = true;
+  }
   addEventListener('resize', resize);
 
   return {
-    gl: renderer.gl, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, snapCamera: view.snap, setSwing: view.setSwing,
+    get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera() { jumped = true; return view.cycle(); }, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
+    /** A promise, kept when all is there for the first picture. */
+    get whole() { return whole; },
+    /** The bike was put elsewhere. */
+    snapCamera() { jumped = true; view.snap(); },
     /** After LIVERY changed. */
-    repaint() { renderer.repaint(movers(), createArt()); },
-    /** Lowers the resolution one step; returns false at the lower limit. */
+    repaint() { renderer.repaint(parts.movers = createMovers(model, cones, quality), createArt()); },
+    /** Lowers the resolution one step, fullResolution() takes that back; returns false at the lower limit. */
     lowerResolution() {
       if (ratio <= 0.7) return false;
       ratio = Math.max(0.7, ratio * 0.8);
       resize();
       return true;
     },
+    /** Milliseconds a picture takes the graphics card, as nothing waits for the screen here. Takes about seven of them. */
+    speed() {
+      const { gl } = renderer, pixel = new Uint8Array(4), draws = (n) => { while (n--) draw(bikeAt, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }; // reading waits until all is drawn
+      draws(2);
+      const began = performance.now();
+      draws(5);
+      return (performance.now() - began) / 5;
+    },
     render(bike, head, dt) {
       const seen = head.visible;
       poseCones(cones);
-      sparks.update(bike, dt);
+      for (const effect of effects) effect.update(bike, dt);
       view.update(bike, head, dt);
-      if (head.visible !== seen) model.update(bike, 0); // the helmet camera came or went: its head must do so in this same picture
-      bikeAt.copy(bike.pos);
-      const { x, z } = camera.forward;
-      renderer.draw(camera, focus.set(x, 0, z).setLength(12).add(bikeAt), sparks); // the shadows reach further ahead than behind
+      if (head.visible !== seen) { model.update(bike, 0); jumped = true; } // the helmet camera came or went: its head must do so in this same picture
+      draw(bikeAt.copy(bike.pos), dt);
     },
     /** Shows the bike from all sides, for the settings. angle: rad; covers: the part of the width on the left that something else needs. */
     showcase(bike, head, angle, covers) {
@@ -57,13 +98,15 @@ export function createScene(canvas, cones, model) {
       bikeAt.copy(bike.pos);
       this.shot([x + s * far - c * aside, y + 0.55, z + c * far + s * aside], [x - c * aside, y + 0.12, z + s * aside], fov);
     },
-    /** One picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
+    /** One sharp picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {
       camera.position.set(...eye);
       camera.lookAt(focus.set(...target));
       camera.fov = fov;
       camera.update();
-      renderer.draw(camera, bikeAt, sparks);
+      jumped = true;
+      draw(bikeAt, 0);
+      jumped = true;
     },
   };
 }

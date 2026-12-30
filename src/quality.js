@@ -1,0 +1,15 @@
+// The graphics profiles, as plain numbers. Shaders are put together from them, so what a profile leaves out costs nothing.
+
+/**
+ * hdr: draw light into a float picture and finish it in passes; without it the surfaces go straight to the page and every pass below is off.
+ * samples: anti-aliasing of the hdr picture. ratio: at most so many pixels per CSS pixel. aniso: sharpness of textures at a grazing angle.
+ * shadow: pixels a side of one shadow cascade; cascades: how many, the last two for the world that stands still; soft: samples per shadow lookup: 4, 9, or more for shadows that soften with the distance.
+ * ao: samples of the ambient occlusion; mirror: size of the picture in the puddles, as a share of the screen; fog: steps through the light shafts;
+ * blur: samples of the motion blur; bloom: how often the glow is halved; smoke: puffs at most; fine: how much small stuff the world is built with, 0 to 2.
+ */
+export const PROFILES = {
+  fast: { hdr: false, samples: 4, ratio: 1, aniso: 4, shadow: 1536, cascades: 3, soft: 4, ao: 0, mirror: 0, fog: 0, blur: 0, bloom: 0, smoke: 60, fine: 0 },
+  normal: { hdr: true, samples: 4, ratio: 1, aniso: 8, shadow: 1536, cascades: 4, soft: 9, ao: 6, mirror: 0, fog: 0, blur: 0, bloom: 4, smoke: 120, fine: 1 },
+  high: { hdr: true, samples: 4, ratio: 1.5, aniso: 8, shadow: 2048, cascades: 4, soft: 12, ao: 10, mirror: 0.5, fog: 8, blur: 14, bloom: 5, smoke: 240, fine: 1 },
+  ultra: { hdr: true, samples: 8, ratio: 2, aniso: 16, shadow: 3072, cascades: 4, soft: 24, ao: 20, mirror: 1, fog: 28, blur: 20, bloom: 6, smoke: 480, fine: 2 },
+};

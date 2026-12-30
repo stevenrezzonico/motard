@@ -22,6 +22,11 @@ test('the moving half of the bike keeps to its budget and its place', () => {
   for (const [axis, lo, hi] of [[0, -0.46, 0.46], [1, -0.66, 0.65], [2, -1.06, 1.06]]) { const [a, b] = range(verts, (p) => p[axis]); assert.ok(a > lo && b < hi, `axis ${axis}: ${a} to ${b}`); }
 });
 
+test("the bike's small stuff costs at most 35000 triangles, and throws hardly any shadow", () => {
+  const [plain, fine] = [0, 1].map((level) => { const g = Builder(); g.fine = level; addBody(g); addRolling(g); const { indices, casters } = g.mesh(); return [indices.length / 3, casters / 3]; });
+  assert.ok(fine[0] > plain[0] && fine[0] <= plain[0] + 35000 && fine[1] <= plain[1] + 5000, `${plain} plain, ${fine} fine`);
+});
+
 test('both wheels sit on their hubs and touch the ground', () => {
   for (const [bone, hub] of [['front', HUB_FRONT], ['rear', HUB_REAR]]) {
     const tyre = on(bone, 'tyre');

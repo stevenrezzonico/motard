@@ -1,12 +1,26 @@
-// The surface shader draws every solid thing: the look of three.js' physical material for one sun and one sky, in far fewer steps.
+// The shaders of everything solid: the surface itself, and its two plainer cousins for the shadow map and the early pass.
 // Whatever stays the same over a triangle is worked out per vertex and passed on flat, because most of the screen is plain asphalt.
+import { SHADE_GLSL } from './ao.js';
+import { BONE } from './bones.js';
+import { EARLY_GLSL } from './early.js';
+import { HAZE_GLSL } from './fog.js';
 import { BLOCKS } from './gl.js';
-import { FOG } from './look.js';
+import { GRADE_GLSL } from './grade.js';
+import { GROUND_GLSL } from './ground-look.js';
+import { DETAIL } from './look.js';
+import { MARK_FS, MARK_VS } from './marks.js';
+import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
+import { WATER_GLSL } from './water.js';
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DShadow; precision mediump sampler2DArray;
 ${BLOCKS}`;
+
+/** Whether the finer points of a surface are worked out: not in `fast`, and not for the picture in the puddles. */
+const rich = (quality, mirrored) => quality.hdr && !mirrored;
+
+const NEAR = ({ cascades }) => (cascades > 2 ? 1 : 0); // the shadow cascade that is some 50 m wide round the bike
 
 const PLACE = `
 layout(location = 0) in vec3 aPos;
@@ -18,16 +32,18 @@ mat3x4 place() { // world = vec4(rest position, 1) * place()
   return m;
 }`;
 
-export const SURFACE_VS = `${HEAD}${ENV_GLSL}${PLACE}
-layout(location = 1) in vec3 aNormal;
+const SURFACE_VS = (cut, fine, mark) => `${HEAD}${ENV_GLSL}${PLACE}
+layout(location = 1) in vec3 ${mark ? 'aOut;\nconst vec3 aNormal = vec3(0, 1, 0);\nout vec4 vMark;\nout vec2 vSpot' : 'aNormal'};
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
-out vec3 vNormal, vToEye, vShadow, vRest;
+out vec3 vNormal, vToEye;
 out vec2 vUv;
-out mediump vec3 vColor, vSky;
-flat out vec3 vAlongU, vAlongV, vTangent, vBitangent;
+out mediump vec4 vColor; // a: how much of the sky it sees, by hand
+out mediump vec4 vSky; // the light from all round; a: whether it can move
+${fine ? 'out vec3 vRest; flat out vec3 vAlongU, vAlongV;' : 'out vec2 vAt;'}
+flat out vec3 vTangent, vBitangent;
 flat out vec4 vLook;
-flat out vec3 vMore;
+flat out vec4 vMore;
 void main() {
   mat3x4 m = place();
   int s = int(aIds.x) * 3;
@@ -37,102 +53,180 @@ void main() {
   gl_Position.z -= extra.z * 4e-6 * gl_Position.w; // 1 cm nearer at 25 m, 16 cm at 100 m: depth itself gets coarser like that
   vNormal = vec4(aNormal, 0.) * m;
   vToEye = uEye.xyz - world;
-  vShadow = (uSunProj * vec4(world + vNormal * uSun.w, 1.)).xyz; // read one texel off the surface, so it does not shade itself
 
-  // The detail lies on the surface along the main axis of its rest-space normal. One choice per triangle keeps the texture's derivatives whole.
-  bool level = size.y >= max(size.x, size.z), side = !level && size.x > size.z;
-  vec3 u = side ? vec3(0, 0, 1) : vec3(1, 0, 0), v = level ? vec3(0, 0, 1) : vec3(0, 1, 0);
-  vRest = aPos;
-  vAlongU = u * detail.y; vAlongV = v * detail.y;
-  vTangent = vec4(u, 0.) * m * detail.z; vBitangent = vec4(v, 0.) * m * detail.z;
+  // The detail lies on the surface: U level, V up the slope, the same for the flat and the steep part of a curve so that no seam runs across.
+  // One choice per triangle keeps the texture's derivatives whole; the plain shader takes it per vertex, which smears a few small triangles.
+  bool side = size.x > (aIds.y == ${BONE.rear}u || aIds.y == ${BONE.front}u ? length(size.yz) : size.z); // a wheel is the same all round
+  float rise = aIds.y > 0u ? aNormal.y + .4 : aNormal.y; // round parts have a seam where they turn under: on what moves it lies low, not at eye level
+  float level = side ? aNormal.x : aNormal.z, back = abs(rise) < .03 ? 0. : abs(level) < .03 ? 1. : -sign(rise * level);
+  vec3 u = side ? vec3(0, 0, 1) : vec3(1, 0, 0), v = side ? vec3(back, 1, 0) : vec3(0, 1, back);
+  if (aIds.y >= ${BONE.pelvis}u && aIds.y <= ${BONE.footR}u) v = size.y < max(size.x, size.z) ? vec3(0, 1, 0) : side ? vec3(1, 0, 0) : vec3(0, 0, 1); // the rider is folded: there the sign of the slope would change from triangle to triangle
+  ${fine ? 'vRest = aPos; vAlongU = u * detail.y; vAlongV = v * detail.y;' : 'vAt = vec2(dot(aPos, u), dot(aPos, v)) * detail.y;'}
+  vTangent = vec4(u, 0.) * m * detail.z; vBitangent = vec4(normalize(v - aNormal * (dot(aNormal, v) / max(dot(aNormal, aNormal), 1e-4))), 0.) * m * detail.z;
 
-  vUv = aUv * vec2(extra.y, 1.);
-  vColor = mix(pow((aColor.rgb + .055) / 1.055, vec3(2.4)), aColor.rgb / 12.92, lessThan(aColor.rgb, vec3(.04045)));
-  float sky = uFog.w * light.w;
-  vSky = envDiffuse(vNormal) * sky;
+  vUv = aUv * ${cut ? 'extra.y' : 'vec2(extra.y, 1.)'};
+  vColor = vec4(mix(pow((aColor.rgb + .055) / 1.055, vec3(2.4)), aColor.rgb / 12.92, lessThan(aColor.rgb, vec3(.04045))), aColor.a);
+  vSky = vec4(envDiffuse(vNormal) * uFog.w, float(min(aIds.y, 1u)));
   vLook = vec4(detail.xw, light.xy); // layer, tone, roughness, metal
-  vMore = vec3(light.z, sky, extra.x); // lacquer, sky light, art
+  vMore = vec4(light.zw, extra.x, extra.w * (1. + extra.z)); // lacquer, fuzz, art, ground (2: a painted line)
+${mark ? MARK_VS : ''}}`;
+
+// The detail's roughness counts its bumps in. Those the normal still shows come off again; what the smaller mip levels have lost of them stays as roughness, so nothing sparkles or goes flat.
+const DETAIL_GLSL = `
+/** A reading of the detail as x tone, yz tilt, w roughness^4. */
+vec4 opened(vec4 d) { d.yz = d.yz * 2. - 1.; d.a *= d.a; d.a = d.a * d.a - dot(d.yz, d.yz) * dot(vTangent, vTangent); return d; }`;
+
+// Stones, sand and grass have no lines in them, so pieces of their detail can be shifted about: each place takes it from elsewhere, and the repeat is gone.
+const SCATTER = `
+float drift(vec2 p) { // soft noise, 0 to 1
+  vec2 i = floor(p), f = p - i;
+  vec4 x = i.x + vec4(0, 1, 0, 1), y = i.y + vec4(0, 0, 1, 1), h = fract(sin(x * 12.9898 + y * 78.233) * 43758.5453);
+  f *= f * (3. - 2. * f);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+vec4 joined(vec4 a, vec4 b, float share, vec3 mean) { // as strong as either alone: a plain mix of two different grains goes flat
+  return vec4(mean + mix(a.xyz - mean, b.xyz - mean, share) * inversesqrt(share * share + (1. - share) * (1. - share)), mix(a.w, b.w, share));
+}
+vec4 scattered(vec2 at, float layer, float dist) {
+  vec2 dx = dFdx(at), dy = dFdy(at);
+  if (layer > ${DETAIL.grass}.5) return opened(textureGrad(uDetail, vec3(at, layer), dx, dy));
+  float k = drift(at * .35) * 6., i = floor(k);
+  vec3 mean = vec3(textureLod(uDetail, vec3(at, layer), 9.).r, 0, 0);
+  vec4 a = opened(textureGrad(uDetail, vec3(at + sin(vec2(3, 7) * i), layer), dx, dy)), b = opened(textureGrad(uDetail, vec3(at + sin(vec2(3, 7) * (i + 1.)), layer), dx, dy));
+  a = joined(a, b, smoothstep(.25, .75, k - i + .5 * (b.x - a.x)), mean);
+  float near = 1.6 - .4 * dist; // the same again, finer, for who looks closely
+  if (near > 0.) a = joined(a, opened(textureGrad(uDetail, vec3(at.yx * 5.3, layer), dx.yx * 5.3, dy.yx * 5.3)).xzyw, .3 * min(near, 1.), mean);
+  return a;
 }`;
 
-export const SURFACE_FS = `${HEAD}${ENV_GLSL}
-in vec3 vNormal, vToEye, vShadow, vRest;
+const SURFACE_FS = (quality, cut, mirrored, mark) => `${HEAD}uniform sampler2DArray uDetail;
+${ENV_GLSL}${SHADOW_GLSL(mirrored || cut ? { ...quality, soft: 4 } : quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${quality.ao && !mirrored ? SHADE_GLSL(quality) : ''}${mirrored ? '' : GROUND_GLSL(quality, mark) + WATER_GLSL(quality)}
+in vec3 vNormal, vToEye;
 in vec2 vUv;
-in mediump vec3 vColor, vSky;
-flat in vec3 vAlongU, vAlongV, vTangent, vBitangent;
+in mediump vec4 vColor;
+in mediump vec4 vSky;
+${rich(quality, mirrored) ? 'in vec3 vRest; flat in vec3 vAlongU, vAlongV;' : 'in vec2 vAt;'}
+flat in vec3 vTangent, vBitangent;
 flat in vec4 vLook;
-flat in vec3 vMore;
-uniform sampler2DArray uDetail;
+flat in vec4 vMore;
 uniform sampler2D uArt;
-uniform sampler2DShadow uShadow;
 out vec4 color;
 const float PI = 3.14159265;
-
-float tap(vec2 texels) { return textureLod(uShadow, vShadow + vec3(texels / 2048., 0.), 0.); }
+${mark ? MARK_FS : ''}
 float pow5(float x) { float q = x * x; return q * q * x; }
+vec3 unit(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-30)); } // normalize() makes a hole in the picture of a vector without length
 /** GGX with height-correlated visibility. a: roughness squared. */
 float shine(float a, float nl, float nv, float nh) {
   float a2 = a * a, k = 1. - a2, q = 1. - nh * nh * k;
   return a2 / (q * q * 2. * PI * (nl * sqrt(a2 + k * nv * nv) + nv * sqrt(a2 + k * nl * nl)));
-}
+}${cut ? '' : DETAIL_GLSL + (rich(quality, mirrored) ? SCATTER : '')}
 
 void main() {
-  vec4 detail = texture(uDetail, vec3(dot(vRest, vAlongU), dot(vRest, vAlongV), vLook.x));
-  vec3 own = normalize(vNormal), v = normalize(vToEye);
+  float dist = 1. / gl_FragCoord.w;
+  vec4 detail = ${cut ? 'texture(uDetail, vec3(vUv, vLook.x))' : rich(quality, mirrored) ? 'scattered(vec2(dot(vRest, vAlongU), dot(vRest, vAlongV)), vLook.x, dist)' : 'opened(texture(uDetail, vec3(vAt, vLook.x)))'};
+  vec3 own = unit(vNormal)${cut ? ' * (gl_FrontFacing ? 1. : -1.)' : ''}, v = unit(vToEye);
   // derivatives must be taken out here: inside a branch the compiler would run both sides
   vec3 bend = max(abs(dFdx(own)), abs(dFdy(own))), dx = dFdx(vToEye), dy = dFdy(vToEye);
-  vec2 ux = dFdx(vUv), uy = dFdy(vUv), tilt = detail.yz * 2. - 1.;
+  vec2 ux = dFdx(vUv), uy = dFdy(vUv), tilt = detail.yz${cut ? ' * 2. - 1.' : ''};
+${cut ? `  float there = vLook.x == ${DETAIL.wire}. ? min(detail.a * 2.04 / max(abs(dot(own, v)), .2), 1.) : clamp((detail.a - .5) / max(fwidth(detail.a), 1e-3) + .5, 0., 1.); // the multisampling turns it into a soft edge, and wire into a veil that is thicker seen along it
+  if (there < .05${mirrored ? ` || vLook.x == ${DETAIL.wire}.` : ''}) discard;
+` : ''}  vec3 world = uEye.xyz - vToEye;
   vec3 n = own * sqrt(max(1. - dot(tilt, tilt), 0.)) + vTangent * tilt.x + vBitangent * tilt.y;
 
-  vec3 albedo = vColor * mix(1., detail.r * (detail.r * (detail.r * .3053 + .6822) + .0125), vLook.y); // the tone is sRGB-coded
-  if (vMore.z > 0.) {
+  vec3 albedo = vColor.rgb * mix(1., detail.r * (detail.r * (detail.r * .3053 + .6822) + .0125), vLook.y); // the tone is sRGB-coded
+  albedo = mix(albedo, vec3(.18, .055, .024) * detail.r, vLook.x == ${DETAIL.sheet}. && vColor.g > .01 ? 1. - smoothstep(.45, .84, detail.r) : 0.); // where the paint is off there is rust, but holes stay black
+${mark ? '  float there = marked(vMore.w > 1.5, detail, albedo);\n' : ''}  if (vMore.z > 0.) {
     vec4 art = textureGrad(uArt, vUv, ux, uy);
     albedo = art.rgb * (art.rgb * (art.rgb * .3053 + .6822) + .0125); // sRGB-coded too: an sRGB texture takes the browser three times as long to upload
     // its alpha is height, 6 mm from 0 to 1: tilt the normal by the climb to the next pixel each way
     vec3 across = cross(own, dy), along = cross(dx, own);
     float area = dot(dx, across);
-    n = own * abs(area) + sign(area) * .006 * (across * (textureGrad(uArt, vUv + ux, ux, uy).a - art.a) + along * (textureGrad(uArt, vUv + uy, ux, uy).a - art.a));
+    n = n * abs(area) + sign(area) * .006 * (across * (textureGrad(uArt, vUv + ux, ux, uy).a - art.a) + along * (textureGrad(uArt, vUv + uy, ux, uy).a - art.a));
   }
-  n = normalize(n);
+${cut ? '' : `  float grain = sqrt(sqrt(max(detail.w, 1e-4)));
+  albedo += vMore.x * max(grain - .3, 0.) * vec3(.08, .072, .06); // grey dust on lacquer, where it is dull
+`}  n = unit(n);
 
-  float curve = max(bend.x, max(bend.y, bend.z)); // small round things glitter less
-  float rough = min(vLook.z * mix(1., detail.a, vLook.y) + curve, 1.), metal = vLook.w, a = rough * rough;
-  float nl = dot(n, uSun.xyz), nv = max(dot(n, v), 1e-3), lv = dot(uSun.xyz, v);
-  vec3 base = albedo * (1. - metal), f0 = mix(vec3(.04), albedo, metal);
+  float curve = max(bend.x, max(bend.y, bend.z)), flood = 0.; // small round things glitter less
+  float rough = min(vLook.z${cut ? '' : ' * mix(1., grain, vLook.y)'} + curve, 1.), metal = vLook.w;
+${mirrored ? '' : `  if (vMore.w > 0.) {
+    groundLook(world, dist, vMore.w > 1.5, albedo, rough, n);
+    soak(world, dist, albedo, rough, n, flood);
+  }
+`}  float a = rough * rough, nl = dot(n, uSun.xyz), nv = max(dot(n, v), 1e-3), lv = dot(uSun.xyz, v);
+  vec3 base = albedo * (1. - metal), f0 = mix(vec3(.04 - .02 * flood), albedo, metal);
 
   // Sky light. mirrored = f0 * (all - rim) + rim is the split-sum table of three.js as a formula, about .01 off at most on the surfaces here.
+  float open = max(vColor.a, 0.)${quality.ao && !mirrored ? ' * shadeAt(gl_FragCoord.xy * uSize.zw, own, max(length(dx), length(dy)))' : ''}, glossy = open;
+  vec3 around = vSky.rgb;
   float x = 1. - rough, rim = (x * x * (.432 + .485 * x) + .041) * exp2((-4.092 * nv - 4.805) * nv), all = 1. - a * (.191 + (1.059 - .599 * nv) * nv);
   vec3 again = 1. + f0 * (1. / all - 1.); // light that bounces more than once inside a rough surface
-  vec3 r = reflect(-v, n), mirror = envSpecular(mix(r, n, a * a), rough) * vMore.y;
-  vec3 lit = vSky * base * (1. - .04 * (all - rim) - rim) + mirror * (f0 * (all - rim) + rim) * again;
-
-  // Sun light, and its shadow: four filtered taps on a turned square.
-  float sun = 0., nh = 0., glance = 0.;
-  if (nl > 0.) {
-    vec2 from = abs(vShadow.xy - .5);
-    float open = smoothstep(.47, .5, max(from.x, from.y));
-    if (open < 1.) open = mix((tap(vec2(.46, 1.38)) + tap(vec2(1.38, -.46)) + tap(vec2(-.46, -1.38)) + tap(vec2(-1.38, .46))) * .25, 1., open);
-    sun = nl * open;
-    float h = inversesqrt(2. + 2. * lv + 1e-6);
-    nh = min((nl + nv) * h, 1.); glance = pow5(1. - (1. + lv) * h);
-    lit += uSunColor.rgb * sun * (base * ((.96 - .96 * glance) / PI) + (f0 + (1. - f0) * glance) * again * shine(a, nl, nv, nh));
+  vec3 r = reflect(-v, n), mirror = envSpecular(mix(r, n, a * a), rough) * uFog.w;
+${rich(quality, mirrored) ? `  // The ground next to a moving thing sends up warm sunlight, or little where shadow lies. The baked sky has one plain ground for all places.
+  float ground = 1.;
+  if (vSky.a > .5) {
+    vec2 aside = own.xz * (world.y * .5 + .2), round = vec2(world.y + .5, world.y * .5); // four places in a square on the ground, wide enough to see past its own shadow
+    float lit = 0.;
+    for (int i = 0; i < 4; i++) { lit += shadowTap(sunPlace(vec3(world.x + aside.x + round.x, 0., world.z + aside.y + round.y), ${NEAR(quality)}), ${NEAR(quality)}, vec2(0)) * .25; round = vec2(-round.y, round.x); }
+    lit = max(lit, clamp(world.y * .5 - 1., 0., 1.));
+    vec3 plain = envDiffuse(vec3(0, -1, 0)) * uFog.w, there = (envDiffuse(vec3(0, 1, 0)) * uFog.w + uSunColor.rgb * (uSun.y / PI * lit)) * .13;
+    around += (there - plain) * (.5 - .5 * own.y);
+    ground = there.g / max(plain.g, 1e-3);
   }
+  // Reflections: a corner closed to the sky hides them more the smoother it is; none come from under the surface itself; those of the ground below are as bright as it is.
+  float behind = clamp(1. + 1.4 * dot(r, own), 0., 1.);
+  glossy = clamp(pow(nv + open, exp2(-16. * a - 1.)) - 1. + open, 0., 1.) * behind * behind * mix(1., ground, clamp(-4. * r.y, 0., 1.));
+` : ''}${mirrored ? '' : '  if (flood > 0.) mirror = mix(mirror, reflection(n, mirror), flood);\n'}  vec3 lit = around * base * ((1. - .04 * (all - rim) - rim) * open) + mirror * (f0 * (all - rim) + rim) * again * glossy;
+${rich(quality, mirrored) ? '  float fuzz = vMore.y * pow5(1. - nv); // fibres that stand off the cloth catch the light at the edges\n  lit += around * (fuzz * open);\n' : ''}
+  // Sun light, and its shadow.
+  float sun = 0., nh = 0., glance = 0., free = 0.;
+  if (nl > 0.${cut && rich(quality, mirrored) ? ' || metal == 0.' : ''}) ${quality.ao && !mirrored && !cut ? 'if ((free = inSun) < 0.) ' : ''}free = sunlight(world, ${cut && rich(quality, mirrored) ? 'nl > 0. ? own : -own' : 'own'}, dist);
+  if (nl > 0.) {
+    sun = nl * free;
+    float h = inversesqrt(2. + 2. * lv + 1e-6);
+    nh = min((nl + nv) * h, 1.); glance = pow5(1. - (1. + lv) * h)${cut ? ' * step(.1, metal)' : ''}; // no glare on leaves: each would catch it whole
+    lit += uSunColor.rgb * sun * (base * ((.96 - .96 * glance) / PI) + (f0 + (1. - f0) * glance) * again * shine(a, nl, nv, nh));
+  }${cut && rich(quality, mirrored) ? ` else if (metal == 0.) lit += uSunColor.rgb * base * vec3(.8, 1., .36) * (-nl * free / PI); // a leaf lets light through, yellower` : ''}
 
   if (vMore.x > 0.) { // clear lacquer on top
-    float gloss = min(.06 + curve, 1.), f = vMore.x * (.04 + .96 * pow5(1. - nv));
-    lit = lit * (1. - f) + envSpecular(r, gloss) * vMore.y * f;
+    float gloss = max(rough * rough, min(.06 + curve, 1.)), f = vMore.x * (.04 + .96 * pow5(1. - nv));
+    lit = lit * (1. - f) + envSpecular(r, gloss) * (uFog.w * f * glossy);
     if (sun > 0.) lit += uSunColor.rgb * sun * vMore.x * (.04 + .96 * glance) * shine(gloss * gloss, nl, nv, nh);
   }
 
-  // ACES film curve as three.js has it, sRGB, and only then the fog, which is the sky's own colour at the horizon
-  lit = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * (lit * (uSunColor.w / .6));
-  lit = (lit * (lit + .0245786) - .000090537) / (lit * (.983729 * lit + .432951) + .238081);
-  lit = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * lit;
-  lit = pow(clamp(lit, 0., 1.), vec3(1. / 2.4)) * 1.055 - .055;
-  float far = uEye.w / gl_FragCoord.w;
-  color = vec4(mix(vec3(${[FOG >> 16, (FOG >> 8) & 255, FOG & 255].map((v) => (v / 255).toFixed(4)).join()}), lit, exp(-far * far)), 1.);
+  lit = haze(lit, -vToEye, dist);
+  color = vec4(${quality.hdr ? 'min(lit, 500.)' : 'grade(lit)'}, ${cut || mark ? 'there' : '1.'});
 }`;
 
-export const SHADOW_VS = `${HEAD}${PLACE}
-void main() { gl_Position = vec4((uSunProj * vec4(vec4(aPos, 1.) * place(), 1.)).xyz * 2. - 1., 1.); }`;
-export const SHADOW_FS = `#version 300 es
-void main() {}`;
+/** Holes, for the two passes that need no colour. */
+const HOLES = `
+uniform sampler2DArray uDetail;
+in vec2 vUv; flat in float vLayer;`;
+const HOLES_FROM = `
+layout(location = 2) in vec2 aUv;
+out vec2 vUv; flat out float vLayer;`;
+const PASS_ON = 'int s = int(aIds.x) * 3; vUv = aUv * uSurface[s + 2].y; vLayer = uSurface[s].x;', PUNCH = 'if (texture(uDetail, vec3(vUv, vLayer)).a < .5) discard;';
+
+/** Each returns [vertex, fragment]. cut: for surfaces with holes. mirrored: for the picture in the puddles, which does without ground marks, puddles and occlusion. mark: for the strips of marks.js. */
+export const surfaceShaders = (quality, { cut = false, mirrored = false, mark = false } = {}) => [SURFACE_VS(cut, rich(quality, mirrored), mark), SURFACE_FS(quality, cut, mirrored, mark)];
+export const shadowShaders = (quality, { cut = false } = {}) => [`${HEAD}${SHADOW_GLSL(quality)}${PLACE}${cut ? HOLES_FROM : ''}
+uniform int uCascade;
+void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${HOLES}
+void main() { ${PUNCH} }` : `#version 300 es
+void main() {}`];
+export const earlyShaders = (quality, { cut = false } = {}) => [`${HEAD}${PLACE}${cut ? HOLES_FROM : ''}
+layout(location = 1) in vec3 aNormal;
+out vec3 vNormal, vNow, vLast;
+mat3x4 lastBone(uint i) { int at = int(i) * 3; return mat3x4(uLastBone[at], uLastBone[at + 1], uLastBone[at + 2]); }
+void main() {
+  mat3x4 now = place(), last = lastBone(aIds.y);
+  if (aIds.w > 0u) last += (lastBone(aIds.z) - last) * (float(aIds.w) / 255.);
+  vec4 p = vec4(aPos, 1.), here = uViewProj * vec4(p * now, 1.), there = uLastViewProj * vec4(p * last, 1.);
+  vNormal = vec4(aNormal, 0.) * now; vNow = here.xyw; vLast = there.xyw; ${cut ? PASS_ON : ''}
+  gl_Position = here;
+}`, `${HEAD}${EARLY_GLSL}${cut ? HOLES : ''}
+in vec3 vNormal, vNow, vLast;
+out vec4 early;
+void main() { ${cut ? PUNCH : ''}
+  early = vec4(packNormal(normalize(vNormal)), (vNow.xy / vNow.z - vLast.xy / max(vLast.z, 1e-3)) * .5);
+}`];

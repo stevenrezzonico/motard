@@ -1,0 +1,210 @@
+// The black marks tyres leave on the ground. Each sliding wheel lays a strip of short pieces; all of them share one ring of a buffer on the
+// graphics card, where the newest take the place of the oldest. A piece holds both its ends, so neighbours meet without a gap or an overlap.
+import { HAZE_GLSL } from './fog.js';
+import { BLOCKS, program } from './gl.js';
+import { GRADE_GLSL } from './grade.js';
+import { DETAIL } from './look.js';
+import { Vector3, hypot, smoothstep } from './math.js';
+import { CROWN, WHEEL_RADIUS } from './physics.js';
+import { SHADOW_GLSL } from './shadows.js';
+import { ENV_GLSL } from './sky.js';
+import { WATER_GLSL } from './water.js';
+import { contact } from './world.js';
+
+const { abs, ceil, exp, floor, max, min, sqrt } = Math;
+const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
+const CELL = 0.05, CELLS = 1 << 20, LAYER = 20, FULL = 2 * LAYER, BARE = 0.2; // a cell of the ground, metres a side, and how many numbers there are for them, each for cells far apart; one layer of black rubber in a cell; how much is enough, for more would show nothing and cost time; and the share of a piece that must still find room
+const LIFT = 0.008; // metres above the ground: painted lines lie 5 mm high
+const SIZE = 16; // numbers in a piece, for each end: place, darkness, half the width as a vector to the left, metres along the strip
+
+const VS = (count) => `#version 300 es
+precision highp float; precision highp int;${BLOCKS}
+layout(location = 0) in vec4 aFrom;
+layout(location = 1) in vec4 aFromSide;
+layout(location = 2) in vec4 aTo;
+layout(location = 3) in vec4 aToSide;
+uniform int uNext; // the piece that is overwritten next
+out vec3 vWorld;
+out vec4 vMark; // -1 to 1 across, metres across, metres along, darkness
+flat out vec3 vNormal;
+void main() {
+  vec4 end = gl_VertexID > 1 ? aTo : aFrom, side = gl_VertexID > 1 ? aToSide : aFromSide;
+  // A mark narrower than a pixel and a half is drawn wider and paler, or it would break up into dots far away.
+  vec4 middle = uViewProj * vec4(end.xyz, 1.), half_ = uViewProj * vec4(side.xyz, 0.);
+  float pixels = length((half_.xy * middle.w - middle.xy * half_.w) * uSize.xy) / (middle.w * middle.w), wider = clamp(1.5 / pixels, 1., 8.);
+  float left = 1. - 2. * float(gl_VertexID & 1), young = float((uNext - 1 - gl_InstanceID + ${count}) % ${count}) * ${(1 / count).toFixed(8)};
+  vWorld = end.xyz + side.xyz * (left * wider);
+  vMark = vec4(left, left * wider * length(side.xyz), side.w, end.w / wider * min(1., 10. - 10. * young));
+  vNormal = cross(aTo.xyz - aFrom.xyz, aFromSide.xyz);
+  gl_Position = uViewProj * vec4(vWorld, 1.);
+  gl_Position.z -= 1e-5 * gl_Position.w; // nearer than the painted lines are drawn, see shaders.js
+}`;
+
+// A thin film of rubber that lets a little of what lies below show through. It takes its light and shadow itself: only darkened, white paint would stay white.
+const FS = (quality) => `#version 300 es
+precision highp float; precision highp int; precision mediump sampler2DArray;${BLOCKS}
+uniform sampler2DArray uDetail;
+${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}
+in vec3 vWorld;
+in vec4 vMark;
+flat in vec3 vNormal;
+out vec4 color;
+void main() {
+  float distance = 1. / gl_FragCoord.w, stones = texture(uDetail, vec3(vWorld.xz / 1.5, ${DETAIL.asphalt})).r - .36, streaks = texture(uDetail, vec3(vMark.zy * vec2(.6, 2.4), ${DETAIL.rubber})).r - .78;
+  float there = vMark.w * (1. - smoothstep(.7, 1., abs(vMark.x) + 3. * streaks));
+  there = clamp(there + 4. * there * (1. - there) * (2.5 * stones + 5. * streaks), 0., 1.); // a weak mark is only on the tops of the stones
+  there *= 1.4 - .45 * there;
+
+  vec3 none = vec3(0), up = vec3(0, 1, 0), way = vWorld - uEye.xyz, n = normalize(vNormal);
+  float rough = .9, flood = 0.;
+  soak(vWorld, distance, none, rough, up, flood);
+  there *= 1. - flood;
+
+  // smoother than asphalt, so the tops of the stones shine a little against the sun: GGX with a roughness of .85
+  vec3 middle = normalize(uSun.xyz - normalize(way));
+  float sun = max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n, distance), nh = max(dot(n, middle), 0.), lh = dot(uSun.xyz, middle), q = 1. - .48 * nh * nh, f = 1. - lh;
+  vec3 light = envDiffuse(n) * (uFog.w * .03) + uSunColor.rgb * (sun * (.0095 + (.04 + .96 * f * f * f * f * f) * max(.02 + .1 * stones, 0.) / (q * q * max(lh * lh, .05))));
+  light = haze(light, way, distance);
+  color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
+}`;
+
+const p = new Vector3(), q = new Vector3(), n = new Vector3(), way = new Vector3(), side = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0 };
+/** Moves a point to just above the ground next to it, whose normal goes to n. */
+function settle(v) {
+  contact(v.x, v.y, v.z, ground);
+  return v.addScaledVector(n.set(ground.x, ground.y, ground.z), LIFT - ground.d);
+}
+/** Where a tyre touches the ground, to p: a leaned one does so with its shoulder, well beside the hub. */
+function touch(wheel, R) {
+  const up = way.copy(wheel.n).addScaledVector(R, -wheel.n.dot(R)).normalize();
+  settle(p.copy(wheel.pos).addScaledVector(up, CROWN - WHEEL_RADIUS).addScaledVector(wheel.n, -CROWN));
+}
+
+/** What one wheel draws. wide, long: half the size of its contact patch. open: the piece it is on, whose far end goes with the wheel. */
+const trail = (name, wide, long) => ({
+  name, wide, long, open: new Float32Array(SIZE), slot: -1, reach: 0, path: 0, on: false, touching: false,
+  black: 0, burnt: 0, // the rubber under the tyre: of a skid, 1 for a locked wheel, and what more a wheel spinning on the spot leaves
+  at: new Vector3(), dir: new Vector3(), last: new Vector3(), // where it touched in the picture before; which way this piece goes, and which way the one before went
+});
+
+/** update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
+export function createSkids(gl, quality) {
+  const COUNT = 4096 << min(quality.fine, 1), trails = [trail('front', 0.025, 0.065), trail('rear', 0.045, 0.08)];
+  const pieces = new Float32Array(COUNT * SIZE), laid = new Uint8Array(COUNT), rubber = new Uint16Array(CELLS); // the ring once more, which of its pieces count, and how much rubber they leave in each cell
+  let count = 0, ridden; // pieces so far; the wheels of the last picture, for a reset makes new ones
+
+  const marks = program(gl, VS(COUNT), FS(quality)), vao = gl.createVertexArray(), buffer = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, COUNT * SIZE * 4, gl.DYNAMIC_DRAW);
+  for (let i = 0; i < 4; i++) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SIZE * 4, i * 16);
+    gl.vertexAttribDivisor(i, 1);
+  }
+
+  function send({ open, slot }) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, slot % COUNT * SIZE * 4, open);
+  }
+  /** Adds a piece of the ring to the cells it covers; with sign -1 it takes it away again, with 0 it only looks. Returns how much room they had, 0 to 1. */
+  function spread(i, sign) {
+    const o = i * SIZE, x = pieces[o], z = pieces[o + 2], dx = pieces[o + 8] - x, dz = pieces[o + 10] - z, sx = pieces[o + 12], sz = pieces[o + 14];
+    const along = hypot(dx, dz), across = 2 * hypot(sx, sz), n = ceil(along / CELL), m = ceil(across / CELL);
+    const load = sign * ceil(LAYER * (0.1 + max(pieces[o + 3], pieces[o + 11])) * along * across / (n * m * CELL * CELL)); // pale marks count a little too, or there would be no end to them
+    let room = 0;
+    for (let j = 0; j < n * m; j++) {
+      const u = (j % n + 0.5) / n, v = (floor(j / n) + 0.5) / m * 2 - 1;
+      const cell = (floor((x + dx * u + sx * v) / CELL) * 73856093 ^ floor((z + dz * u + sz * v) / CELL) * 19349663) & CELLS - 1; // scattered: neighbours that share with others do so with others far from each other
+      room += max(0, FULL - rubber[cell]);
+      rubber[cell] += load;
+    }
+    return room / (n * m * FULL);
+  }
+  function take(t) { // a place in the ring, unless the last piece left its own
+    if (t.slot >= 0 && count - t.slot < COUNT / 2) return;
+    t.slot = count++;
+    const i = (t.slot + ceil(COUNT / 10)) % COUNT; // begins to fade now, see VS, so it no longer counts
+    if (laid[i]) { spread(i, -1); laid[i] = 0; }
+  }
+  function done(t) { // the piece stays, unless enough rubber lies there already: then the next one gets its place in the ring
+    const i = t.slot % COUNT;
+    pieces.set(t.open, i * SIZE);
+    if (spread(i, 0) > BARE) { spread(i, 1); laid[i] = 1; t.slot = -1; }
+  }
+  function next(t) { // a new piece from the end of the last one
+    done(t);
+    t.open.copyWithin(0, 8, 16);
+    t.last.copy(t.dir); t.reach = 0;
+    take(t);
+  }
+  function stop(t) {
+    if (!t.on) return;
+    t.on = false;
+    next(t);
+    const { open } = t;
+    settle(q.set(open[0], open[1], open[2]).addScaledVector(t.dir, 1.5 * t.long));
+    open[8] = q.x; open[9] = q.y; open[10] = q.z; open[11] = 0;
+    send(t);
+    done(t);
+  }
+
+  function lay(t, { wheels, crashed, R }, dt) {
+    const wheel = wheels[t.name], { open, at, dir, last } = t;
+    if (crashed || !wheel.grounded || wheels !== ridden) { stop(t); t.touching = false; }
+    if (crashed || !wheel.grounded) return;
+    touch(wheel, R);
+    if (!t.touching) { t.touching = true; at.copy(p); return; }
+    const far = way.subVectors(p, at).length(), along = way.dot(wheel.t), aside = sqrt(max(0, far * far - along * along));
+    const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * hypot(wheel.speed * dt - along, aside); // metres of rubbing; a wheel with little weight on it leaves little
+    if (count - t.slot >= COUNT / 2) stop(t); // or others would overwrite its open piece
+    if (!t.on) {
+      if (slid < 0.05 * dt) { at.copy(p); return; }
+      t.on = true; t.black = t.burnt = t.reach = 0;
+      take(t);
+      if (far > 0.01) dir.copy(way).divideScalar(far); else dir.copy(wheel.t);
+      last.set(0, 0, 0);
+      settle(q.copy(at).addScaledVector(dir, -0.3)); // a spinning tyre throws its rubber back
+      open[0] = q.x; open[1] = q.y; open[2] = q.z; open[3] = 0; open[7] = t.path;
+    } else if (!slid && far < 0.001) return;
+
+    for (let left = far; ;) { // the same pieces, however far apart the pictures are
+      const room = PIECE - t.reach, full = left >= room, step = full ? room : left, share = far ? step / far : 1;
+      left -= step; t.reach += step; t.path += step;
+      const keep = exp(-step / PATCH);
+      t.black = min(1.2, t.black * keep + slid * share * (step > 1e-4 ? (1 - keep) / step : 1 / PATCH));
+      t.burnt = t.burnt * keep; t.burnt += (1 - t.burnt) * min(1, slid * share / 30);
+      settle(q.copy(p).lerp(at, far ? left / far : 0));
+      way.set(q.x - open[0], q.y - open[1], q.z - open[2]);
+      if (abs(way.dot(n)) > 0.06) { open[0] = q.x; open[1] = q.y; open[2] = q.z; last.set(0, 0, 0); } // down from the side of a pad
+      else if (way.length() > 0.02) dir.copy(way).normalize();
+      const straight = dir.dot(wheel.t);
+      side.crossVectors(n, dir).setLength(hypot(t.wide * straight, t.long * sqrt(max(0, 1 - straight * straight))) * (1 + 1.2 * t.burnt)); // turned against its path, the patch sweeps wider
+      if (last.dot(dir) < 0.3) { open[4] = side.x; open[5] = side.y; open[6] = side.z; } // the first piece, or a sharp turn back
+      open[8] = q.x; open[9] = q.y; open[10] = q.z; open[11] = 0.78 * (1 - exp(-8 * t.black)) + 0.22 * t.burnt;
+      open[12] = side.x; open[13] = side.y; open[14] = side.z; open[15] = t.path;
+      send(t);
+      if (!full) break;
+      next(t);
+    }
+    at.copy(p);
+    if (!slid && t.black < 0.01) { t.on = false; done(t); }
+  }
+
+  return {
+    update(bike, dt) {
+      if (!dt) return;
+      for (const t of trails) lay(t, bike, dt);
+      ridden = bike.wheels;
+    },
+    draw() {
+      if (!count) return;
+      marks.use();
+      gl.bindVertexArray(vao);
+      gl.uniform1i(marks.at.uNext, count % COUNT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, min(count, COUNT));
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    },
+  };
+}

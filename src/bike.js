@@ -24,13 +24,14 @@ function about(out, p, axis, angle) {
   return out.compose(v.set(p.x - v.x, p.y - v.y, p.z - v.z), q);
 }
 
-/** { head, add(g), update(bike, dt) }; head is the rider's, for the helmet camera. */
+const PARTS = [addBody, addRolling, addRider, addChain];
+/** { head, add(g, quality, from, to), update(bike, dt) }; head is the rider's, for the helmet camera. quality: a row of quality.js; its `fine` says how much small stuff the bike is built with. from, to: only these parts. */
 export function createBikeModel() {
   const rider = createRider(), chain = createChain();
   const chassis = new Matrix4(), swing = new Matrix4(), steer = new Matrix4(), lower = new Matrix4(), damper = new Matrix4(), shaft = new Matrix4(), spring = new Matrix4(), turn = new Matrix4();
   const put = (bone, m) => setBone(bone, world.multiplyMatrices(chassis, m));
 
-  function add(g) { addBody(g); addRolling(g); addRider(g); addChain(g); }
+  function add(g, quality, from = 0, to = PARTS.length) { g.fine = quality.fine; for (const part of PARTS.slice(from, to)) part(g, quality); }
 
   /** The damper turns about its top mount, the shaft follows the swingarm and the spring stretches between their seats. */
   function moveShock() {

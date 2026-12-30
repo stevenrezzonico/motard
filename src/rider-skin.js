@@ -3,35 +3,41 @@ import { add, sub, mul, dot, cross, norm, len, curve, mix, sstep, TAU } from './
 import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 
-const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, hypot } = Math;
+const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, round, hypot } = Math;
 
-export const LEATHER = mat('leather', 'suit'), PANEL = mat('leather', 'panel'), STRETCH = mat('cloth', 'stretch'), ARMOUR = mat('paint', 'armour'), PIPING = mat('cloth', 'piping');
-export const NUMBER = mat('cloth', 'light'), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
+export const LEATHER = mat('leather', 'suit'), WORN = mat('worn', 'suit'), PANEL = mat('leather', 'panel'), STRETCH = mat('cloth', 'stretch'), ARMOUR = mat('paint', 'armour'), PIPING = mat('cloth', 'piping');
+export const PRINT = mat('print', 'light'), RUBBER = mat('rubber', 0x101113), BUCKLE = mat('bright', 0x6c7074);
+const THREAD = mat('matt', 'slider');
 
 /** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
- *  share(i): how much of the second bone ring i follows. */
-export function skin(g, rings, look, share) {
-  const n = rings[0].length, ps = rings.flat(), ns = ps.map(() => [0, 0, 0]), faces = new Map(), centre = mul(ps.reduce(add), 1 / ps.length);
+ *  share(i): how much of the second bone ring i follows. open(i, j): how much of the sky point j of ring i sees. */
+export function skin(g, rings, look, share, open) {
+  const n = rings[0].length, ps = rings.flat(), ns = new Float64Array(ps.length * 3), faces = new Map(), centre = mul(ps.reduce(add), 1 / ps.length);
   const shut = rings.map((r) => len(sub(r[0], r[n >> 1])) < 1e-6), id = (i, j) => i * n + (shut[i] ? 0 : j % n);
   let volume = 0;
+  const corner = (a, b, c, is) => { // one triangle, in plain numbers: this runs for every one of them at the start
+    const [px, py, pz] = ps[a], q = ps[b], r = ps[c], ux = q[0] - px, uy = q[1] - py, uz = q[2] - pz, vx = r[0] - px, vy = r[1] - py, vz = r[2] - pz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    volume += x * (px - centre[0]) + y * (py - centre[1]) + z * (pz - centre[2]);
+    for (const k of [a, b, c]) { ns[k * 3] += x; ns[k * 3 + 1] += y; ns[k * 3 + 2] += z; }
+    is.push(a, b, c);
+  };
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
     const m = look(i, j); if (!m) continue;
     const a = id(i, j), b = id(i, j + 1), c = id(i + 1, j), d = id(i + 1, j + 1);
     if (!faces.has(m)) faces.set(m, []);
-    for (const t of [[a, b, d], [a, d, c]]) {
-      if (t[0] === t[1] || t[1] === t[2]) continue;
-      const f = cross(sub(ps[t[1]], ps[t[0]]), sub(ps[t[2]], ps[t[0]]));
-      volume += dot(f, sub(ps[t[0]], centre));
-      for (const k of t) ns[k] = add(ns[k], f);
-      faces.get(m).push(...t);
-    }
+    const is = faces.get(m);
+    if (a !== b) corner(a, b, d, is);
+    if (d !== c) corner(a, d, c, is);
   }
   const out = sign(volume);
   for (const [m, is] of faces) { // each colour takes only the points it uses
     const used = [...new Set(is)], at = new Map(used.map((k, q) => [k, q]));
     if (out < 0) for (let i = 0; i < is.length; i += 3) [is[i], is[i + 1]] = [is[i + 1], is[i]];
-    g.set(m).emit(used.map((k) => ps[k]), used.map((k) => mul(norm(ns[k]), out)), used.map(() => [0, 0]), is.map((k) => at.get(k)), share && used.map((k) => share(k / n | 0)));
+    let next = 0; if (open) g.shade(() => { const k = used[next++]; return open(k / n | 0, k % n); }); // emit() asks once for each point, in their order
+    g.set(m).emit(used.map((k) => ps[k]), used.map((k) => mul(norm([ns[k * 3], ns[k * 3 + 1], ns[k * 3 + 2]]), out)), used.map(() => [0, 0]), is.map((k) => at.get(k)), share && used.map((k) => share(k / n | 0)));
   }
+  if (open) g.shade(1);
 }
 
 /** A plain block: 12 triangles. */
@@ -43,19 +49,28 @@ export function around([s, w, h, c = 0, cx = 0], a, e, arch, lifted) {
   return [cx + x * k, s, c + o * k];
 }
 /** Rings along an axis. look: a material, or (position, angle) => material. e below 1 squares the corners, arch bends the width down at its ends.
- *  n: rings in all, on a smooth curve through the sections; without it the sections are the rings. lift(position, angle): folds, seams and muscles, in metres. */
-export function loft(g, axis, sections, seg, look, { e = 1, arch = 0, share, n = 0, lift } = {}) {
-  const list = n ? Array.from({ length: n + 1 }, (_, i) => curve(sections, i / n)) : sections;
+ *  lift(position, angle): folds, seams and muscles, in metres. open(position, angle): how much of the sky is seen there. */
+export function loft(g, axis, list, seg, look, { e = 1, arch = 0, share, lift, open } = {}) {
   const rings = list.map((s) => Array.from({ length: seg }, (_, j) => {
     const a = (j + 0.5) / seg * TAU, [x, y, z] = around(s, a, e, arch, lift && s[1] > 0.004 ? lift(s[0], a) : 0);
     return axis === 'y' ? [x, y, z] : [x, z, y];
   }));
-  skin(g, rings, typeof look === 'function' ? (i, j) => look((list[i][0] + list[i + 1][0]) / 2, (j + 1) / seg * TAU) : () => look, share && ((i) => share(list[i][0])));
+  skin(g, rings, typeof look === 'function' ? (i, j) => look((list[i][0] + list[i + 1][0]) / 2, (j + 1) / seg * TAU) : () => look, share && ((i) => share(list[i][0])), open && ((i, j) => open(list[i][0], (j + 0.5) / seg * TAU)));
 }
-/** A piped seam along a loft at one angle, from ring `i0` to `i1` of its smooth curve cut in `n`. */
-export function seam(g, sections, n, a, i0, i1, { e = 1, share, lift } = {}) {
-  const list = Array.from({ length: i1 - i0 + 1 }, (_, i) => curve(sections, (i0 + i) / n));
-  g.set(PIPING).tube(list.map((s) => around(s, a, e, 0, (lift ? lift(s[0], a) : 0) + 0.0004)), 0.0021, { n: 1, seg: 4, caps: false, wt: share && ((t) => share(list[Math.round(t * (list.length - 1))][0])) });
+/** A piped seam along the rings of a loft at one angle, with a row of stitches on either side where `stitched`. */
+export function seam(g, rings, a, stitched, { e = 1, share, lift = () => 0 } = {}) {
+  const at = (s, a, h) => around(s, a, e, 0, lift(s[0], a) + h), piece = (t) => rings[round(t * (rings.length - 1))][0];
+  g.set(PIPING).tube(rings.map((s) => at(s, a, 0.0004)), 0.0021, { n: 1, seg: 4, caps: false, wt: share && ((t) => share(piece(t))) });
+  if (!stitched) return;
+  const ps = [], ns = [], ws = [], is = [];
+  for (let i = 1; i < rings.length; i++) for (const side of [-1, 1]) {
+    const [p, q] = [rings[i - 1], rings[i]].map((s) => at(s, a + side * 0.0055 / s[1], 0.0006)), n = round((rings[i][0] - rings[i - 1][0]) / 0.0055), out = norm([p[0], 0, p[2]]), wide = mul([-out[2], 0, out[0]], 0.0005);
+    for (let k = 0; k < n; k++) for (const [t, w] of [[0.15, -1], [0.15, 1], [0.8, 1], [0.8, -1]]) {
+      if (t === 0.15 && w < 0) is.push(...[0, 1, 2, 0, 2, 3].map((v) => v + ps.length));
+      const u = (k + t) / n; ps.push(add(p.map((v, c) => mix(v, q[c], u)), mul(wide, w))); ns.push(out); ws.push(share ? share(mix(rings[i - 1][0], rings[i][0], u)) : 0);
+    }
+  }
+  g.set(THREAD).emit(ps, ns, ps.map(() => [0, 0]), is, ws);
 }
 /** 1 at the middle, fading out over `w`. For angles too: the shorter way round. */
 export const hump = (x, at, w) => exp(-(((x - at) / w) ** 2));
@@ -63,10 +78,33 @@ export const near = (a, at, w) => { const d = abs(a - at) % TAU; return exp(-((m
 /** 1 between two edges, with soft shoulders `s` wide. */
 export const zone = (x, from, to, s) => sstep(from - s, from + s, x) * (1 - sstep(to - s, to + s, x));
 export const FRONT = PI / 2, BACK = PI * 1.5;
+/** Angle a seen from b, -PI..PI. */
+export const turn = (a, b) => a - b - round((a - b) / TAU) * TAU;
+/** Folds in the leather, each [position, angle, depth, half its width, how far round it reaches, slant]: a sharp valley between two low rolls. */
+export const folds = (list) => {
+  const all = list.map(([at, mid, depth, wide, reach, slant]) => ({ at, mid, depth, wide, reach, slant, far: 2.5 * wide + 2 * reach * abs(slant) }));
+  return (y, a) => {
+    let sum = 0;
+    for (const f of all) {
+      const x = y - f.at; if (x > f.far || x < -f.far) continue;
+      const d = turn(a, f.mid); if (abs(d) > 2 * f.reach) continue;
+      const u = (x - f.slant * d) / f.wide, w = d / f.reach, q = u * u;
+      if (q < 6) sum -= f.depth * (1 - 0.8 * q) * exp(-0.8 * q - w * w);
+    }
+    return sum;
+  };
+};
+/** What a deep fold sees of the sky, from how far the leather is pushed in. */
+export const inFold = (depth) => 1 - 0.65 * sstep(0, 0.007, -depth);
+/** Road dust on what is built: k(x, y, z) is how much of it lies there, 0 to 1. */
+export const dust = (g, k) => g.tint((c, x, y, z) => {
+  const t = k(x, y, z) * (0.7 + 0.3 * sin(x * 150 + y * 90) * sin(z * 130 - y * 70)), part = (v, to) => v + (to - v) * t | 0;
+  return part(c & 255, 132) | part(c >> 8 & 255, 120) << 8 | part(c >> 16, 103) << 16;
+});
 
 const unit = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = sqrt(x * x + y * y); return [x / l, y / l]; };
-/** Text as flat strokes, in the material that is set. at(u, v): the point and the normal for u metres right of the text's middle and v above its baseline, as it is read. */
-export function letters(g, text, height, weight, at) {
+/** Text as flat strokes, in the material that is set, cut into pieces no longer than `piece` to follow what they lie on. at(u, v): the point and the normal for u metres right of the text's middle and v above its baseline, as it is read. */
+export function letters(g, text, height, weight, at, piece = 0.04) {
   const size = height - weight, gap = weight * 1.7 / size, glyphs = [...text].map(strokes), wide = widths(text);
   const total = wide.reduce((sum, w) => sum + w + gap, -gap);
   let left = 0;
@@ -77,10 +115,10 @@ export function letters(g, text, height, weight, at) {
         const u = i ? unit(p[i - 1], q) : unit(q, p[1]), v = i < p.length - 1 ? unit(q, p[i + 1]) : u, m = [-(u[1] + v[1]), u[0] + v[0]], l = half / max(0.5, (m[0] * -u[1] + m[1] * u[0]) || 1);
         edge.push([[q[0] + m[0] * l, q[1] + m[1] * l], [q[0] - m[0] * l, q[1] - m[1] * l]]);
       });
-      for (let i = 1; i < edge.length; i++) for (let s = 0, n = height > 0.08 ? 3 : 1; s < n; s++) { // cut across, to follow a curve
-        const on = (t, side) => { const [x, y] = edge[i - 1][side].map((v, c) => v + (edge[i][side][c] - v) * t); return at((x - total / 2 + 0.12 * y) * size, y * size); };
-        const q = [on(s / n, 0), on(s / n, 1), on((s + 1) / n, 1), on((s + 1) / n, 0)];
-        g.emit(q.map((o) => o[0]), q.map((o) => norm(o[1])), q.map(() => [0, 0]), [0, 1, 2, 0, 2, 3]);
+      for (let i = 1; i < edge.length; i++) for (let s = 0, n = Math.ceil(hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) * size / piece); s < n; s++) {
+        const on = (t, side) => { const [a, b] = [i - 1, i].map((k) => edge[k][0].map((v, c) => mix(v, edge[k][1][c], side))), [x, y] = a.map((v, c) => mix(v, b[c], t)); return at((x - total / 2 + 0.12 * y) * size, y * size); };
+        const q = (weight > piece ? [0, 0.5, 1] : [0, 1]).flatMap((side) => [on(s / n, side), on((s + 1) / n, side)]);
+        g.emit(q.map((o) => o[0]), q.map((o) => norm(o[1])), q.map(() => [0, 0]), [0, 2, 3, 0, 3, 1, 2, 4, 5, 2, 5, 3].slice(0, q.length * 3 - 6));
       }
     }
     left += wide[k] + gap;
@@ -98,18 +136,21 @@ export function profile(table) {
   };
 }
 /** A piece laid on a surface, with a crisp edge that goes down into it. rows: its outline in the surface's own coordinates, straight between the points of a row and smooth from row to row.
- *  on(p): the point and the normal there. up: how far it stands out; more(u, v): and further. edge: another material for the rim. share(p): how much of the second bone it follows. */
-export function panel(g, on, rows, nu, nv, up, { more = () => 0, bevel = 0.003, share, rim = true, edge } = {}) {
+ *  on(p): the point and the normal there. up: how far it stands out; more(u, v): and further. edge: another material for the rim. share(p): how much of the second bone it follows. open(p): how much of the sky it sees. */
+export function panel(g, on, rows, nu, nv, up, { more = () => 0, bevel = 0.003, share, open, rim = true, edge } = {}) {
   const row = (r, u) => { const x = u * (r.length - 1), i = min(floor(x), r.length - 2); return r[i].map((v, k) => mix(v, r[i + 1][k], x - i)); };
   const spot = (u, v) => curve(rows.map((r) => row(r, u)), v), at = (u, v, h) => { const [p, n] = on(spot(u, v)); return add(p, mul(n, h)); };
   const wide = sub(at(1, 0.5, 0), at(0, 0.5, 0)), long = sub(at(0.5, 1, 0), at(0.5, 0, 0)), du = rim ? min(bevel / len(wide), 0.3) : 0, dv = rim ? min(bevel / len(long), 0.3) : 0;
   const top = (u, v) => [mix(du, 1 - du, u), mix(dv, 1 - dv, v)], flip = dot(cross(sub(at(0.55, 0.5, 0), at(0.45, 0.5, 0)), sub(at(0.5, 0.55, 0), at(0.5, 0.45, 0))), on(spot(0.5, 0.5))[1]) < 0;
-  g.surf(nu, nv, (u, v) => at(...top(u, v), up + more(u, v)), { flip, wt: share && ((u, v) => share(spot(...top(u, v)))) });
+  const spots = [], points = []; let next = 0, dim = 0; // surf() asks for every point first, then once for the share and the shade of each, in the same order
+  if (open) g.shade(() => open(spots[dim++]));
+  g.surf(nu, nv, (u, v) => { const s = spot(...top(u, v)), [p, n] = on(s); spots.push(s); points.push(add(p, mul(n, up + more(u, v)))); return points.at(-1); }, { flip, wt: share && (() => share(spots[next++])) });
+  if (open) g.shade(1);
   if (!rim) return;
   if (edge) g.set(edge);
-  const loop = [];
-  for (let i = 0; i < nu; i++) loop.push([i / nu, 0]); for (let j = 0; j < nv; j++) loop.push([1, j / nv]);
-  for (let i = nu; i > 0; i--) loop.push([i / nu, 1]); for (let j = nv; j > 0; j--) loop.push([0, j / nv]);
+  const loop = []; // the cells' corners along the edge, all the way round
+  for (let i = 0; i < nu; i++) loop.push([i, 0]); for (let j = 0; j < nv; j++) loop.push([nu, j]);
+  for (let i = nu; i > 0; i--) loop.push([i, nv]); for (let j = nv; j > 0; j--) loop.push([0, j]);
   const n = loop.length, round = (s) => loop[Math.round(s * n) % n];
-  g.surf(n, 1, (s, q) => { const [u, v] = round(s); return q ? at(u, v, -0.0015) : at(...top(u, v), up + more(u, v)); }, { wrapU: true, flip: !flip, wt: share && ((s) => share(spot(...round(s)))) });
+  g.surf(n, 1, (s, q) => { const [i, j] = round(s); return q ? at(i / nu, j / nv, -0.0015) : points[i * (nv + 1) + j]; }, { wrapU: true, flip: !flip, wt: share && ((s) => { const [i, j] = round(s); return share(spot(i / nu, j / nv)); }) });
 }

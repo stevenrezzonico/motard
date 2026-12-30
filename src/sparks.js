@@ -1,91 +1,163 @@
-// Sparks where the rear fender drags on the ground.
-import { BLOCKS, UNIT, program } from './gl.js';
+// Sparks where the rear fender drags on the ground: bits of steel that burn in the air. Each is drawn as the streak it leaves while the shutter is open.
+import { OPEN } from './blur.js';
+import { BLOCKS, program } from './gl.js';
+import { GRADE_GLSL } from './grade.js';
+import { Vector3 } from './math.js';
+import { rng } from './noise.js';
 import { TAIL } from './physics.js';
 import { heightAt } from './world.js';
-import { Vector3 } from './math.js';
 
-const { min, max, hypot } = Math;
-const COUNT = 420, DOT = 32; // DOT: pixels across the glow's texture
+const { exp, hypot, max, min, sin } = Math;
+const COUNT = 1000, FLOATS = 9; // sparks at most, and what the shader gets of each
+const HEAD = '#version 300 es\nprecision highp float;';
 
-const VS = `#version 300 es
-precision highp float;${BLOCKS}
-layout(location=0) in vec4 aSpark; // position, heat 1 to 0
-uniform float uScale;
-out vec3 vColor;
+// The quad round a streak, on the screen: from where the spark is back to where it was when the shutter opened, seen from where the camera was then.
+const VS = `${HEAD}${BLOCKS}
+layout(location = 0) in vec4 aPlace; // position, heat 1 to 0
+layout(location = 1) in vec4 aWay; // velocity, seconds of its life that the shutter saw
+layout(location = 2) in float aThick; // metres
+flat out vec3 vLight;
+flat out vec2 vSize; // length of the streak and half the width of its soft edge, pixels
+out vec3 vAt; // pixels along the streak and across it, distance from the eye
 void main() {
-  float heat = aSpark.w;
-  vColor = heat * vec3(1.6, .9 * heat, .3 * heat * heat);
-  gl_Position = uViewProj * vec4(aSpark.xyz, 1.);
-  gl_PointSize = uScale / gl_Position.w; // w is the distance in front of the eye
+  vec4 now = uViewProj * vec4(aPlace.xyz, 1.), before = uViewProj * vec4(aPlace.xyz - aWay.xyz * aWay.w, 1.), last = uLastViewProj * vec4(aPlace.xyz, 1.);
+  if (min(now.w, min(before.w, last.w)) < .15) { gl_Position = vec4(2, 2, 2, 1); return; }
+  float heat = aPlace.w, k = float(gl_VertexID & 1), side = float(gl_VertexID & 2) - 1.;
+  vec2 to = now.xy / now.w, from = before.xy / before.w - (to - last.xy / last.w) * (aWay.w / max(uRight.w, 1e-3)), way = (to - from) * uSize.xy * .5;
+  float far = length(way), thick = aThick * uSize.y * .5 / length(uUp.xyz) / now.w, wide = max(thick, 1.2);
+  way = far > .01 ? way / far : vec2(1, 0);
+  // a streak shares out the light of the spark over its length, and one drawn wider than it is over its width
+  vLight = vec3(1., .62 * heat, .25 * heat * heat * heat) * (heat * heat * 300. * thick / wide * thick / (thick + max(far, 3.)));
+  vSize = vec2(far, wide);
+  vec4 at = mix(before, now, k);
+  vAt = vec3(k * far + (k * 2. - 1.) * wide, side * wide, at.w);
+  gl_Position = vec4(from + (way * vAt.x + vec2(-way.y, way.x) * vAt.y) * uSize.zw * 2., at.z / at.w, 1.);
 }`;
-// Not tone-mapped; sRGB on the way out.
-const FS = `#version 300 es
-precision mediump float;
-uniform sampler2D uDot;
-in vec3 vColor; out vec4 color;
-void main() { color = vec4(max(vec3(0.), 1.055 * pow(vColor * texture(uDot, gl_PointCoord).r, vec3(1. / 2.4)) - .055), 1.); }`;
+// vec4 shown(vec3 light, float dist): what to add to the picture for light that comes from dist metres along uAhead.
+const SHOWN = ({ hdr, blur }) => `${HEAD}${BLOCKS}${hdr ? '' : GRADE_GLSL}${blur ? 'uniform highp sampler2D uDepth, uBlurred;' : ''}
+vec4 shown(vec3 light, float dist) {
+${blur ? `  vec2 uv = gl_FragCoord.xy * uSize.zw;
+  light *= clamp((distanceOf(textureLod(uDepth, uv, 0.).r) / dist - 1.) * 50. + 1., 0., 1.); // the picture has no depth of its own any more
+  light /= 1. - textureLod(uBlurred, uv, 0.).a; // that much of it shows, see lit() in blur.js
+` : ''}  return vec4(${hdr ? 'light' : 'grade(light)'}, 1.);
+}`;
+const FS = `
+flat in vec3 vLight; flat in vec2 vSize; in vec3 vAt;
+out vec4 color;
+void main() {
+  vec2 off = vec2(max(-vAt.x, vAt.x - vSize.x), vAt.y) / vSize.y;
+  off.x = max(off.x, 0.);
+  float soft = max(1. - dot(off, off), 0.);
+  color = shown(vLight * (soft * soft * (.4 + .6 * clamp(vAt.x / max(vSize.x, 1.), 0., 1.))), vAt.z);
+}`;
 
-/** A round glow: white in the middle with a wide faint rim. A texture, because its mipmaps keep far sparks soft. */
-function bindDot(gl) {
-  const dot = Uint8Array.from({ length: DOT * DOT }, (_, i) => {
-    const r = hypot(i % DOT + 0.5 - DOT / 2, (i / DOT | 0) + 0.5 - DOT / 2) / (DOT / 2);
-    return 255 * (r < 0.4 ? min(1, 1.4 - r / 0.375) : max(0, (1 - r) / 1.8)) + 0.5;
-  });
-  gl.activeTexture(gl.TEXTURE0 + UNIT.uDot);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, DOT, DOT, 0, gl.RED, gl.UNSIGNED_BYTE, dot);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-}
+// Their light on the ground round the contact.
+const REACH = 1.3; // metres
+const GLOW_VS = `${HEAD}${BLOCKS}
+uniform vec4 uSpot; // position, strength
+uniform vec3 uFlat; // the ground's normal
+out vec2 vAt;
+void main() {
+  vAt = vec2(gl_VertexID & 1, gl_VertexID >> 1) * ${(REACH * 2).toFixed(2)} - ${REACH.toFixed(2)};
+  vec3 u = normalize(cross(uFlat, vec3(0, 0, 1)));
+  gl_Position = uViewProj * vec4(uSpot.xyz + u * vAt.x + cross(uFlat, u) * vAt.y, 1.);
+}`;
+const GLOW_FS = `
+uniform vec4 uSpot;
+in vec2 vAt; out vec4 color;
+void main() {
+  float far = dot(vAt, vAt), edge = max(1. - far * ${(1 / REACH ** 2).toFixed(4)}, 0.), k = .01 / (.01 + far), hot = 4e-4 / (4e-4 + far); // as from a small light 10 cm above the ground; and where the steel itself glows
+  color = shown((vec3(1.5, .75, .24) * (k * sqrt(k) * edge * edge) + vec3(12., 7., 2.5) * hot * hot) * uSpot.w, 1. / gl_FragCoord.w);
+}`;
 
-export function createSparks(gl) {
-  const some = (k) => (Math.random() - 0.5) * 2 * k, data = new Float32Array(COUNT * 4), tip = new Vector3();
-  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), life: 0, floor: 0 }));
-  let next = 0, owed = 0, live = 0; // the live ones fill the front of `data`
+export function createSparks(gl, quality) {
+  const rand = rng(5), some = (k) => (rand() * 2 - 1) * k, data = new Float32Array(COUNT * FLOATS), tip = new Vector3();
+  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, floor: 0, thick: 0 }));
+  let live = 0, owed = 0, time = 0, glow = 0; // the live ones come first, in `sparks` and in `data`
+  const spot = new Vector3(), flat = new Vector3(0, 1, 0);
 
-  const { program: dots, at } = program(gl, VS, FS), vao = gl.createVertexArray(), buffer = gl.createBuffer();
+  const streaks = program(gl, VS, SHOWN(quality) + FS), light = program(gl, GLOW_VS, SHOWN(quality) + GLOW_FS);
+  const none = gl.createVertexArray(), vao = gl.createVertexArray(), buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
-  bindDot(gl);
+  [4, 4, 1].forEach((size, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(i, 1); });
+  gl.bindVertexArray(null);
+
+  function make(life, thick, floor) {
+    const s = sparks[live < COUNT ? live++ : COUNT - 1];
+    s.age = 0; s.life = life; s.thick = thick; s.burst = Infinity; s.floor = floor;
+    return s;
+  }
+  function fly(s, dt) {
+    s.age += dt;
+    s.v.multiplyScalar(1 - 1.5 * dt).y -= 9.8 * dt;
+    s.p.addScaledVector(s.v, dt);
+    if (s.p.y < s.floor) {
+      s.p.y = s.floor = min(heightAt(s.p.x, s.p.z) + 0.005, s.floor + 0.3); // not up a wall
+      s.v.multiplyScalar(0.7).y *= -0.6;
+    }
+    if (s.age < s.burst) return;
+    for (let i = 3 + rand() * 3 | 0; i--;) {
+      const bit = make(0.2 + rand() * 0.1, s.thick * 0.7, s.floor);
+      bit.p.copy(s.p);
+      bit.v.set(s.v.x + some(1.6), s.v.y + some(1.6), s.v.z + some(1.6));
+    }
+    s.life = 0;
+  }
+
+  function draw() {
+    if (!live) return;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, quality.hdr ? gl.ONE : gl.ONE_MINUS_SRC_COLOR); gl.depthMask(false); // the second for colours that are graded already: near enough to a sum of light
+    if (glow > 0.01) {
+      light.use();
+      gl.uniform4f(light.at.uSpot, spot.x, spot.y, spot.z, glow);
+      gl.uniform3f(light.at.uFlat, flat.x, flat.y, flat.z);
+      gl.bindVertexArray(none);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    streaks.use();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, live * FLOATS);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, live);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+  }
 
   return {
     update(bike, dt) {
-      const { pos, vel, U, F } = bike;
-      owed = bike.scrape ? owed + min(1, hypot(vel.x, vel.z) / 8) * 1100 * dt : 0;
-      if (owed >= 1) {
+      const { pos, vel, U, F } = bike, speed = hypot(vel.x, vel.z);
+      for (let i = live; i--;) { // from the end: there the new bits come in, and one of the last fills a gap
+        const s = sparks[i];
+        fly(s, dt);
+        if (s.age >= s.life) { sparks[i] = sparks[--live]; sparks[live] = s; }
+      }
+      time += dt;
+      const rub = bike.scrape ? min(1, speed / 9) ** 2 * (0.6 + 0.4 * sin(time * 71) * sin(time * 47)) : 0; // the tail chatters over the stones
+      glow = max(rub, glow * exp(-25 * dt));
+      owed = bike.scrape ? owed + rub * 2600 * dt : 0;
+      if (bike.scrape) {
         tip.copy(pos).addScaledVector(U, TAIL.y).addScaledVector(F, TAIL.z);
-        const floor = heightAt(tip.x, tip.z) + 0.01;
-        for (; owed >= 1; owed--, next = (next + 1) % COUNT) {
-          const s = sparks[next], carry = 0.15 + Math.random() * 0.6; // they leave slower than the bike, so they trail behind it
-          s.p.set(tip.x + some(0.03), floor, tip.z + some(0.03)).addScaledVector(vel, -Math.random() * dt);
-          s.v.set(vel.x * carry + some(1.6), 0.4 + Math.random() ** 2 * 3, vel.z * carry + some(1.6));
-          s.life = 0.04 + Math.random() ** 3 * 0.65; s.floor = floor;
+        const floor = heightAt(tip.x, tip.z) + 0.005;
+        spot.set(tip.x, floor + 0.01, tip.z); flat.copy(bike.wheels.rear.n);
+        for (; owed >= 1; owed--) { // they leave slower than the bike, so they trail behind it
+          const big = rand() ** 3, life = 0.2 + (0.3 * rand() + 0.7 * big) * 0.7, s = make(life, 0.0009 + 0.0018 * big, floor), carry = 0.6 * rand(), out = 0.3 + 0.12 * speed;
+          if (rand() < 0.12) s.burst = life * (0.2 + 0.4 * rand());
+          s.p.set(tip.x + some(0.025), floor, tip.z + some(0.025));
+          s.v.set(vel.x * carry + some(out), 0.2 + rand() ** 2 * 0.4 * speed, vel.z * carry + some(out));
+          const age = rand() * dt; // made at any moment since the last picture
+          s.p.addScaledVector(vel, -age);
+          fly(s, age);
         }
       }
-      live = 0;
-      for (const s of sparks) {
-        if ((s.life -= dt) <= 0) continue;
-        s.v.y -= 9.8 * dt;
-        s.p.addScaledVector(s.v, dt);
-        if (s.p.y < s.floor) { s.p.y = s.floor; s.v.y *= -0.4; }
-        const o = live++ * 4;
-        data[o] = s.p.x; data[o + 1] = s.p.y; data[o + 2] = s.p.z; data[o + 3] = min(1, s.life * 5);
+      for (let i = 0; i < live; i++) {
+        const { p, v, age, life, thick } = sparks[i], o = i * FLOATS, heat = max(0, 1 - age / life);
+        data[o] = p.x; data[o + 1] = p.y; data[o + 2] = p.z; data[o + 3] = heat;
+        data[o + 4] = v.x; data[o + 5] = v.y; data[o + 6] = v.z; data[o + 7] = min(age, OPEN); data[o + 8] = thick;
       }
     },
-    /** Draws over the finished picture; needs the Frame block and the depth test as the main pass leaves them. */
-    draw() {
-      if (!live) return;
-      gl.useProgram(dots);
-      gl.bindVertexArray(vao);
-      gl.uniform1f(at.uScale, 0.025 * gl.drawingBufferHeight); // half the height times 5 cm
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, live * 4);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-      gl.drawArrays(gl.POINTS, 0, live);
-      gl.disable(gl.BLEND); gl.depthMask(true);
-    },
+    /** Adds their light to the picture: after the motion blur if there is one, because it would smear the streaks once more, with the ground behind them. */
+    draw() { if (!quality.blur) draw(); },
+    late() { if (quality.blur) draw(); },
   };
 }

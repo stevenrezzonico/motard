@@ -8,7 +8,7 @@ const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. */
 export function createMenu(settings, change) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), swatches = [];
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), graphics = $('graphics'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text])), swatches = [];
   let held = '', wait = 0;
 
   for (const [group, parts] of Object.entries(PARTS)) for (const [label, [key]] of Object.entries(parts)) {
@@ -19,7 +19,7 @@ export function createMenu(settings, change) {
     swatches.push({ key, input });
   }
 
-  const stops = () => [...box.querySelectorAll('button, input')].filter((el) => el.offsetParent);
+  const stops = () => [...box.querySelectorAll('button, input, select')].filter((el) => el.offsetParent);
   function show(page) {
     pages.forEach((p) => { p.hidden = p !== page; });
     if (!box.open) box.showModal();
@@ -27,20 +27,23 @@ export function createMenu(settings, change) {
   }
   function back() { if (pages[1].hidden) box.close(); else { show(pages[0]); $('toSettings').focus(); } }
   function fill() {
-    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; volume.value = settings.volume;
+    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; volume.value = settings.volume; graphics.value = settings.graphics;
     for (const { key, input } of swatches) input.value = css(LIVERY[key]);
   }
   function apply(next) { settings = next; change(settings); }
   function louder() { apply({ ...settings, volume: +volume.value }); }
   function choose(key, color) { apply({ ...settings, colors: { ...settings.colors, [key]: color } }); }
-  /** One step to the side: the next colour of the palette, the next number, or a bit louder. */
+  /** One step to the side: the next colour of the palette, number or graphics, or a bit louder. */
   function step(el, by) {
     const swatch = swatches.find((s) => s.input === el);
     if (swatch) {
       const at = PALETTE.indexOf(LIVERY[swatch.key]);
       choose(swatch.key, PALETTE[at < 0 ? (by > 0 ? 0 : PALETTE.length - 1) : (at + by + PALETTE.length) % PALETTE.length]);
       fill();
-    } else if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); } else if (el === volume) { volume.stepUp(by); louder(); }
+    } else if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); } else if (el === volume) { volume.stepUp(by); louder(); } else if (el === graphics) {
+      graphics.selectedIndex = (graphics.selectedIndex + by + graphics.options.length) % graphics.options.length;
+      apply({ ...settings, graphics: graphics.value });
+    }
   }
   function move(by) {
     const all = stops(), at = all.indexOf(document.activeElement);
@@ -54,13 +57,14 @@ export function createMenu(settings, change) {
   });
   swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
   volume.addEventListener('input', louder);
+  graphics.addEventListener('change', () => apply({ ...settings, graphics: graphics.value }));
   $('resume').addEventListener('click', () => box.close());
   $('toSettings').addEventListener('click', () => show(pages[1]));
   $('back').addEventListener('click', back);
   $('defaults').addEventListener('click', () => { apply(clean()); fill(); });
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && e.target.type === 'color') step(e.target, side); else return;
+    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && (e.target.type === 'color' || e.target === graphics)) step(e.target, side); else return;
     e.preventDefault(); e.stopPropagation(); // or the Escape that closes the menu would also reach the game, which opens it
   });
 
@@ -69,12 +73,18 @@ export function createMenu(settings, change) {
     /** The part of the window's width the page covers while it shows the settings, else 0. */
     get covers() { return pages[1].hidden ? 0 : box.offsetWidth / innerWidth; },
     open() { fill(); show(pages[0]); },
+    /** Names the profile the picture is drawn with where it is not the one chosen: "Auto (High)". Nothing: it is about to change, which stops the page for a moment. */
+    drawing(profile) {
+      const chosen = settings.graphics, other = profile && profile !== chosen;
+      $('graphicsNote').textContent = !profile ? 'Changing the picture...' : other && chosen !== 'auto' ? `${names[chosen]} does not work on this computer.` : 'Auto goes by how fast your computer draws.';
+      for (const o of graphics.options) o.text = names[o.value] + (other && o.value === chosen ? ` (${names[profile]})` : '');
+    },
     /** The gamepad's share, once per frame. */
     update({ nav, ok, reset, pause }, dt) {
       if (pause) return box.close();
       if (reset) return back();
       const el = document.activeElement, way = `${nav.x},${nav.y}`;
-      if (ok) { if (el.type === 'color') step(el, 1); else if (el.type !== 'text') el.click(); }
+      if (ok) { if (el.type === 'color' || el === graphics) step(el, 1); else if (el.type !== 'text') el.click(); }
       if (way !== held) { held = way; wait = FIRST_REPEAT; } else if ((wait -= dt) > 0) return; else wait = REPEAT;
       if (nav.y) move(-nav.y); else if (nav.x) step(el, nav.x);
     },

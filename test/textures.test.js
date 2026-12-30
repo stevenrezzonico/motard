@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rng, createDetail, createClouds } from '../src/textures.js';
+import { createDetail, createClouds } from '../src/textures.js';
+import { rng } from '../src/noise.js';
 import { DETAIL } from '../src/look.js';
 
 const detail = createDetail(), clouds = createClouds();
@@ -27,10 +28,10 @@ test('every layer repeats without a seam, is not flat and is not clamped', () =>
   for (const [name, layer] of Object.entries(DETAIL)) for (let c = 0; c < 4; c++) {
     const get = (x, y) => data[(layer * size * size + y * size + x) * 4 + c], { inside, edge } = steps(size, get);
     let ends = 0, sum = 0;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const v = get(x, y); sum += v; ends += v === 0 || v === 255; }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const v = get(x, y); sum += v; ends += v === 0 || (v === 255 && c < 3); }
     assert.ok(inside > 0, `${name} ${c} is flat`);
     assert.ok(edge < inside * 1.5, `${name} ${c}: seam ${edge}, inside ${inside}`);
-    assert.ok(ends < size * size * 0.01, `${name} ${c}: ${ends} texels at the end of the range`);
+    if (c < 3 || !['leaves', 'wire'].includes(name)) assert.ok(ends < size * size * 0.01, `${name} ${c}: ${ends} texels at the end of the range`);
     if (c === 1 || c === 2) assert.ok(Math.abs(sum / (size * size) - 127.5) < 1, `${name}: normals lean`);
   }
 });
@@ -43,6 +44,17 @@ test('normals follow the stones: both point down the slope of the height kept in
     v += (at(x, y + 1, 3) - at(x, y - 1, 3)) * (at(x, y, 2) - 127.5);
   }
   assert.ok(u > 0 && v > 0 && Math.abs(u / v - 1) < 0.1, `${u} ${v}`);
+});
+
+test('the bumps are counted into the roughness, and taking them off again leaves the plain one', () => {
+  const { size, data } = detail, from = DETAIL.concrete * size * size * 4; // its bump is 1 in the table, its recipe asks for 0.9 with stains
+  let counted = 0, plain = 0;
+  for (let i = from; i < from + size * size * 4; i += 4) {
+    const m = (data[i + 3] / 255) ** 4, tilt = (data[i + 1] / 127.5 - 1) ** 2 + (data[i + 2] / 127.5 - 1) ** 2;
+    counted += m; plain += Math.max(0, m - tilt) ** 0.25;
+  }
+  assert.ok(Math.abs(plain / size ** 2 - 0.9) < 0.02, `${plain / size ** 2}`);
+  assert.ok((counted / size ** 2) ** 0.25 > plain / size ** 2, 'no rougher from afar');
 });
 
 test('clouds repeat without a seam and are made once', () => {

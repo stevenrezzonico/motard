@@ -6,6 +6,8 @@ import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
 import { createBike, stepBike, TUNING, RAKE } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
+import { PROFILES } from '../src/quality.js';
+import { BACK, FRONT, folds } from '../src/rider-skin.js';
 import { Matrix4, Quaternion, Vector3 } from '../src/math.js';
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -35,12 +37,22 @@ function hold(state) {
 }
 
 test('the rider stays within its triangle budget, on its own bones', () => {
-  const g = Builder(); addRider(g);
-  const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
-  assert.ok(indices.length / 3 < 37000 && casters / 3 < 16500, `${indices.length / 3} triangles, ${casters / 3} cast`);
-  for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
-  assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
-  assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
+  for (const [quality, most, cast] of [[PROFILES.fast, 35358, 14802], [PROFILES.high, 60358, 28600]]) {
+    const g = Builder(); addRider(g, quality);
+    const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
+    assert.ok(indices.length / 3 <= most && casters / 3 <= cast, `${indices.length / 3} triangles, ${casters / 3} cast`);
+    for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
+    assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
+    assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
+  }
+});
+
+test('a fold is deepest along its line, which slants, and is gone where it ends', () => {
+  const fold = folds([[0.2, FRONT, 0.01, 0.01, 0.5, 0.1]]);
+  assert.equal(fold(0.2, FRONT), -0.01);
+  assert.ok(fold(0.22, FRONT + 0.2) < fold(0.2, FRONT + 0.2), 'no slant');
+  assert.ok(Math.abs(fold(0.2, FRONT + 0.3) - fold(0.2, FRONT + 0.3 - Math.PI * 2)) < 1e-9, 'not the same all the way round');
+  assert.equal(Math.abs(fold(0.3, FRONT)) + Math.abs(fold(0.2, BACK)), 0);
 });
 
 test('arms and legs bend as one skin: at knee and elbow both bones agree on the joint', () => {

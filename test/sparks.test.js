@@ -1,0 +1,65 @@
+// The sparks on a WebGL that only writes down what it is told.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { OPEN } from '../src/blur.js';
+import { TAIL, createBike } from '../src/physics.js';
+import { PROFILES } from '../src/quality.js';
+import { createSparks } from '../src/sparks.js';
+
+function start(quality = PROFILES.high) {
+  const calls = [], answers = { getProgramParameter: true, getActiveUniform: { name: 'uSpot' } };
+  const gl = new Proxy({}, { get: (_, name) => (/^[A-Z]/.test(name) ? name : (...args) => { calls.push([name, ...args.map((a) => (a instanceof Float32Array ? a.slice() : a))]); return answers[name] ?? {}; }) });
+  const sparks = createSparks(gl, quality), codes = calls.filter(([n]) => n === 'shaderSource').map((c) => c[2]), room = calls.find(([n]) => n === 'bufferData')[2] / 36;
+  const bike = createBike({ x: 0, z: 0, yaw: 0 });
+  /** Rides on for some seconds, the tail on the ground or not; returns the calls of the last picture. */
+  const ride = (seconds, speed, hz = 60, scrape = true) => {
+    bike.scrape = scrape; bike.vel.set(0, 0, speed);
+    bike.pos.y = 0.45; bike.F.set(0, 0.9, 0.436); bike.U.set(0, 0.436, -0.9);
+    for (let i = Math.round(seconds * hz); i--;) { bike.pos.z += speed / hz; sparks.update(bike, 1 / hz); }
+    calls.length = 0;
+    sparks.draw(); sparks.late();
+    return [...calls];
+  };
+  return { ride, codes, bike, room };
+}
+/** What was sent to the shader: [x, y, z, heat, vx, vy, vz, seconds seen, thickness] of every spark. */
+const sent = (calls) => { const c = calls.find(([n]) => n === 'bufferSubData'); return c ? Array.from({ length: c[5] / 9 }, (_, i) => [...c[3].slice(i * 9, i * 9 + 9)]) : []; };
+const mean = (list, of) => list.reduce((sum, s) => sum + of(s), 0) / list.length;
+
+test('without sparks nothing is asked of the graphics card, and 0.9 s after the scrape the last one is out', () => {
+  const { ride } = start();
+  assert.deepEqual(ride(1, 8, 60, false), []);
+  assert.ok(ride(1, 8).length > 5);
+  assert.deepEqual(ride(0.9, 8, 60, false), []);
+});
+
+test('as many sparks, as far behind the tail and as hot, at 30, 60 and 144 pictures a second', () => {
+  const [a, b, c] = [30, 60, 144].map((hz) => {
+    const { ride, bike } = start(), lists = Array.from({ length: 12 }, () => { const tail = () => bike.pos.z - 0.9 * TAIL.y + 0.436 * TAIL.z; return sent(ride(0.5, 8, hz)).map((s) => [tail() - s[2], s[3], s[1]]); }).slice(2);
+    return [mean(lists, (l) => l.length), ...[0, 1, 2].map((i) => mean(lists, (l) => mean(l, (s) => s[i])))];
+  });
+  assert.ok(b[0] > 200 && b[0] < 1200, `${b[0]} sparks`);
+  for (const other of [a, c]) other.forEach((v, i) => assert.ok(Math.abs(v / b[i] - 1) < 0.15, `${other} against ${b}`));
+});
+
+test('at walking pace there are few; none lies under the ground, and none is seen for longer than it lives or the shutter is open', () => {
+  const { ride } = start(), slow = sent(ride(1, 1.4)), fast = sent(ride(1, 9));
+  assert.ok(slow.length > 2 && slow.length < 40, `${slow.length}`);
+  assert.ok(fast.length > 10 * slow.length);
+  for (const s of [...slow, ...fast]) assert.ok(s[1] > 0 && s[1] < 1.5 && s[3] >= 0 && s[3] <= 1 && s[7] >= 0 && s[7] <= Math.fround(OPEN), `${s}`);
+});
+
+test('there is room for all of them at full speed: none goes out before its time', () => {
+  const { ride, room } = start();
+  for (let i = 0; i < 180; i++) { const { length } = sent(ride(1 / 60, 15)); assert.ok(length < room, `${length} of ${room}`); }
+});
+
+test('linear light into the float picture, finished colours without one; the streaks come after the motion blur where there is one', () => {
+  for (const quality of Object.values(PROFILES)) {
+    const { codes, ride } = start(quality);
+    assert.equal(codes.filter((c) => c.includes('grade(')).length, quality.hdr ? 0 : 2);
+    assert.equal(codes.filter((c) => c.includes('uBlurred')).length, quality.blur ? 2 : 0);
+    for (const c of codes) assert.ok(c.startsWith('#version 300 es\n'));
+    assert.equal(ride(0.5, 8).filter(([n]) => n.startsWith('drawArrays')).length, 2);
+  }
+});

@@ -5,9 +5,9 @@ import { LIVERY, fit, strokes } from '../src/livery.js';
 import { mat } from '../src/look.js';
 
 test('whatever was stored comes back as valid settings', () => {
-  const plain = { name: 'MOTARD', number: '45', swing: true, volume: 100, colors: {} };
-  for (const raw of [undefined, null, 7, 'x', [], {}, { colors: null }]) assert.deepEqual(clean(raw), plain);
-  assert.deepEqual(clean({ name: ' zoé <b>o\'hara-9 and more', number: 'a1b234', swing: false, colors: { body: 0xff0000, rim: 'red', lens: -1, chain: 1, constructor: 1 } }), { name: ' ZOE BOHARA-', number: '123', swing: false, volume: 100, colors: { body: 0xff0000 } });
+  const plain = { name: 'MOTARD', number: '45', swing: true, volume: 100, graphics: 'auto', colors: {} };
+  for (const raw of [undefined, null, 7, 'x', [], {}, { colors: null }, { graphics: 'best' }, { graphics: 'constructor' }, { graphics: 7 }]) assert.deepEqual(clean(raw), plain);
+  assert.deepEqual(clean({ name: ' zoé <b>o\'hara-9 and more', number: 'a1b234', swing: false, graphics: 'ultra', colors: { body: 0xff0000, rim: 'red', lens: -1, chain: 1, constructor: 1 } }), { name: ' ZOE BOHARA-', number: '123', swing: false, volume: 100, graphics: 'ultra', colors: { body: 0xff0000 } });
   assert.deepEqual([0, 35, 100, 101, -5, 2.5, '50', null].map((volume) => clean({ volume }).volume), [0, 35, 100, 100, 100, 100, 100, 100]);
   assert.deepEqual([clean({ name: '', number: '' }).name, clean({ name: '', number: '' }).number], ['', '']);
 });

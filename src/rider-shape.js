@@ -2,10 +2,12 @@
 import { addTrunk } from './rider-body.js';
 import { addHelmet } from './rider-helmet.js';
 import { addLimbs } from './rider-limbs.js';
+import { PROFILES } from './quality.js';
 export { THIGH, SHIN, UPPER_ARM, FOREARM } from './rider-limbs.js';
 
-export function addRider(g) {
-  addTrunk(g);
-  addHelmet(g);
-  addLimbs(g);
+/** The profile says how finely the leather is folded and what small parts there are. */
+export function addRider(g, { fine } = PROFILES.fast) {
+  addTrunk(g, fine);
+  addHelmet(g, fine);
+  addLimbs(g, fine);
 }

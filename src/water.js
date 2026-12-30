@@ -1,0 +1,92 @@
+// Puddles: where water stands on the asphalt, how it changes the surface, and the picture mirrored in it. Looks only: the tyres do not feel them.
+import { FIRST_CONE, bones } from './bones.js';
+import { HOLLOWS } from './detail/puddles.js';
+import { BLOCK, UNIT, target } from './gl.js';
+import { DETAIL } from './look.js';
+import { LOT } from './world.js';
+
+const FAR = 45; // metres to where the mirrored picture has faded into the plain sky: a puddle there is a few pixels high
+
+/**
+ * void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood): the ground at `world` as the water leaves it.
+ * flood: 0 dry to 1 under standing water, which reflects by reflection(). Called for ground surfaces only, inside a branch: read textures with textureLod or textureGrad.
+ * vec3 reflection(vec3 normal, vec3 sky): what standing water at this pixel mirrors; sky: the blurred sky from there, all there is without a mirror picture.
+ */
+export const WATER_GLSL = ({ mirror }) => `
+${mirror ? 'uniform mediump sampler2D uMirror;' : ''}
+void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood) {
+  if (world.y > .02 || max(abs(world.x), abs(world.z)) > ${LOT}.) return;
+  float down = uEye.y - world.y, across = distance * 2. * uSize.w * length(uUp.xyz), along = across * distance / down, blur = log2(across * along) * .5; // the metres of ground in a pixel
+  float level = textureLod(uDetail, vec3(world.xz / ${2 * LOT}. + .5, ${DETAIL.puddles}), blur + .7).r * 2.318 - 1.164;
+  if (level < -.8) return;
+  level += (textureLod(uDetail, vec3(world.xz * .2, ${DETAIL.puddles}), blur + 6.7).a - .5) * .9;
+  float damp = smoothstep(-.6, -.15, level + clamp(.9 - rough, -.1, .1) * 1.5), soft = .015 + .3 * along; // the stones' tops dry first
+  flood = smoothstep(-soft, soft, level);
+  albedo *= 1. - .5 * damp + .5 * damp * (1. - damp) * (1. - damp); // with a thin rim of dust where it dries
+  vec2 drift = uEye.w * vec2(.012, .008), ripple = textureLod(uDetail, vec3(world.xz * .13 + drift, ${DETAIL.puddles}), 3.).gb + textureLod(uDetail, vec3(world.zx * .21 - drift, ${DETAIL.puddles}), 3.).gb - 1.;
+  normal = normalize(mix(mix(normal, vec3(0, 1, 0), damp * .5), vec3(ripple.x, 0, ripple.y) * min(.035, .2 * down / distance) + vec3(0, 1, 0), flood));
+  rough = mix(mix(rough, .42, damp), .06, flood);
+}
+vec3 reflection(vec3 normal, vec3 sky) {
+  sky /= uFog.w; // still water shows the sky as bright as it is
+${mirror ? `  vec3 way = reflect(rayOf(gl_FragCoord.xy * uSize.zw), normal) * vec3(1, -1, 1); // as the eye under the ground sees it
+  vec2 at = vec2(dot(way, uRight.xyz) / dot(uRight.xyz, uRight.xyz), dot(way, uUp.xyz) / dot(uUp.xyz, uUp.xyz)) / dot(way, uAhead.xyz) * .5 + .5;
+  return mix(textureLod(uMirror, at, 0.).rgb, sky, smoothstep(${FAR * 0.65}, ${FAR}., 1. / gl_FragCoord.w));` : '  return sky;'}
+}`;
+
+/** The scene seen from under the ground, as still water at y = 0 shows it. */
+export function createMirror(gl, { mirror }) {
+  const into = target(gl, [[UNIT.uMirror, gl.R11F_G11F_B10F]], [UNIT.uWork, gl.DEPTH_COMPONENT24]), turned = new Float32Array(64), block = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, block);
+  gl.bufferData(gl.UNIFORM_BUFFER, turned.byteLength, gl.DYNAMIC_DRAW);
+  const part = [0, 0, 0, 0], close = new Float32Array(16); // left, low, right and high edge of what is wanted of the picture, -1 to 1; the camera's matrix for that part alone
+  function show(m, x, z, w) {
+    const a = (m[0] * x + m[8] * z + m[12]) / w, b = (m[1] * x + m[9] * z + m[13]) / w;
+    part[0] = Math.min(part[0], a); part[1] = Math.min(part[1], b); part[2] = Math.max(part[2], a); part[3] = Math.max(part[3], b);
+  }
+  /** Works out the part of a picture taken with the matrix m in which water stands near enough to mirror anything. Returns whether there is any. */
+  function wet(m) {
+    part[0] = part[1] = 9; part[2] = part[3] = -9;
+    for (const [x, z, r] of HOLLOWS) {
+      if (Math.abs(m[3] * x + m[11] * z + m[15] - FAR / 2) > FAR / 2 + r) continue;
+      for (let k = 0; k < 4; k++) { // the square round it, as far as it lies before the eye
+        const x1 = x + (k === 1 || k === 2 ? r : -r), z1 = z + (k > 1 ? r : -r), x2 = x + (k < 2 ? r : -r), z2 = z + (k === 1 || k === 2 ? r : -r);
+        const w1 = m[3] * x1 + m[11] * z1 + m[15] - 0.3, w2 = m[3] * x2 + m[11] * z2 + m[15] - 0.3, t = w1 / (w1 - w2);
+        if (w1 > 0) show(m, x1, z1, w1 + 0.3);
+        if (w1 > 0 !== w2 > 0) show(m, x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.3);
+      }
+    }
+    for (let k = 0; k < 4; k++) part[k] = Math.max(-1, Math.min(1, part[k] + (k < 2 ? -0.15 : 0.15))); // the ripples look a little further
+    return part[0] < part[2] && part[1] < part[3];
+  }
+  /** Whether water lies where bike and rider can show in it: that is between them and the eye, seen from above. */
+  function shows(x, z) {
+    let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
+    for (let o = 12; o < FIRST_CONE * 12; o += 12) { left = Math.min(left, bones[o + 3]); right = Math.max(right, bones[o + 3]); near = Math.min(near, bones[o + 11]); far = Math.max(far, bones[o + 11]); }
+    const a = (left + right) / 2, b = (near + far) / 2, dx = x - a, dz = z - b, long = Math.hypot(dx, dz), wide = Math.hypot(right - left, far - near) / 2 + 2.2 + 0.07 * long; // what hangs on the outer bones, the water's rim, and the ripples
+    return HOLLOWS.some(([c, d, r]) => { const t = Math.max(0, Math.min(1, ((c - a) * dx + (d - b) * dz) / (long * long || 1))); return Math.hypot(a + t * dx - c, b + t * dz - d) < r + wide; });
+  }
+  return {
+    resize(w, h) { into.resize(w * mirror, h * mirror); },
+    /** frame, frameBuffer: the renderer's Frame block. solids(matrix, bike), sky(): draw them with what is bound; matrix: the camera of the part that is wanted; bike: whether bike and rider can be in it. */
+    draw(frame, frameBuffer, solids, sky) {
+      if (!wet(frame)) return;
+      turned.set(frame);
+      for (const o of [4, 5, 6, 7, 20, 21, 22, 23, 33, 37, 41, 45]) turned[o] = -turned[o]; // y upside down: in both matrices, the eye and the camera's axes
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, BLOCK.Frame, block);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, turned);
+      into.bind();
+      const left = Math.floor((part[0] * 0.5 + 0.5) * into.width), low = Math.floor((part[1] * 0.5 + 0.5) * into.height), right = Math.ceil((part[2] * 0.5 + 0.5) * into.width), high = Math.ceil((part[3] * 0.5 + 0.5) * into.height);
+      for (let k = 0; k < 16; k += 4) for (let row = 0; row < 4; row++) close[k + row] = row > 1 ? turned[k + row] : (turned[k + row] * 2 - (part[row] + part[row + 2]) * turned[k + 3]) / (part[row + 2] - part[row]);
+      gl.clear(gl.DEPTH_BUFFER_BIT); // whole, which is quicker than a part; the sky covers all that is left of the colours
+      gl.scissor(left, low, right - left, high - low);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.frontFace(gl.CW); // mirrored triangles turn the other way; the ground itself then faces away and is left out
+      solids(close, shows(frame[32], frame[34]));
+      gl.frontFace(gl.CCW);
+      sky();
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, BLOCK.Frame, frameBuffer);
+    },
+  };
+}

@@ -94,6 +94,11 @@ test('mesh() can be asked again, and after adding more', () => {
   g.in(Tr(3, 0, 0), () => g.box(1, 1, 1)); assert.equal(g.mesh().indices.length, a.indices.length * 2);
 });
 
+test('dirt blends into the colour, by place and by how far the surface faces the sky; without it, clean', () => {
+  const { list } = build((g) => { g.set(mat('paint', 0x204060)).dirt(0xa08060, (x, y, z, up) => (x > 5 ? 0 : up)); g.box(1, 1, 1); g.in(Tr(10, 0, 0), () => g.box(1, 1, 1)); g.dirt(); g.in(Tr(3, 0, 0), () => g.box(1, 1, 1)); });
+  for (const { p, n, color } of list) if (p[0] > 2 || n[1] <= 0 || n[1] === 127) assert.deepEqual(color.slice(0, 3), p[0] < 2 && n[1] === 127 ? [0xa0, 0x80, 0x60] : [0x20, 0x40, 0x60]);
+});
+
 test('emit takes triangles later: indices may count back from the next vertex', () => {
   const { triangles } = build((g) => { for (const p of [[0, 0, 0], [0, 0, 1], [1, 0, 0]]) g.emit([p], [[0, 1, 0]], [[0, 0]], []); g.emit([], [], [], [-3, -2, -1]); });
   assert.deepEqual(triangles.map((t) => t.corners.map((c) => c.p)), [[[0, 0, 0], [0, 0, 1], [1, 0, 0]]]);

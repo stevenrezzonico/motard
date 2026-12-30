@@ -2,9 +2,10 @@
 // Shapes from the owner's drawing, in its own space (x forward, y up, z to the rider's right, metres); FIT puts them on the physics.
 import { TAU, rad, mix, sstep, add, sub, mul, norm, mm, Tr, Rx, Ry, Rz, ID, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
-import { FIT, SCALE, SPEC, TEETH } from './fit.js';
+import { FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
 import { plateUV, tyreUV } from './livery.js';
 import { mat } from './look.js';
+import { BRAKE, DUST, LUBE, around, banjo, block, bolt, dusty, spatter, tie, weld } from './motard-parts.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 
 const { sin, cos, abs, PI, hypot, atan2 } = Math;
@@ -17,23 +18,23 @@ const REAR = add([...PIVOT, 0], mul(ARM, LENGTH)), FRONT = xf(STEER, [...AXLE, 0
 /** `d` along the swingarm from its pivot, `up` square to it. */
 const along = (d, up, z) => [PIVOT[0] + ARM[0] * d + ARM[1] * up, PIVOT[1] + ARM[1] * d - ARM[0] * up, z];
 
-const BODY = mat('paint', 'body'), BLACK = mat('rubber', 0x131415), PAD = mat('rubber', 0x18191a), GRIP = mat('rubber', 0x141415), HOSE = mat('rubber', 0x111112);
-const CAST = mat('cast', 'arm'), TRIM = mat('bright', 'trim'), STEEL = mat('bright', 0xa3a6a9), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0x7d8184), BRASS = mat('bright', 0x7d6a45), CHROME = mat('chrome', 0xc4c6c9);
-const ANO = mat('anod', 'ano'), OUTER = mat('anod', 'outer'), RIMS = mat('anod', 'rim'), DARK = mat('anod', 0x1d1e21), SPRING = mat('paint', 'spring'), PLATE = mat('livery'), TYRE = mat('tyre');
+const BODY = mat('paint', 'body'), BLACK = mat('plastic', 0x131415), PAD = mat('rubber', 0x18191a), GRIP = mat('rubber', 0x141415), HOSE = mat('rubber', 0x111112);
+const CAST = mat('anod', 'arm'), TRIM = mat('bright', 'trim'), STEEL = mat('bright', 0xa3a6a9), DISCS = mat('bright', 0xb9bcbf), GEAR = mat('bright', 0x7d8184), BARE_METAL = mat('metal', 0x8b8d8f), SPOKE = mat('bright', 0x74777a), BRASS = mat('bright', 0x7d6a45), CHROME = mat('chrome', 0xc4c6c9);
+const ANO = mat('anod', 'ano'), OUTER = mat('anod', 'outer'), RIMS = mat('anod', 'rim'), DARK = mat('anod', 0x1d1e21), SPRING = mat('paint', 'spring'), GUARD = mat('plastic', 'body'), PLATE = mat('livery'), TYRE = mat('tyre');
 
-/** A small screw head: 18 triangles, for the many nobody sees up close. */
-const stud = (g, p, d, r = 0.005, h = r * 1.1) => g.in(aim(p, d), () => g.lathe([[r, 0], [r, h], [0, h]], 6));
-/** A plain block: 12 triangles. */
-const block = (g, w, h, d) => g.ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d);
-const around = (n, fn) => { for (let i = 0; i < n; i++) fn(i / n * TAU, i); };
+const stud = (g, p, d, r, h) => bolt(g, p, d, r, false, h);
 const polar = (r, a) => [r * cos(a), r * sin(a)];
 
 function swingarm(g) {
-  g.bone(BONE.swing).casts(true).set(CAST);
+  g.bone(BONE.swing).casts(true).set(CAST).dirt(DUST, dusty(0.7, 0.1));
   const lane = 0.1005; // the left arm and its pivot leave the chain room up to here
   g.both((s) => {
+    if (s < 0) g.dirt(LUBE, spatter(0.8, 1)); // the chain throws its oil at the left arm
     const at = [0, 0.10, 0.22, 0.36, 0.50, LENGTH + 0.040], z = [0.095, 0.108, 0.1185, 0.121, 0.1205, 0.119], tall = [0.026, 0.036, 0.043, 0.037, 0.028, 0.021], wide = [0.0105, 0.013, 0.0145, 0.0135, 0.0125, 0.0115], up = [0, 0.008, 0.010, 0.003, 0, 0];
-    g.sweep(at.map((d, i) => along(d, up[i], z[i])), (t) => { const a = curve(wide, t), b = curve(tall, t), i = s > 0 ? -a : Math.max(-a, lane - curve(z, t)); return rpoly([[i, -b], [a, -b], [a, b], [i, b]], 0.008, 2); }, { n: 4, up: [0, 1, 0] });
+    const box = (t) => { const a = curve(wide, t), b = curve(tall, t), i = s > 0 ? -a : Math.max(-a, lane - curve(z, t)); return [[i, -b], [a, -b], [a, b], [i, b]]; };
+    g.sweep(at.map((d, i) => along(d, up[i], z[i])), (t) => rpoly(box(t), 0.008, 2), { n: 4, up: [0, 1, 0] });
+    g.casts(false); if (g.fine) for (const t of [0.24, 0.86]) { const d = curve(at, t), c = rpoly(box(t), 0.008, 2); weld(g, [...c, c[0]].map(([x, y]) => along(d, curve(up, t) + y, curve(z, t) + x)), 0.0024); } // the tube is welded to cast ends
+    g.casts(true);
     const neck = s > 0 ? 0.029 : 0.0165; g.in(Tr(...PIVOT), () => g.lathe([[0, 0.074], [neck, 0.074], [neck, lane], [0.029, lane], [0.029, 0.107], [0, 0.107]], 18));
   });
   g.sweep([along(0.135, 0.012, -0.108), along(0.135, 0.014, 0), along(0.135, 0.012, 0.108)], (t) => { const top = mix(0.008, 0.026, sstep(0.2, 0.5, t)); return rpoly([[-0.040, -0.022], [0.040, -0.030], [0.040, top], [-0.034, top]], 0.010, 2); }, { n: 2, up: [0, 1, 0], caps: false }); // lower on the left, under the chain
@@ -44,16 +45,22 @@ function swingarm(g) {
   g.both(() => {
     g.set(ANO).in(mm(Tr(...REAR), Rz(atan2(-ARM[1], -ARM[0])), Tr(0, 0, 0.1325)), () => g.ext(rpoly([[-0.030, -0.017], [0.030, -0.017], [0.030, 0.017], [-0.030, 0.017]], 0.005, 2), 0.006, 0.001));
     g.set(STEEL); stud(g, along(LENGTH + 0.040, 0, 0.119), ARM, 0.0055, 0.016);
+    if (g.fine) { // lock nut, and the marks to set the wheel straight by
+      g.in(aim(along(LENGTH + 0.041, 0, 0.119), ARM), () => g.lathe([[0.0085, 0], [0.0085, 0.005], [0.005, 0.005]], 6));
+      for (let i = 0; i < 9; i++) g.in(mm(Tr(...along(LENGTH - 0.024 + i * 0.006, 0.0215 - (i % 4 ? 0.002 : 0), 0.1322 - 0.0004 * i)), Rz(atan2(ARM[1], ARM[0]))), () => block(g, 0.0011, i % 4 ? 0.006 : 0.010, 0.0008));
+    }
   });
   // chain slider: a strip on the arm, and beside it a shelf the top run lies on
   const strip = (points, half, thick) => g.sweep(points, (t) => { const w = half(t); return [[-w, -thick], [w, -thick], [w, thick], [-w, thick]]; }, { n: 4, up: [0, 1, 0] });
-  g.set(BLACK); strip([along(0.02, 0.035, -lane - 0.0045), along(0.12, 0.052, -lane - 0.0080), along(0.24, 0.053, -lane - 0.0115)], (t) => mix(0.0045, 0.0115, t), 0.004);
+  g.dirt(LUBE, () => 0.35).set(BLACK); strip([along(0.02, 0.035, -lane - 0.0045), along(0.12, 0.052, -lane - 0.0080), along(0.24, 0.053, -lane - 0.0115)], (t) => mix(0.0045, 0.0115, t), 0.004);
   strip([along(0.02, 0.0155, CHAIN_Z), along(0.12, 0.0235, CHAIN_Z - 0.001), along(0.24, 0.0360, CHAIN_Z - 0.003)], () => 0.012, 0.0035);
   // chain guide: two plates astride the bottom run, the inner one clear of the tyre, with a pad below it
   g.in(mm(Tr(...along(LENGTH - 0.175, -0.074, CHAIN_Z)), Rz(rad(20))), () => {
     for (const z of [-0.014, 0.0115]) g.in(Tr(0, 0, z), () => g.ext(rpoly([[-0.050, -0.0415], [0.048, -0.0540], [0.040, 0.020], [0.012, 0.046], [-0.018, 0.046], [-0.040, 0.020]], 0.008, 2), 0.004));
     g.in(mm(Tr(0, -0.043, -0.001), Rz(rad(-7.4))), () => block(g, 0.09, 0.008, 0.0255));
+    if (g.fine) { g.set(STEEL); for (const [x, y] of [[-0.034, -0.028], [0.030, -0.036], [-0.002, 0.030]]) bolt(g, [x, y, -0.016], [0, 0, -1], 0.0042); }
   });
+  g.dirt(DUST, dusty(0.5, 0));
   // rear axle, sliders
   g.in(Tr(...REAR), () => {
     g.set(STEEL).rod([0, 0, -0.142], [0, 0, 0.142], 0.0125, 14);
@@ -69,8 +76,11 @@ function swingarm(g) {
       g.in(Tr(-0.002, 0, -0.012), () => g.ext(rpoly([[-0.018, -0.026], [0.022, -0.030], [0.022, 0.030], [-0.018, 0.026]], 0.008, 2), 0.010, 0.002));
       g.set(STEEL); for (const y of [-0.028, 0.028]) stud(g, [0.002, y, 0.031], [0, 0, 1]);
       g.set(TRIM).rod([0, 0, 0.031], [0, 0, 0.035], 0.013, 12);
+      if (g.fine) { banjo(g, [0.0285, 0.0072, 0.024], [0, 0, 1], [0.8, -0.6, 0.3]); g.set(PAD); for (const z of [-0.0045, 0.0045]) g.in(Tr(-0.004, 0, z), () => block(g, 0.032, 0.050, 0.004)); }
     });
   });
+  if (g.fine) { g.set(BLACK); for (const d of [0.16, 0.30, 0.42]) tie(g, along(d, curve([0.036, 0.047, 0.044], (d - 0.16) / 0.26), 0.134), ARM, 0.0036); } // the brake hose along the arm
+  g.dirt();
 }
 
 function shock(g) {
@@ -105,10 +115,10 @@ function sprocket(g) { // six sectors of seven teeth, a gullet pointing straight
   for (let k = 5; k >= 0; k--) outline.push(polar(0.0465, first + k / 5 * sector));
   for (const [t, q] of [[-0.34, 0.090], [-0.17, 0.0935], [0, 0.0945], [0.17, 0.0935], [0.34, 0.090], [0.24, 0.066], [0, 0.062], [-0.24, 0.066]]) hole.push(polar(q, middle + t * sector));
   const on = (p, a) => abs(sin(atan2(p[1], p[0]) - a)) < 1e-4, cut = (p, q) => [first, first + sector].some((a) => on(p, a) && on(q, a));
-  g.set(ANO); around(6, (a) => g.in(mm(Tr(0, 0, CHAIN_Z), Rz(a)), () => g.ext(outline, 0.0062, 0, [rpoly(hole, 0.006, 1)], cut)));
+  g.dirt(LUBE, (x, y, z) => 0.5 * sstep(0.085, 0.13, hypot(y - HUB_REAR.y, z - HUB_REAR.z))).set(ANO); around(6, (a) => g.in(mm(Tr(0, 0, CHAIN_Z), Rz(a)), () => g.ext(outline, 0.0062, 0, [rpoly(hole, 0.006, g.fine ? 3 : 1)], cut)));
   g.set(TRIM).lathe([[0.030, CHAIN_Z - 0.004], [0.055, CHAIN_Z + 0.0032], [0.055, CHAIN_Z + 0.030], [0.030, CHAIN_Z + 0.040]], 20);
   g.lathe([[0.0135, CHAIN_Z - 0.012], [0.024, CHAIN_Z - 0.012], [0.028, CHAIN_Z + 0.010]], 14); g.lathe([[0.030, 0.060], [0.030, 0.086], [0.022, 0.102], [0.0135, 0.102]], 14);
-  g.set(STEEL); around(6, (a) => stud(g, [...polar(0.0535, a + first), CHAIN_Z - 0.003], [0, 0, -1]));
+  g.dirt().set(STEEL); around(6, (a) => stud(g, [...polar(0.0535, a + first), CHAIN_Z - 0.003], [0, 0, -1]));
 }
 
 function wheel(g, front) {
@@ -119,10 +129,13 @@ function wheel(g, front) {
   for (let i = 0; i <= N; i++) { const a = i / N * PI / 2; half.push([belly + round * sin(a), i < N ? round * cos(a) + (wide - round) * (1 - sstep(0, 0.6, a)) : 0]); }
   const section = [...half.map(([r, w]) => [r, -w]), ...half.slice(0, -1).reverse()], m = section.length - 1, run = [0];
   for (let i = 1; i <= m; i++) run.push(run[i - 1] + hypot(section[i][0] - section[i - 1][0], section[i][1] - section[i - 1][1]));
-  g.set(TYRE).surf(64, m, (u, v) => { const [r, w] = section[Math.round(v * m)]; return [...polar(r, u * TAU), w]; }, { wrapU: true, solid: true, uv: (u, v) => tyreUV(u, run[Math.round(v * m)] / run[m], front) });
+  const turns = g.fine ? 80 : 64;
+  g.set(TYRE).surf(turns, m, (u, v) => { const [r, w] = section[Math.round(v * m)]; return [...polar(r, u * TAU), w]; }, { wrapU: true, solid: true, uv: (u, v) => tyreUV(u, run[Math.round(v * m)] / run[m], front) });
   // rim: the flanges and the side that faces the hub
   const h = RIM, side = [[h + 0.013, z + 0.004], [h + 0.012, z + 0.009], [h - 0.004, z + 0.006], [h - 0.010, z - 0.004], [h - 0.013, z - 0.022], [h - 0.029, z * 0.34]];
-  g.casts(false).set(RIMS).lathe([...side, [h - 0.031, 0], ...side.map(([r, w]) => [r, -w]).reverse()], 64);
+  g.dirt(...(front ? [BRAKE, spatter(0.5, 1)] : [LUBE, spatter(0.9, 1)])).casts(false).set(RIMS).lathe([...side, [h - 0.031, 0], ...side.map(([r, w]) => [r, -w]).reverse()], turns);
+  if (g.fine) { g.dirt().set(GEAR); for (let i = 0; i < 4; i++) { const a = 2.2 + i * 0.062; g.in(mm(Rz(a), Tr(h - 0.0265, 0, -z * 0.52), Ry(0.25)), () => block(g, 0.004, 0.0105, 0.017)); } } // balance weights
+  g.dirt(DUST, () => 0.12);
   // hub
   const hr = front ? 0.040 : 0.062, hz = front ? 0.036 : 0.046, b = front ? 0.020 : 0.034;
   const flange = [[0.013, hz + 0.022], [b + 0.006, hz + 0.022], [b + 0.008, hz + 0.008], [hr - 0.004, hz + 0.004], [hr + 0.006, hz + 0.002], [hr + 0.006, hz - 0.004], [hr - 0.004, hz - 0.007], [b + 0.004, hz - 0.020]];
@@ -131,27 +144,27 @@ function wheel(g, front) {
   // spokes, laced three-cross, with nipples
   around(SPEC.spokes, (a, i) => {
     const s = i % 2 ? 1 : -1, k = (i >> 1) % 2 ? 1 : -1, p = [...polar(hr, a + k * rad(front ? 66 : 58)), s * (hz - 0.001 + k * 0.0035)], q = [...polar(h - 0.030, a), s * z * 0.13], d = norm(sub(p, q));
-    g.set(STEEL).tube([p, q], 0.00205, { seg: 4, caps: false });
-    g.set(ANO).in(aim(add(q, mul(d, -0.004)), d), () => g.lathe([[0.0046, 0], [0.0046, 0.009], [0.0030, 0.021]], 5));
+    g.set(SPOKE).tube([p, q], 0.0021, { seg: 4, caps: false });
+    g.set(GEAR).in(aim(add(q, mul(d, -0.004)), d), () => g.lathe([[0.0040, 0], [0.0036, 0.013], [0.0026, 0.0145]], 5));
   });
   g.set(STEEL).rod([0.030 - h, 0, 0.006], [0.056 - h, 0, 0.006], 0.0032, 6, 0); g.set(BLACK).rod([0.054 - h, 0, 0.006], [0.066 - h, 0, 0.006], 0.0046, 6, 0); // valve
-  g.in(Tr(0, 0, front ? -0.0700 : 0.0900), () => brakeDisc(g, front));
+  g.dirt().in(Tr(0, 0, front ? -0.0700 : 0.0900), () => brakeDisc(g, front));
   if (front) { g.set(TRIM); for (const s of [-1, 1]) g.in(s < 0 ? Ry(PI) : ID, () => g.lathe([[0.026, 0.052], [0.022, 0.075], [0.013, 0.075]], 14)); } else sprocket(g);
 }
 
 function brakeDisc(g, front) {
   const r = front ? DISC : 0.110, band = front ? 0.034 : 0.032, sectors = front ? 12 : 9, step = TAU / sectors, K = 8, outer = [], inner = [], holes = [];
   for (let i = 0; i <= K; i++) { const a = i / K * step, w = i / K * TAU; outer.push(polar(r - 0.0045 * (0.5 + 0.5 * cos(w)) ** 2, a)); inner.unshift(polar(r - band + 0.003 * cos(w), a)); }
-  for (const [t, q] of [[0.18, 0.24], [0.36, 0.50], [0.54, 0.24], [0.54, 0.76], [0.72, 0.50], [0.90, 0.24], [0.90, 0.76], [0.14, 0.74]]) holes.push(circle(...polar(r - 0.006 - q * (band - 0.010), (t * 0.96 + 0.02) * step), 0.0033, 6));
+  for (const [t, q] of [[0.18, 0.24], [0.36, 0.50], [0.54, 0.24], [0.54, 0.76], [0.72, 0.50], [0.90, 0.24], [0.90, 0.76], [0.14, 0.74]]) holes.push(circle(...polar(r - 0.006 - q * (band - 0.010), (t * 0.96 + 0.02) * step), 0.0033, g.fine ? 9 : 6));
   const cut = (p, q) => abs(atan2(p[1], p[0]) - atan2(q[1], q[0])) < 1e-6 || hypot(p[0] - q[0], p[1] - q[1]) < 0.005; // no walls where sectors meet, nor inside the little holes
   g.casts(false).set(DISCS); around(sectors, (a) => g.in(Rz(a), () => g.ext([...outer, ...inner], 0.0045, 0, holes, cut)));
   // the carrier, floating on bobbins
   const arms = front ? 8 : 6, t = TAU / arms, edge = r - band, root = front ? 0.046 : 0.050, star = [], light = [];
   around(arms, (a) => {
     for (const [da, q] of [[-0.115, edge - 0.001], [0, edge + 0.003], [0.115, edge - 0.001], [0.20, edge - 0.016], [0.36, mix(root, edge, 0.42)], [0.5, mix(root, edge, 0.32)], [0.64, mix(root, edge, 0.42)], [0.80, edge - 0.016]]) star.push(polar(q, a + da * t));
-    light.push(circle(...polar(mix(root, edge, 0.42), a), (edge - root) * 0.15, 8));
+    light.push(circle(...polar(mix(root, edge, 0.42), a), (edge - root) * 0.15, g.fine ? 14 : 8));
   });
-  g.casts(front).set(front ? ANO : TRIM).ext(rpoly(star, 0.006, 1), 0.0060, 0, light);
+  g.casts(front).set(front ? ANO : TRIM).ext(rpoly(star, 0.006, 1), 0.0060, g.fine ? 0.0007 : 0, light);
   g.casts(false).set(STEEL); around(arms, (a) => g.in(Tr(...polar(edge + 0.0015, a)), () => g.lathe([[0, -0.0050], [0.0062, -0.0050], [0.0062, 0.0050], [0, 0.0050]], 8)));
   const s = front ? -1 : 1; around(6, (a) => stud(g, [...polar(front ? 0.034 : 0.043, a + TAU / 12), s * 0.003], [0, 0, s], 0.0048, 0.004));
 }
@@ -172,6 +185,7 @@ function steering(g) {
   g.bone(BONE.steer);
   g.both(() => g.in(leg, () => {
     g.casts(true).set(OUTER).lathe([[0.0230, -0.452], [0.0285, -0.452], [0.0290, -0.446], [0.0290, -0.428], [0.0265, -0.420], [0.0265, -0.250], [0.0285, -0.215], [0.0295, -0.110], [0.0295, 0.108]], 22);
+    if (g.fine) g.casts(false).set(HOSE).lathe([[0.0236, -0.461], [0.0262, -0.460], [0.0276, -0.452]], 22); // wiper of the seal
     g.casts(false).set(ANO).lathe([[0.0295, 0.108], [0.0295, 0.112], [0.0265, 0.114], [0.0265, 0.122], [0.0220, 0.124], [0.0220, 0.119], [0.0100, 0.119], [0.0100, 0.127], [0, 0.127]], 18);
   }));
   // clamps
@@ -196,6 +210,9 @@ function steering(g) {
     g.set(BLACK); // throttle housing on the right, switches on the left
     if (s > 0) g.in(on(-0.160), () => g.lathe([[0.012, 0], [0.020, 0], [0.022, 0.004], [0.022, 0.032], [0.018, 0.036], [0.012, 0.036]], 14)); else g.in(on(-0.150), () => g.box(0.034, 0.034, 0.022, 0.003, 0.004));
     controls(g);
+    if (!g.fine) return;
+    g.set(BARE_METAL).in(on(0), () => g.lathe([[0.0165, 0.004], [0.0165, 0.0095], [0.0140, 0.0125], [0.0062, 0.0125], [0.0062, 0.008], [0, 0.008]], 14)); // bar ends, scraped in falls
+    g.set(BLACK); for (const t of [0.30, 0.62]) { const p = curve(bar.slice(1, 5), t); tie(g, p, sub(curve(bar.slice(1, 5), t + 0.02), p), 0.0142); }
   });
   // number plate
   const rows = [[0.160, 0.088, 0.098], [0.126, 0.106, 0.099], [0.036, 0.101, 0.101], [-0.062, 0.078, 0.103], [-0.120, 0.050, 0.104]];
@@ -217,6 +234,10 @@ function controls(g) {
   g.set(TRIM).sweep([[0.012, 0.234, 0.245], [0.036, 0.232, 0.258], [0.044, 0.229, 0.290], [0.032, 0.227, 0.340], [0.020, 0.228, 0.392]], (t) => ell(mix(0.0062, 0.0052, t), mix(0.0075, 0.0058, t), 8, 0.8), { n: 3, up: [0, 1, 0] });
   g.in(Tr(0.0195, 0.228, 0.396), () => g.lathe([[0, -0.0085], [0.006, -0.006], [0.0085, 0], [0.006, 0.006], [0, 0.0085]], 8));
   g.set(STEEL); stud(g, [0.016, 0.243, 0.246], [0, 1, 0]);
+  if (!g.fine) return;
+  banjo(g, [0.004, 0.2355, 0.1355], [0, -0.05, -1], [0.90, -0.41, -0.31]); // the hose leaves the master cylinder here
+  for (const z of [0.167, 0.203]) stud(g, [0.004, 0.2775, z], [0, 1, 0.07], 0.0026); // lid of the reservoir
+  for (const y of [0.0105, -0.0105]) stud(g, [0.012, 0.238 + y, 0.232], [1, 0, 0], 0.0034); // clamp round the bar
 }
 
 /** What slides with the front wheel, in the steering's space. */
@@ -230,7 +251,7 @@ function lowerFork(g) {
     g.in(Tr(0, 0, LEG[1]), () => g.ext(hull([[...AXLE, 0.023], [LEG[0] + 0.002, -0.722, 0.025]], 20), 0.046, 0.004));
     // fork guard
     const y = [-0.452, -0.52, -0.60, -0.68, -0.735], r = [0.034, 0.035, 0.035, 0.037, 0.040], wrap = [0.72, 0.95, 1, 1, 0.85];
-    g.set(BODY).skin([1, 0.5, 0, -0.5, -1].map((a) => y.map((v, i) => { const t = a * rad(74) * wrap[i]; return [LEG[0] + r[i] * cos(t) + 0.002, v, LEG[1] + r[i] * sin(t) * 0.98]; })), { nu: 10, nv: 8, t: 0.0022, k: 0.2, inner: BLACK });
+    g.set(GUARD).skin([1, 0.5, 0, -0.5, -1].map((a) => y.map((v, i) => { const t = a * rad(74) * wrap[i]; return [LEG[0] + r[i] * cos(t) + 0.002, v, LEG[1] + r[i] * sin(t) * 0.98]; })), { nu: 10, nv: 8, t: 0.0022, k: 0.2, inner: BLACK });
     g.casts(false).set(STEEL); for (const v of [-0.012, 0.012]) stud(g, [AXLE[0] + 0.020, AXLE[1] - 0.012, LEG[1] + v], [0.6, -0.8, 0], 0.0042);
     stud(g, [LEG[0] + 0.0400, -0.694, LEG[1]], [1, 0, 0], 0.0045); stud(g, [LEG[0] + 0.033, -0.700, LEG[1] + 0.021], [0.6, 0, 0.7], 0.004);
     g.set(BODY).in(Tr(...AXLE, 0.1215), () => g.lathe([[0.019, 0], [0.021, 0.004], [0.021, 0.022], [0.015, 0.032], [0.006, 0.033], [0.006, 0.024], [0, 0.024]], 14)); // slider
@@ -248,6 +269,11 @@ function lowerFork(g) {
     g.set(STEEL); for (const y of [-0.050, -0.016, 0.016, 0.050]) stud(g, [r + 0.020, y, -0.031], [0, 0, -1], 0.0045); for (const y of [-0.050, 0.050]) stud(g, [r - 0.022, y, -0.018], [1, 0, 0], 0.005, 0.012);
     g.set(PAD); for (const s of [-1, 1]) g.in(Tr(r - 0.004, 0, s * 0.0058), () => block(g, 0.030, 0.080, 0.005));
   });
+  if (g.fine) { // hose into the caliper, and the clip that holds it to the guard
+    const r = DISC + 0.006, a = rad(131), p = [AXLE[0] + r * cos(a) - 0.03 * sin(a), AXLE[1] + r * sin(a) + 0.03 * cos(a), -0.070];
+    g.set(STEEL); banjo(g, p, [-0.75, -0.65, 0], [0.05, 0.85, -0.15]);
+    g.set(BLACK); tie(g, [-0.0585, -0.470, -0.0905], [0, 1, 0], 0.0036);
+  }
   g.set(CAST).in(Tr(0, 0, -0.094), () => g.ext(hull([[0.012, -0.690, 0.014], [-0.052, -0.640, 0.010], [-0.030, -0.720, 0.010]], 14), 0.012, 0.002));
 }
 

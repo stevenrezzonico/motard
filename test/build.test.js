@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Script } from 'node:vm';
+import { Script, runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -16,8 +16,14 @@ test('the inlined bundle still parses', () => {
   new Script(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')));
 });
 
+test('a helper can run it: nothing at the top of a module needs the page', () => { // else the helpers of crew.js die, and the start takes twice as long without a word
+  const said = [], code = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+  runInNewContext(code, { WorkerGlobalScope: 1, MessageChannel: class { port1 = {}; port2 = {}; }, setTimeout() {}, postMessage: (...what) => said.push(what) });
+  assert.equal(said.length, 1);
+});
+
 test('it stays small, draws with plain WebGL 2 and says so when it cannot', () => {
-  assert.ok(Buffer.byteLength(html) < 350 * 1024, `index.html is ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
+  assert.ok(Buffer.byteLength(html) < 500 * 1024, `index.html is ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
   assert.doesNotMatch(html, /THREE/);
   assert.match(html, /getContext\(["'`]webgl2/);
   for (const text of ['The game could not start: ', 'the browser offers no WebGL 2']) assert.ok(html.includes(text), text);

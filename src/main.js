@@ -1,9 +1,11 @@
 // Ties it together: input -> physics -> stunts -> HUD, sound and picture, once per frame.
+import { up } from './crew.js';
 import { createBike, resetBike, stepBike, stepCones } from './physics.js';
 import { createCones, heightAt, walls, SPAWN } from './world.js';
 import { createInput } from './input.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { createScene } from './scene.js';
+import { cardName, createGraphics } from './auto.js';
 import { createMenu } from './menu.js';
 import { load, save, wear } from './settings.js';
 import { createBikeModel } from './bike.js';
@@ -88,17 +90,24 @@ function start() {
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const showCamera = createCameraLabel(), sound = createSound();
-  let stunts = createStunts(), last = performance.now(), slow = 0, frames = 0, turned = 0, repaint = 0, volume = settings.volume, hear = 0; // hear: seconds the engine still runs in the menu
+  let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics; // hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
-    const dressed = wear(chosen);
+    const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
     save(chosen); scene.setSwing(chosen.swing); setVolume(chosen.volume);
-    if (!dressed) return;
+    if (!dressed && chosen.graphics === lastGraphics) return; // nothing to see; what waits below still comes
+    lastGraphics = chosen.graphics;
+    menu.drawing(other ? '' : graphics.running);
     clearTimeout(repaint);
-    repaint = setTimeout(scene.repaint, 60); // takes about 0.1 s: once for a drag across the colour picker, not for every step of it
+    repaint = setTimeout(() => { // takes about 0.1 s, other graphics 0.6 s: once for a drag across the colour picker, not for every step of it
+      if (!other || !graphics.choose(chosenGraphics = chosen.graphics)) scene.repaint();
+    }, other ? 200 : 60);
   });
 
   scene.setSwing(settings.swing);
   sound.setVolume(volume);
+  model.update(bike, 0); // the first frame's time can lie before `last`: it then draws without a tick
+  const graphics = createGraphics(scene, { choice: settings.graphics, card: cardName(), area: Math.max(innerWidth * innerHeight, screen.width * screen.height), density: devicePixelRatio || 1 }, menu.drawing);
+  const still = () => Math.hypot(bike.vel.x, bike.vel.z) < 0.3 && bike.sim.wheelSpeed < 0.5 && !bike.wheelie && !bike.stoppie;
 
   function setVolume(percent) {
     if (percent === volume) return;
@@ -135,31 +144,28 @@ function start() {
     const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
     last = time;
     if (game.paused) return sound.rest();
+    try { graphics.tick(real, !menu.shown, menu.shown || still()); } catch (error) { game.paused = true; return fail(error); }
     if (menu.shown) {
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
       if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);
     scene.render(bike, model.head, menu.shown ? 0 : dt);
-    // Keep it fluid on slow graphics: after two seconds below about 45 fps, draw fewer pixels.
-    if (++frames > 90 && real < 0.2) slow = Math.max(0, slow + (real > 0.022 ? real : -real));
-    if (slow > 2) { slow = 0; scene.lowerResolution(); }
   }
 
   /** For scripts and tests: game.drive = (bike) => ({ throttle: 1 }) overrides the controls; pause and step by hand. */
-  const game = window.__game = {
+  const game = {
     bike, cones, scene, model, reset, drive: null, paused: false,
     step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); scene.render(bike, model.head, dt); },
   };
-  model.update(bike, 0); // the first frame's time can lie before `last`: it then draws without a tick
-  requestAnimationFrame(frame);
+  scene.whole.then(() => { window.__game = game; requestAnimationFrame(frame); }).catch(fail);
 }
 
-try {
-  start();
-} catch (error) {
+function fail(error) {
   console.error(error);
   const box = $('error');
   box.style.display = 'grid';
   box.textContent = `The game could not start: ${error.message}. Turn on hardware acceleration in the browser settings, or try another browser.`;
 }
+
+if (globalThis.document) up.then(start).catch(fail); // the helpers of crew.js have no page
