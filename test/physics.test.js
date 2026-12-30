@@ -358,21 +358,24 @@ test('clip 2: burnout, donut with the front brake held, and a slide out when it 
   let spinning = 0;
   const rolling = padRide(3, 1, (b) => { if (b.wheels.rear.speed - b.speed > 4) spinning += DT; return { rt: 1, lt: 0.3 }; });
   assert.ok(spinning > 2.5 && rolling.bike.speed > 1 && rolling.bike.speed < 6 && !rolling.bike.crashed, `${spinning} s at ${rolling.bike.speed} m/s`);
-  const donut = padRide(3, 0, () => ({ rt: 1, lt: 0.6, x: -1 }));
-  assert.ok(donut.turned < -360 && !donut.bike.crashed, `turned ${donut.turned}`);
+  for (const kmh of [0, 10, 20]) {
+    const [body, alone, outside] = [-1, 0, 1].map((bx) => padRide(3, kmh / 3.6, () => ({ rt: 1, lt: 0.6, x: -1, bx }))), turned = `${kmh} km/h: ${body.turned}, ${alone.turned}, ${outside.turned}`;
+    assert.ok(!body.bike.crashed && !alone.bike.crashed && !outside.bike.crashed, turned);
+    assert.ok(body.turned < -540 && alone.turned > -200 && alone.turned < -90 && Math.abs(outside.turned) < 10, `the body brings it round, steering alone is slow: ${turned}`);
+  }
   const out = padRide(4.5, 1, (b, t) => (t < 1.5 ? { rt: 1, lt: 0.35 } : { rt: 1, x: 0.8, bx: 0.5 }));
   assert.ok(out.slides.filter((s) => s > 25).length * DT > 1.5 && out.bike.speed > 3 && !out.bike.crashed);
 });
 
 test('a burnout turns the bike to a new direction, and it leaves that way instead of springing back', () => {
-  for (const kmh of [0, 10, 20]) for (const side of [1, -1]) for (const [way, out] of [['let go', {}], ['half throttle', { rt: 0.52 }], ['full throttle', { rt: 1 }]]) {
+  for (const kmh of [0, 10, 20]) for (const side of [1, -1]) for (const body of [0, 1]) for (const [way, out] of [['let go', {}], ['half throttle', { rt: 0.52 }], ['full throttle', { rt: 1 }]]) {
     let done, kept;
     const r = padRide(3.5, kmh / 3.6, (b, t, sofar) => {
       if (Math.abs(sofar.turned) > 60) done ??= t;
       if (t > done + 0.3) kept ??= sofar.turned;
-      return done ? out : { rt: 1, lt: 0.6, x: t > 0.3 ? side : 0 };
+      return done ? out : { rt: 1, lt: 0.6, x: t > 0.3 ? side : 0, bx: t > 0.3 ? body * side : 0 };
     });
-    const name = `${kmh} km/h, ${way}: ${kept} then ${r.turned}`;
+    const name = `${kmh} km/h, body ${body}, ${way}: ${kept} then ${r.turned}`;
     assert.equal(r.bike.crashed, null, name);
     assert.ok(kept * side > 60 && Math.abs(r.turned - kept) < 25, name);
     if (out.rt) assert.ok(r.bike.speed > 5 && Math.abs(r.bike.slide) < 0.2, `${name}, ${r.bike.speed} m/s`);

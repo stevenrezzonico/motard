@@ -48,6 +48,7 @@ export const TUNING = {
   highsideAngle: 0.6, highsideSpeed: 18.5, // chopping the throttle beyond both throws the rider: rad, m/s
   burnGrip: 0.45, // grip left under a tire that is smoking against the front brake
   stoppieSpin: 7.4, wheelieSpin: 6.5, donutSpin: 4.5, // turn rate at full stick, pivoting on one wheel or around the front, rad/s
+  lazyDonut: 0.25, // share of the donut's rate that steering alone gives: the body into the turn gives the rest, and to the outside it stops it
   pivotGrip: 1.3, // a wheelie pivots at most this much faster than the tire can carry it round, so a fast one turns slowly
   circleFrom: 3.5, circleFull: 6.5, // below the first speed a wheelie circles as its lean demands, above the second the stick swings it round, m/s
   slowBody: 0.65, slowTip: 1.5, // there the body pulls the bike over this much less, and falling sideways is damped more, 1/s
@@ -441,7 +442,7 @@ function ground(bike, T, riderMove, dt) {
     const force = sy * k * sideLimit * (1 - swivel) - swivel * abs(sx) * share(abs(sx)) * lengthways * side * travel;
     frontSide = force;
     push(bike, front, sx * k * lengthways * rolls, force, T, dt);
-    rates.turn += (1 - hold) * (force - rearSide) * HALF / YAW_INERTIA * dt + donut * (T.donutSpin * stick - rates.turn) * 6 * dt;
+    rates.turn += (1 - hold) * (force - rearSide) * HALF / YAW_INERTIA * dt + donut * (T.donutSpin * stick * clamp(T.lazyDonut + (1 - T.lazyDonut) * inside, 0, 1) - rates.turn) * 6 * dt;
     const over = max(0, hypot(sx, corner / wetFront) - 1);
     front.slip = clamp(over, 0, 1);
     // On water a locked front goes away even upright.
