@@ -67,7 +67,7 @@ export const OBJECTS = {
   ramp: { shape: [shape], width: width(1, 40), marks: [one('run-up', 'landing', 'scale', 'stoppie'), 'run-up'], look: [(v, where, map) => fields(LOOK, v, where, map), {}] },
   bank: { shape: [shape], width: width(2, 100, null), radius: [num(3, 60), null], angle: [num(10, 360), 180] },
   board: { shape: [shape], width: width(1, 20), color: [INK, '#d9a01f'], stripes: [yes, true] },
-  wall: { width: width(4, 100, 22), upright: [num(1, 9), 5.6] },
+  wall: { width: width(4, 100, 22), upright: [num(1, 60), 5.6] },
   loop: { radius: [num(4, 8), 5], width: width(3, 8, 4), color: [INK, '#b5452a'] },
   corkscrew: { color: [INK, '#2f6292'] },
   pipe: { length: [num(6, 100), 28] },

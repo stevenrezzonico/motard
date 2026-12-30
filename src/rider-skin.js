@@ -11,8 +11,9 @@ const leathers = (name, main) => ({ LEATHER: mat('leather', main), PANEL: mat('l
 export const JACKET = leathers('jacket', 'jacket'), TROUSERS = leathers('trouser', 'trousers');
 
 /** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
- *  share(i, j): how much of the second bone point j of ring i follows. open(i, j): how much of the sky point j of ring i sees. */
-export function skin(g, rings, look, share, open) {
+ *  share(i, j): how much of the second bone point j of ring i follows. open(i, j): how much of the sky point j of ring i sees.
+ *  deep(i, j): how far folds push the skin in there; a quad is then split along the fold that crosses it, or a slanted one would look like a saw. */
+export function skin(g, rings, look, share, open, deep) {
   const n = rings[0].length, ps = rings.flat(), ns = new Float64Array(ps.length * 3), faces = new Map(), centre = mul(ps.reduce(add), 1 / ps.length);
   const shut = rings.map((r) => len(sub(r[0], r[n >> 1])) < 1e-6), id = (i, j) => i * n + (shut[i] ? 0 : j % n);
   let volume = 0;
@@ -28,6 +29,7 @@ export function skin(g, rings, look, share, open) {
     const a = id(i, j), b = id(i, j + 1), c = id(i + 1, j), d = id(i + 1, j + 1);
     if (!faces.has(m)) faces.set(m, []);
     const is = faces.get(m);
+    if (deep && a !== b && c !== d && abs(deep(i, j) - deep(i + 1, j + 1)) > abs(deep(i, j + 1) - deep(i + 1, j))) { corner(a, b, c, is); corner(b, d, c, is); continue; }
     if (a !== b) corner(a, b, d, is);
     if (d !== c) corner(a, d, c, is);
   }

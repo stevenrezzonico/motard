@@ -70,6 +70,8 @@ const TABLE = {
   // trees.js
   bark: { layer: DETAIL.leaves, tone: 1, rough: 1, metal: 0.01, cut: 1 }, // and needles; the trace of metal tells the shader that no light comes through
   leaves: { layer: DETAIL.leaves, bump: 1, tone: 1, rough: 1, cut: 1 },
+  // rider-body.js
+  ink: { layer: DETAIL.cloth, tile: 0.05, bump: 0.45, tone: 0.7, rough: 1.1, bias: 8 }, // number and name on a shirt: they do not crack as `print` does on leather
 };
 export const SURFACE = Object.fromEntries(Object.keys(TABLE).map((name, i) => [name, i]));
 export const SURFACE_COUNT = Object.keys(TABLE).length;

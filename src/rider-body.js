@@ -59,8 +59,8 @@ export function addTrunk(g, fine) {
     body(levels.filter((y) => y < 0.15), [0.151, 0, 0, 0]);
     g.casts(false); saddle();
     const { section, surface } = addShirt(g, fine, top), write = writer(g, fine, section, surface), down = top === 'hoodie' ? 0.05 : 0; // clear of the hood
-    g.bone(BONE.torso).set(mat('print', 'backNumber')); write(number, 0, 0.292 - down, 0.134 * wide, 0.0235 * wide, 0.0025, true);
-    g.set(mat('print', 'backName')); write(name, 0, 0.25 - down, 0.028 * small, 0.0054 * small, 0.0025 + down / 20, true); write(name, 0, 0.34, 0.03 * tiny, 0.0058 * tiny, 0.0022);
+    g.bone(BONE.torso).set(mat('ink', 'backNumber')); write(number, 0, 0.292 - down, 0.134 * wide, 0.0235 * wide, 0.0025, true);
+    g.set(mat('ink', 'backName')); write(name, 0, 0.25 - down, 0.028 * small, 0.0054 * small, 0.0025 + down / 20, true); write(name, 0, 0.34, 0.03 * tiny, 0.0058 * tiny, 0.0022);
     return;
   }
   body(levels, TRUNK.at(-1));

@@ -79,7 +79,7 @@ export function createCamera() {
   /** Puts the trackside camera ahead of the bike, on whichever side is free. */
   function standAhead(pos) {
     const far = 9 + pace * 0.9;
-    for (const [ahead, side] of [[far, 5], [far, -5], [far, 9], [far, -9], [5, 3], [5, -3], [-5, 0]]) { // among containers only a near place sees the bike
+    for (const [ahead, side] of [[far, 5], [far, -5], [far, 9], [far, -9], [5, 3], [5, -3], [0, 6], [0, -6], [-5, 0]]) { // among containers only a near place sees the bike
       const x = clamp(pos.x + sin(yaw) * ahead - cos(yaw) * side, 3 - LOT, LOT - 3), z = clamp(pos.z + cos(yaw) * ahead + sin(yaw) * side, 3 - LOT, LOT - 3);
       let free = hypot(x - pos.x, z - pos.z) > 4 && heightAt(x, z) > -9; // not down in the void
       walls(x, 0.5, z, 0.6, () => { free = false; });
@@ -89,7 +89,7 @@ export function createCamera() {
   }
 
   /** Turns `up` and `way` with the wall the bike rides on, and back again once it has left it. */
-  function tilt({ wheels: { front, rear }, vel, F, crashed }, dt) {
+  function tilt({ wheels: { front, rear }, vel, F, speed, crashed }, dt) {
     const on = !crashed && (front.on || rear.on);
     to.set(0, 0.3, 0); // a little less than the wall itself
     if (on) { if (front.on) to.add(front.n); if (rear.on) to.add(rear.n); }
@@ -101,7 +101,7 @@ export function createCamera() {
     const far = acos(clamp(up.dot(to), -1, 1)), part = on ? far * k(9) : min(far * k(2.5), 3 * dt); // by the angle: after a fall from a ceiling the straight way there would leave the picture on its head for seconds
     if (far > 1e-3) up.multiplyScalar(sin(far - part)).addScaledVector(to, sin(part)).normalize();
     const v = vel.length();
-    to.copy(F).lerp(side.copy(vel).divideScalar(v || 1), smoothstep(v, 3, 9));
+    to.copy(F).lerp(side.copy(vel).divideScalar(v || 1), speed < 0 && !crashed ? 0 : smoothstep(v, 3, 9)); // rolling back down must not turn the view round
     way.lerp(to, k(8)).addScaledVector(up, -way.dot(up)).normalize();
   }
 

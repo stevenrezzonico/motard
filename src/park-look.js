@@ -3,6 +3,7 @@ import { Ry, Tr, aim, blend, mix, mm, steps } from './builder.js';
 import { SURFACE, mat } from './look.js';
 import { MAP } from './map.js';
 import { DECK, HOLES, PARK, POOL_R, POSTS, along, frame, outline, poolFloor, poolFoot } from './park.js';
+import { letters } from './rider-skin.js';
 import { cloud } from './textures.js';
 import { contact } from './world.js';
 
@@ -93,10 +94,10 @@ export function addPark(g, { fine }) {
         sheet('concrete', ss.length - 1, 1, (i, j) => { const q = at(p, ss[i], e * w)[0]; if (j) q[1] = 0; return [q, way, worn(CAST, q[0], q[1] + 7, 1), 0.85]; });
       }
       g.casts(false); tube(steps(-w, w, p.r ? n : 1).map((v) => at(p, back, v, -0.045)[0]), 0.05, 'plate', ZINC); g.casts(true);
-    } else if (p.name === 'wall') { // the ramp is smooth; the wall it leans on was cast in panels, and has a line every 2 m to show how high one got
-      const w = half(p), n = ceil(p.width / (fine ? 1 : 5.5)), [, up] = p.prims, foot = up.s0, high = foot + up.l, front = { ...p, prims: p.prims.slice(0, 2), long: high };
-      const marks = [6, 8, 10, 12, 14].filter((y) => y < up.y0 + up.ty * up.l - 0.3).map((y) => foot + (y - up.y0) / up.ty), ss = cutRows(front, marks.flatMap((m) => [m - 0.07, m + 0.07])), grey = (x, y) => worn(CAST, x, y, 0.9);
-      face(front, 'slab', steps(-w, w, n), (s, v, _, y) => (marks.some((m) => abs(s - m) < 0.071) ? blend(grey(v, y), LINE, 0.8) : blend(grey(v, y), RUBBER, 0.55 * exp(-(((s - 3.4) / 2.6) ** 2)) * cloud(v, y, 12))), () => 1, ss);
+    } else if (p.name === 'wall') { // the ramp is smooth; the wall it leans on was cast in panels, and has lines and numbers to show how high one got
+      const w = half(p), n = ceil(p.width / (fine ? 1.6 : 5.5)), [, up] = p.prims, foot = up.s0, high = foot + up.l, front = { ...p, prims: p.prims.slice(0, 2), long: high };
+      const grey = (x, y) => worn(CAST, x, y, 0.9);
+      face(front, 'slab', steps(-w, w, n), (s, v, _, y) => blend(grey(v, y), RUBBER, 0.55 * exp(-(((s - 3.4) / 2.6) ** 2)) * cloud(v, y, 12)));
       face({ ...p, prims: p.prims.slice(2) }, 'concrete', [-w, w], () => CAST);
       sheet('concrete', 3, n, (i, j) => { const v = mix(-w, w, j / n), y = mix(p.y1, 0, i / 3); return [[p.x + p.sin * p.u1 + p.cos * v, y, p.z + p.cos * p.u1 - p.sin * v], [p.sin, 0, p.cos], grey(v, y), 0.9 - 0.4 * (i === 3)]; });
       const all = rows(p);
@@ -105,6 +106,11 @@ export function addPark(g, { fine }) {
       const joint = (s0, s1, v0, v1) => sheet('concrete', 1, 1, (i, j) => [...at(p, { part: up, s: i ? s1 : s0, all: 0 }, j ? v1 : v0, 0.004), 0x6b665d]);
       for (let s = 0; s < up.l; s += 1.4) joint(s, s + 0.02, -w, w);
       for (let v = 2.75 - w; v < w - 1; v += 2.75) joint(0, up.l, v, v + 0.02);
+      for (const y of [6, 8, ...Array.from({ length: 12 }, (_, i) => 10 + 5 * i)]) if (y < p.y1 - 0.3) { // the paint is thick, or it would flicker from the other end of the lot
+        const paint = (s, v, thick = 0.015) => at(p, { part: up, s: (y - up.y0) / up.ty + s, all: 0 }, v, thick);
+        sheet('concrete', 1, n, (i, j) => { const v = mix(-w, w, j / n); return [...paint(i ? 0.07 : -0.07, v), blend(grey(v, y), LINE, 0.8)]; });
+        if (y % 10 === 0 && y < p.y1 - 4) for (const k of [-1, 1]) { g.set(mat('concrete', LINE)); letters(g, `${y}`, 3, 0.45, (a, b) => paint(0.5 + b, k * min(w - 2.5, 9) - a, 0.035), 2); }
+      }
       g.casts(true);
     } else board(p);
   }

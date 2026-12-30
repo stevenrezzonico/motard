@@ -100,11 +100,12 @@ vec3 sunPlace(vec3 world, int i) {
   return vec3(dot(world, uSunRight.xyz) * uBox[i].w + uBox[i].x, dot(world, uSunUp.xyz) * uBox[i].w + uBox[i].y, uBox[i].z - dot(world, uSun.xyz) * ${(1 / RANGE).toFixed(8)});
 }
 float shadowTap(vec3 p, int i, vec2 texels) { return textureGrad(uShadow, vec4(p.xy + texels * TEXEL, i, p.z), vec2(TEXEL, 0), vec2(0, TEXEL)); } // one texel a pixel: Macs with an AMD card take the logarithm of it
-/** sunPlace, one texel's slope nearer to the sun so that a surface does not shade itself. lean: how fast it falls away from the sun, m per m along both axes of the map. */
+/** sunPlace, one texel's slope nearer to the sun so that a surface does not shade itself; close by not more than 3 texels, or a hood would throw no shadow on the shoulder it lies on. lean: how fast it falls away from the sun, m per m along both axes of the map. */
 vec3 readAt(vec3 world, int i, vec2 lean, out float texel) {
   texel = TEXEL / uBox[i].w;
   vec3 p = sunPlace(world, i);
-  p.z -= (abs(lean.x) + abs(lean.y) + .3) * texel * ${(1 / RANGE).toFixed(8)};
+  float off = abs(lean.x) + abs(lean.y) + .3;
+  p.z -= (i == 0 ? min(off, 3.) : off) * texel * ${(1 / RANGE).toFixed(8)};
   return p;
 }
 /** shadowTap for a neighbour in the same sloping surface. */

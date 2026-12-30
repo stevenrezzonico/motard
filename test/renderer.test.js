@@ -7,7 +7,7 @@ import { Matrix4, Vector3 } from '../src/math.js';
 import { PROFILES } from '../src/quality.js';
 import { createRenderer } from '../src/renderer.js';
 import { SHADOW_GLSL, createShadows } from '../src/shadows.js';
-import { LOT } from '../src/world.js';
+import { LOT, heightAt } from '../src/world.js';
 
 const mesh = (casters, solids, cutCasters, all, step) => ({ vertices: Float32Array.from({ length: all * 7 }, (_, i) => (i % 7 ? 0 : i / 7 * step)).buffer, indices: Uint32Array.from({ length: all }, (_, i) => i), casters, solids, cutCasters }); // points in a row
 function start(quality, more, several = true) {
@@ -87,7 +87,7 @@ test('the shadow boxes hold what the camera looks at and move in whole texels', 
 test('the two still shadow maps hold the whole lot and what stands round it, and overlap where they meet', () => {
   for (const quality of Object.values(PROFILES)) {
     const d = start(quality)().sent(24)[0], [right, left] = SHADOW_GLSL(quality).match(/uSunRight.xyz\) > 0\. \? (\d) : (\d)/).slice(1).map(Number);
-    for (let x = -LOT - 30; x <= LOT + 30; x += 10) for (let z = -LOT - 30; z <= LOT + 30; z += 10) for (const y of [0, 20]) {
+    for (let x = -LOT - 30; x <= LOT + 30; x += 10) for (let z = -LOT - 30; z <= LOT + 30; z += 10) for (const y of [0, 20, ...(heightAt(x, z) > 20 ? [heightAt(x, z)] : [])]) { // the high wall up to its top
       const dot = (o) => d[o] * x + d[o + 1] * y + d[o + 2] * z;
       const edges = [1, 2].map((k) => { const b = 8 + (quality.cascades - k) * 4; return Math.max(Math.abs(dot(0) * d[b + 3] + d[b] - 0.5), Math.abs(dot(4) * d[b + 3] + d[b + 1] - 0.5)); });
       const depth = d[8 + (quality.cascades - 1) * 4 + 2] - (x * SUN.x + y * SUN.y + z * SUN.z) / 640;

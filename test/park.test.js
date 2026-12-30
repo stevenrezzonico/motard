@@ -57,8 +57,8 @@ test('the backs, the sides and the rock of the park are solid', () => {
     assert.deepEqual([hits(x, 2, z).map((h) => h.map((v) => +v.toFixed(3) + 0)), hits(x, 5, z).length], [[[+p.sin.toFixed(3) + 0, 0, +p.cos.toFixed(3) + 0, 0.2]], 0]);
   }
   const high = get('wall'), at = (u) => [high.x + high.sin * u, high.z + high.cos * u], [bx, bz] = at(high.u1 + 0.1), [ix, iz] = at(high.u1 - 0.2);
-  assert.deepEqual([4, 10.8, 11.1].map((y) => hits(bx, y, bz).map((h) => h.map((v) => +v.toFixed(3) + 0))), [[[high.sin, 0, high.cos, 0.2]], [[high.sin, 0, high.cos, 0.2]], []]);
-  assert.ok(hidden(ix, 10, iz) && !hidden(ix, 11.2, iz), 'the camera does not look through the high wall');
+  assert.deepEqual([4, high.y1 - 0.2, high.y1 + 0.1].map((y) => hits(bx, y, bz).map((h) => h.map((v) => +v.toFixed(3) + 0))), [[[high.sin, 0, high.cos, 0.2]], [[high.sin, 0, high.cos, 0.2]], []]);
+  assert.ok(hidden(ix, 10, iz) && hidden(ix, high.y1 - 1, iz) && !hidden(ix, high.y1 + 0.2, iz), 'the camera does not look through the high wall');
   assert.ok(hidden(-77, 2, 68 + 9.5 + 5.6) && !hidden(-77, 5, 68 + 9.5 + 5.6), 'the camera does not look through the bank');
   for (const [x, z, halfX, halfZ, high] of FEET) for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const found = hits(x + sx * (halfX + 0.2), high - 0.1, z + sz * (halfZ + 0.2));
@@ -89,6 +89,18 @@ test('the high wall: up without gas and back down on both wheels, the faster the
   const tops = [7, 9, 11, 13, 15, 16].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
   assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 7.5, tops.join());
   assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 11, 13].every((v) => up(v, 0.3).bike.crashed));
+});
+
+test('the high wall is higher than the bike can climb, flat out and however the gas is held', () => {
+  const p = get('wall');
+  for (const v of [22, 30, 36]) for (const back of [0, 1, 3]) for (const until of [6, 15, 100]) { // the longest run-up on the lot ends at 34 m/s
+    let top = 0;
+    ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => {
+      const { n } = b.wheels.rear.on ? b.wheels.rear : b.wheels.front; top = max(top, b.pos.y);
+      return { throttle: b.pos.y < until ? max(0, 1 - back * max(0, b.F.dot(n))) : 0 }; // back: how soon the hands shut the gas when the front comes off the wall
+    }, 7);
+    assert.ok(top > 15 && top < p.y1 - 5, `${v} m/s: ${top} m up a wall of ${p.y1} m`);
+  }
 });
 
 test('the slope: both wheels stay down over its top, and a stoppie holds longer there than on the flat, with the same hands', () => {

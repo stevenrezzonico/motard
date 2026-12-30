@@ -122,7 +122,7 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 | Field | Values | If left out |
 |---|---|---|
 | `width` | 4 to 100 | 22 |
-| `upright` | 1 to 9, metres of wall above the bend, which ends at 5.4 m | 5.6 |
+| `upright` | 1 to 60, metres of wall above the bend, which ends at 5.4 m; from about 50 on nobody gets over it | 5.6 |
 
 **`loop`**: `at` is where one rides in, `yaw` the way in. It drifts to the left, so that one leaves it beside the way in.
 

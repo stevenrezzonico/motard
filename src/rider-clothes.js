@@ -33,8 +33,9 @@ export function addShirt(g, fine, kind) {
   const rows = [[0.07, -0.02], [0.004, -0.005], [0, -0.002], [0.003, 0], [0.013, 0], [0.0165, band ? 0 : -0.0012], [0.02, 0], ...steps(0.032, far, fine ? 14 : 9).slice(0, -1).map((v) => [v, 0]), ...steps(far, 0.46, fine ? 24 : 14).slice(0, -1).map((v) => [v, 0]), ...steps(0.46, 0.54, 8).map((v) => [v, 0])];
   const seg = fine ? 48 : 36, turn = (j) => (j + 0.5) / seg * TAU;
   g.casts(true).bone(BONE.pelvis, BONE.torso);
+  const deep = rows.map(([v]) => Array.from({ length: seg }, (_, j) => pull(height(v, turn(j)), turn(j))));
   skin(g, rows.map(([v, h]) => Array.from({ length: seg }, (_, j) => at(height(v, turn(j)), turn(j), h))), (i) => (rows[i + 1][0] <= band ? RIBBED : COTTON), (i, j) => waist(height(rows[i][0], turn(j))),
-    (i, j) => { const y = height(rows[i][0], turn(j)), a = turn(j); return i < 2 ? 0.25 : inFold(pull(y, a)) * (1 - 0.4 * hump(y, 0.36, 0.08) * abs(cos(a)) ** 3) * (1 - 0.35 * sstep(0.48, 0.55, y)); });
+    (i, j) => { const y = height(rows[i][0], turn(j)), a = turn(j); return i < 2 ? 0.25 : inFold(deep[i][j]) * (1 - 0.4 * hump(y, 0.36, 0.08) * abs(cos(a)) ** 3) * (1 - 0.35 * sstep(0.48, 0.55, y)); }, (i, j) => deep[i][j % seg]);
   // the neck, from the collarbones up, and the collar: a ribbed band along the neckline
   loft(g, 'y', [[0.46, 0.15, 0.08, -0.02], [0.485, 0.125, 0.077, -0.016], [0.502, 0.092, 0.071, -0.009], [0.52, 0.069, 0.065, -0.002], [0.555, 0.0585, 0.0565, 0.004], [0.577, 0.056, 0.055, 0.006], [0.578, 0, 0, 0.006]], fine ? 28 : 20, SKIN, { share: () => 1, open: (y) => 1 - 0.55 * sstep(0.505, 0.57, y) });
   if (!hooded) skin(g, [[-0.02, 0.0004], [-0.0185, 0.003], [-0.01, 0.0038], [0.001, 0.003], [0.003, 0], [0, -0.003], [-0.02, -0.004]].map(([y, h]) => Array.from({ length: seg }, (_, j) => at(top(turn(j)) + y, turn(j), h))), () => RIBBED, () => 1, (i) => (i > 4 ? 0.5 : 1));
@@ -56,13 +57,15 @@ export function addShirt(g, fine, kind) {
 function hood(g, section, at, fine) {
   const n = fine ? 48 : 32;
   // on the shirt: [half its width, and how much more behind; its height at the sides, behind and in front; how far off the shirt, and how much more behind]
-  const LIE = [[0.108, 0.012, 0.521, 0.503, 0.507, 0.013, 0.02], [0.114, 0.022, 0.517, 0.482, 0.503, 0.0125, 0.027], [0.117, 0.024, 0.514, 0.46, 0.5, 0.0115, 0.022], [0.119, 0.029, 0.512, 0.441, 0.497, 0.0105, 0.026], [0.12, 0.028, 0.51, 0.42, 0.494, 0.009, 0.026], [0.12, 0.024, 0.508, 0.402, 0.491, 0.0065, 0.019], [0.119, 0.02, 0.506, 0.389, 0.489, 0.005, 0.011], [0.114, 0.014, 0.509, 0.402, 0.493, -0.004, 0]];
+  const LIE = [[0.108, 0.012, 0.521, 0.503, 0.507, 0.015, 0.018], [0.114, 0.022, 0.517, 0.482, 0.503, 0.0155, 0.024], [0.117, 0.024, 0.514, 0.46, 0.5, 0.0145, 0.019], [0.119, 0.029, 0.512, 0.441, 0.497, 0.0135, 0.023], [0.12, 0.028, 0.51, 0.42, 0.494, 0.012, 0.023], [0.12, 0.024, 0.508, 0.402, 0.491, 0.0095, 0.016], [0.119, 0.02, 0.506, 0.389, 0.489, 0.007, 0.009], [0.114, 0.014, 0.509, 0.402, 0.493, -0.004, 0]];
   const ring = (j) => {
     const a = (j + 0.5) / n * TAU, b = max(-sin(a), 0) ** 0.8, f = max(sin(a), 0) ** 1.5, dent = near(a, BACK, 0.22), away = (r, y) => [r * cos(a), y - 0.03 * f ** 2, 0.92 * r * sin(a)], soft = 0.0025 * sin(a * 5 + 1) * b;
     return [away(0.066, 0.49), away(0.073 + 0.02 * b, 0.507), away(0.08 + 0.028 * b, 0.527), away(0.0865 + 0.032 * b + soft, 0.5365 + 0.004 * b), away(0.0955 + 0.036 * b + soft, 0.5345 + 0.002 * b), // inside, and over the edge
       ...LIE.map(([w, wider, side, back, front, off, more], i) => {
         const y = mix(mix(side, back, b), front, f), across = (w + wider * b) * abs(cos(a)), turned = Math.acos(Math.min(1, across / section(y)[1]) ** (1 / SQUARE)), up = cos(a) < 0 ? PI - turned : turned;
-        return at(y, sin(a) < 0 ? -up : up, off + more * b * (1 - 0.3 * dent) + soft * (i % 2 ? 1 : -1));
+        const far = off + more * b * (1 - 0.3 * dent) + soft * (i % 2 ? 1 : -1), p = at(y, sin(a) < 0 ? -up : up, far);
+        p[1] += 0.8 * far * abs(cos(a)); // at() goes sideways only, and a shoulder is flat on top
+        return p;
       })];
   };
   const rings = Array.from({ length: n }, (_, j) => ring(j));

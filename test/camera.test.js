@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMERAS, createCamera } from '../src/camera.js';
 import { Quaternion, Vector3 } from '../src/math.js';
+import { PARK } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { CONTAINERS, contact, heightAt, hidden, walls } from '../src/world.js';
 
@@ -147,6 +148,20 @@ test('in the loop the camera turns over with the bike, stays inside and keeps it
     if (y > 4) assert.ok(Math.hypot(eye.y - 6.87, eye.z + 14.86) < 4.9, `the eye is outside at ${eye.y}, ${eye.z}`);
   }
   assert.ok(bike.crashed === null && low < -0.95 && most < 0.5, `${bike.crashed}, up ${low}, ${most} off the middle`);
+});
+
+test('rolling back down the high wall the camera stays behind the bike, however slanted it came in', () => {
+  for (const off of [0.02, 0.1]) {
+    const p = PARK.find((q) => q.name === 'wall'), yaw = p.yaw + off, view = createCamera(), bike = createBike({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw }), head = { position: bike.pos, visible: true };
+    bike.speed = bike.sim.wheelSpeed = 24; bike.gear = 3; bike.vel.set(24 * Math.sin(yaw), 0, 24 * Math.cos(yaw));
+    let fast = 0;
+    for (let i = 0; i < 420; i++) {
+      stepBike(bike, {}, 1 / 60); view.update(bike, head, 1 / 60);
+      if (bike.speed > -6 || bike.pos.y < 6) continue;
+      fast++; assert.ok(view.camera.position.y < bike.pos.y - 1, `${off}: the eye is ${view.camera.position.y - bike.pos.y} m above the bike at ${bike.speed} m/s`);
+    }
+    assert.ok(fast > 40 && !bike.crashed);
+  }
 });
 
 test('a camera that keeps its distance does not go through the track of the loop', () => {
