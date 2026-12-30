@@ -67,7 +67,7 @@ export const TUNING = {
   riderPull: 1.2, // pitch kick from throwing the weight, rad/s
   noseLift: 9, // weight back under throttle at low speed: the rider pulls the front up, rad/s²
   heave: 1.8, heaveSpeed: 12, heaveTime: 0.6, // weight forward, then thrown back: how fast the front comes up at walking pace, rad/s, the speed at which that is halved, m/s, and s in which the throw has to come
-  hop: 2, hopTime: 0.35, hopFrom: 5, hopTo: 8.5, // in a slow wheelie, the body thrown forward from all the way back: the rear wheel springs off the ground, m/s, the throw may take s, and the speeds, m/s, between which it fades to nothing
+  hop: 2, hopTime: 0.35, hopFrom: 5, hopTo: 8.5, // in a slow wheelie on the rear brake, the body thrown forward from all the way back: the rear wheel springs off the ground, m/s, the throw may take s, and the speeds, m/s, between which it fades to nothing
   tailLift: 7, // weight forward on the front brake: the rider pulls the rear up, rad/s²
   balanceAssist: 0.35, // share of the tipping torque cancelled near the balance point; 0 = raw
   tailSpring: 1500, tailDamping: 45, tailLimit: 80, tailDrag: 0.3, tailBite: 0.025, // the rear fender on the ground props a steep wheelie up: 1/s², 1/s, m/s², friction, and more of it per m/s, so the throttle sets a pace
@@ -496,10 +496,11 @@ function ground(bike, T, riderMove, dt) {
     rates.pitch += by;
     vel.addScaledVector(rear.n, by * tmp2.crossVectors(rear.arm, S).dot(rear.n));
   }
-  // In a slow wheelie the same throw the other way, from all the way back to forward, springs the bike off its rear wheel, once.
+  // In a slow wheelie the same throw the other way, from all the way back to forward, springs the bike off its rear wheel, once. The rear brake
+  // has to hold that wheel, or it would only roll away under the bike.
   // Well past the middle: quick moves of the body that only balance the wheelie do not count.
   sim.cocked = onRear && rear.n.y > 0.97 ? max(bike.rider < -0.8 && pitch > 0.3 ? 1 : 0, sim.cocked - dt / T.hopTime) : 0;
-  if (sim.cocked > 0 && bike.rider > 0.4) {
+  if (sim.cocked > 0 && bike.rider > 0.4 && inp.rear > 0.4) {
     vel.addScaledVector(rear.n, T.hop * min(1, 2 * sim.cocked) * (1 - smoothstep(flat, T.hopFrom, T.hopTo)));
     sim.cocked = 0;
   }
