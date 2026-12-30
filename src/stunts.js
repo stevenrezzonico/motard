@@ -45,13 +45,14 @@ function finished360(s, bike, dt) {
 /** Keeps count of a ride on a wall. Returns what to call it while it lasts. */
 function wallRide(s, { wheels: { front, rear } }, dt) {
   const wheel = rear.on ? rear : front, name = WALLS[wheel.on?.name], { wall } = s, steep = name && wheel.n.y < STEEP;
+  if (wall && !steep && name === wall.name) wall.back = true; // on its flat end: ridden off, not fallen off
   if (wall && (steep ? wall.name !== name : (wall.gap += dt) > 0.4)) {
-    if (wall.name === 'LOOP' || wall.name === 'CORKSCREW') { if (wall.low < ROUND) finish(s, wall.name, 'all the way round'); } else if (wall.time > 0.8) finish(s, wall.low < ROUND ? 'UPSIDE DOWN' : wall.name, seconds(wall.time));
+    if (wall.name === 'LOOP' || wall.name === 'CORKSCREW') { if (wall.low < ROUND && wall.back) finish(s, wall.name, 'all the way round'); } else if (wall.time > 0.8) finish(s, wall.low < ROUND ? 'UPSIDE DOWN' : wall.name, seconds(wall.time));
     s.wall = null;
   }
   if (!steep) return null;
-  s.wall ??= { name, time: 0, low: 1, gap: 0 };
-  s.wall.time += dt; s.wall.gap = 0; s.wall.low = Math.min(s.wall.low, wheel.n.y);
+  s.wall ??= { name, time: 0, low: 1, gap: 0, back: false };
+  s.wall.time += dt; s.wall.gap = 0; s.wall.back = false; s.wall.low = Math.min(s.wall.low, wheel.n.y);
   return [wheel.n.y < ROUND ? 'UPSIDE DOWN' : name, `${Math.round(Math.acos(Math.max(-1, wheel.n.y)) * DEG)}°  ${seconds(s.wall.time)}`];
 }
 

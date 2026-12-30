@@ -89,7 +89,7 @@ export function createCamera() {
   }
 
   /** Turns `up` and `way` with the wall the bike rides on, and back again once it has left it. */
-  function tilt({ wheels: { front, rear }, vel, F, crashed }) {
+  function tilt({ wheels: { front, rear }, vel, F, crashed }, dt) {
     const on = !crashed && (front.on || rear.on);
     to.set(0, 0.3, 0); // a little less than the wall itself
     if (on) { if (front.on) to.add(front.n); if (rear.on) to.add(rear.n); }
@@ -98,7 +98,7 @@ export function createCamera() {
     if (wall === 0 || snap) { up.copy(Y); way.set(sin(yaw), 0, cos(yaw)); if (snap) wall = 0; }
     if (!steep && wall < 0.01) { wall = 0; return; }
     wall += ((steep ? 1 : 0) - wall) * k(steep ? 7 : 3);
-    const far = acos(clamp(up.dot(to), -1, 1)), part = far * k(on ? 9 : 2.5); // by the angle: after a fall from a ceiling the straight way there would leave the picture on its head for seconds
+    const far = acos(clamp(up.dot(to), -1, 1)), part = on ? far * k(9) : min(far * k(2.5), 3 * dt); // by the angle: after a fall from a ceiling the straight way there would leave the picture on its head for seconds
     if (far > 1e-3) up.multiplyScalar(sin(far - part)).addScaledVector(to, sin(part)).normalize();
     const v = vel.length();
     to.copy(F).lerp(side.copy(vel).divideScalar(v || 1), smoothstep(v, 3, 9));
@@ -116,7 +116,7 @@ export function createCamera() {
     const follow = bike.crashed ? 1 : bike.speed < 0 && bike.grounded ? 0 : smoothstep(flat, 4, 12), rl = hypot(R.x, R.z) || 1; // the axle gives the heading: the nose has none in a vertical wheelie
     const hx = lerp(R.z / rl, vel.x / (flat || 1), follow), hz = lerp(-R.x / rl, vel.z / (flat || 1), follow);
     crash += ((bike.crashed ? 1 : 0) - crash) * k(1.6);
-    tilt(bike);
+    tilt(bike, dt);
     if (bike.crashed && !snap) yaw += 0.4 * crash * dt; // drift round the wreck
     else if (wall > 0.5) { if (up.y > 0.3) yaw = atan2(way.x, way.z); } // upside down the way over the ground says nothing
     else if (hypot(hx, hz) > 0.2) {

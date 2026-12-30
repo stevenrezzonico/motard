@@ -81,7 +81,8 @@ test('tail scrape: shown while the tail drags', () => {
 test('a ride on a wall: the loop counts only all the way round, others by their time, and a short gap does not end it', () => {
   const on = (name, y, seconds, s) => run(s, bike({ wheels: { front: { on: null }, rear: { on: name && { name }, n: { y } } } }), seconds);
   const loop = (...parts) => { const s = createStunts(); for (const [y, seconds] of parts) on('loop', y, seconds, s); return on(null, 1, 0.5, s); };
-  assert.equal(loop([0.5, 0.5], [-1, 0.5], [0.5, 0.5])?.name, 'LOOP');
+  assert.equal(loop([0.5, 0.5], [-1, 0.5], [0.5, 0.5], [0.95, 0.1])?.name, 'LOOP');
+  assert.equal(loop([0.5, 0.5], [-1, 0.5], [0.5, 0.5]), null, 'fallen off on the way down');
   assert.equal(loop([0.5, 0.5], [0, 0.5], [0.5, 0.5]), null, 'half way up and down again');
   const s = createStunts();
   on('bank', 0.4, 0.6, s); on(null, 1, 0.3, s); on('bank', 0.4, 0.6, s);
