@@ -3,10 +3,11 @@
 import { TAU, rad, mix, sstep, add, sub, mul, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { DRAWN, FIT, SPEC } from './fit.js';
-import { shroudUV, sideUV } from './livery.js';
+import { shapeOf, shroudUV, sideUV } from './livery.js';
 import { mat } from './look.js';
-import { BARE, DUST, around, block, bolt, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
+import { BARE, DUST, around, block, bolt, bothWays, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
+import { PLASTICS } from './styles.js';
 
 const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round } = Math;
 const { HEAD, PIVOT, SPROCKET } = DRAWN, CRANK = [0.835, 0.405], CLUTCH = [0.735, 0.424];
@@ -94,40 +95,37 @@ function tank(g) {
   g.set(STEEL).both(() => bolt(g, [1.000, 0.936, 0.066], [0.3, 0.1, 1], 0.005));
 }
 
+const SHEETS = { shroud: [SHROUD, shroudUV], side: [SIDE, sideUV], blade: [BLADE], inside: [INSIDE] };
 function panels(g) {
-  g.both((side) => {
-    const uv = (at) => (u, v, p) => at(p[0], p[1], side > 0);
-    g.casts(true).set(SHROUD).skin([ // radiator shroud; its upper front corner stays clear of the fork at full lock
-      [[0.986, 0.934, 0.100], [0.915, 0.946, 0.102], [0.800, 0.922, 0.092], [0.680, 0.896, 0.086], [0.566, 0.880, 0.088]],
-      [[1.078, 0.874, 0.153], [0.955, 0.892, 0.152], [0.812, 0.886, 0.124], [0.682, 0.872, 0.105], [0.560, 0.864, 0.100]],
-      [[1.152, 0.786, 0.186], [1.002, 0.792, 0.194], [0.832, 0.816, 0.158], [0.692, 0.838, 0.127], [0.548, 0.852, 0.112]],
-      [[1.130, 0.764, 0.172], [0.990, 0.770, 0.180], [0.830, 0.799, 0.147], [0.694, 0.826, 0.118], [0.556, 0.844, 0.106]],
-    ], { nu: 32, t: 0.0028, hard: 0.07, div: 2, uv: uv(shroudUV), inner: INSIDE });
-    g.set(SIDE).skin([ // side panel with the race number
-      [[0.640, 0.866, 0.084], [0.500, 0.872, 0.096], [0.350, 0.882, 0.100], [0.200, 0.902, 0.091], [0.050, 0.930, 0.072]],
-      [[0.650, 0.826, 0.103], [0.500, 0.840, 0.117], [0.350, 0.859, 0.117], [0.200, 0.886, 0.102], [0.044, 0.922, 0.079]],
-      [[0.640, 0.744, 0.111], [0.505, 0.770, 0.123], [0.360, 0.808, 0.121], [0.210, 0.856, 0.105], [0.052, 0.910, 0.081]],
-      [[0.606, 0.664, 0.104], [0.510, 0.712, 0.115], [0.370, 0.772, 0.113], [0.222, 0.834, 0.099], [0.062, 0.900, 0.077]],
-    ], { nu: 28, t: 0.0026, hard: 0.07, div: 2, uv: uv(sideUV), inner: INSIDE });
-    g.set(BLADE).skin([ // lower blade, set in behind a slot that vents the radiator
-      [[1.108, 0.744, 0.170], [0.984, 0.750, 0.174], [0.862, 0.778, 0.152], [0.764, 0.804, 0.130]],
-      [[1.090, 0.694, 0.178], [0.970, 0.712, 0.178], [0.858, 0.752, 0.154], [0.760, 0.790, 0.131]],
-      [[1.044, 0.620, 0.160], [0.952, 0.664, 0.164], [0.850, 0.722, 0.146], [0.756, 0.778, 0.127]],
-      [[1.012, 0.574, 0.130], [0.934, 0.634, 0.142], [0.844, 0.706, 0.134], [0.754, 0.770, 0.121]],
-    ], { nu: 20, t: 0.0028, hard: 0.08, div: 1, inner: INSIDE });
+  g.both((right) => {
+    const screws = [];
+    for (const piece of ['shroud', 'side']) {
+      const { skins, bolts } = PLASTICS[shapeOf(piece)][piece], made = [];
+      for (const { part, rows, ...how } of skins) {
+        const [material, at] = SHEETS[part];
+        made.push(g.casts(true).set(material).skin(rows, { ...how, uv: at && ((u, v, p) => at(p[0], p[1], right > 0)), inner: INSIDE }));
+      }
+      for (const [x, y, z] of bolts) screws.push(z ? [[x, y, z], [0, 0.12, 1]] : upon(made, x, y));
+    }
     g.casts(false).set(STEEL);
-    for (const p of [[0.950, 0.915, 0.126], [0.985, 0.664, 0.164], [0.585, 0.800, 0.113], [0.250, 0.868, 0.112]]) bolt(g, p, [0, 0.12, 1], 0.0052, true);
+    for (const [p, d] of screws) bolt(g, p, d, 0.0052, true);
   });
 }
+/** Where these sheets are at a point of the side view, and which way they face. */
+function upon(sheets, x, y) {
+  for (const { ps, ns, w } of sheets) for (let i = 0; i + w + 1 < ps.length; i++) if ((i + 1) % w) for (const [a, b, c] of [[i, i + 1, i + w], [i + w + 1, i + w, i + 1]]) {
+    const p = ps[a], q = sub(ps[b], p), r = sub(ps[c], p), d = q[0] * r[1] - r[0] * q[1], s = ((x - p[0]) * r[1] - r[0] * (y - p[1])) / d, t = (q[0] * (y - p[1]) - (x - p[0]) * q[1]) / d;
+    if (s >= 0 && t >= 0 && s + t <= 1) return [add(p, add(mul(q, s), mul(r, t))), ns[a]];
+  }
+}
 
-function tail(g) { // tip first. The drawing stops at x -0.176, 14 cm short of where the physics scrapes the tail: the first three stations carry it there, drooping
-  const [x, y] = xf(inv(FIT), [0, TAIL.y, TAIL.z]);
-  const st = [[x, y - 0.004, 0.026], [-0.256, 0.9665, 0.042], [-0.180, 0.9735, 0.051], [-0.095, 0.9640, 0.059], [0.000, 0.944, 0.068], [0.120, 0.916, 0.084], [0.260, 0.886, 0.094], [0.400, 0.864, 0.092]];
+function tail(g) { // tip first. The drawing stops at x -0.176, 14 cm short of where the physics scrapes the tail: the first stations carry it there, drooping
+  const { tip, spine, across, cut, skin, bolts } = PLASTICS[shapeOf('tail')].tail, [x, y] = xf(inv(FIT), [0, TAIL.y, TAIL.z]), st = [[x, y - 0.004, tip], ...spine];
   // across the tail: side, shoulder crease, centre spine
-  const rows = [[1, -0.034], [0.94, -0.006], [0.60, 0.008], [0, 0.013], [-0.60, 0.008], [-0.94, -0.006], [-1, -0.034]].map(([a, dy]) => st.map(([x, y, w], i) => [x + ([0.034, 0.010][i] || 0) * a * a, y + dy * min(1, max(0.1, i * 0.22 - 0.09)), a * w]));
+  const rows = bothWays(across).map(([a, dy]) => st.map(([x, y, w], i) => [x + (cut[i] || 0) * a * a, y + dy * min(1, max(0.1, i * 0.22 - 0.09)), a * w]));
   const worn = (x, y, z, up) => sstep(TAIL.z + 0.11, TAIL.z, z) * (0.25 + 0.6 * speck(x, y, z)) * (up < -0.3 ? 1 : 0.75);
-  g.casts(true).set(TAIL_PLASTIC).dirt(BARE, worn).skin(rows, { nu: g.fine ? 44 : 30, t: 0.0026, hard: 0.10, div: 1, inner: INSIDE }); g.dirt(); // the ground has rubbed its tip raw
-  if (g.fine) { g.casts(false).set(STEEL); for (const z of [-0.041, 0.041]) bolt(g, [0, 0.9500, z], [0, 1, 0.15 * sign(z)], 0.0052); }
+  g.casts(true).set(TAIL_PLASTIC).dirt(BARE, worn).skin(rows, { ...skin, nu: g.fine ? skin.nu : round(skin.nu * 0.68), inner: INSIDE }); g.dirt(); // the ground has rubbed its tip raw
+  if (g.fine) { g.casts(false).set(STEEL); for (const z of [-bolts[2], bolts[2]]) bolt(g, [bolts[0], bolts[1], z], [0, 1, 0.15 * sign(z)], 0.0052); }
 }
 
 function belly(g) {

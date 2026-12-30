@@ -12,6 +12,8 @@ export const bolt = (g, p, d, r = 0.005, flange = false, h = r * 1.1) => g.in(ai
 /** A plain block: 12 triangles. */
 export const block = (g, w, h, d) => g.ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d);
 export const around = (n, fn) => { for (let i = 0; i < n; i++) fn(i / n * TAU, i); };
+/** The outline across something as wide on both sides, from its one half [how far out, ...]. first: the side it begins on. */
+export const bothWays = (half, first = 1) => [...half.map(([a, d]) => [first * a, d]), ...half.slice(0, -1).reverse().map(([a, d]) => [-first * a, d])];
 
 /** A hose clamp with its worm screw, round a hose of radius r that runs along d: 114 triangles. */
 export const hoseClamp = (g, p, d, r) => g.in(aim(p, d), () => {

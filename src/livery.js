@@ -1,4 +1,5 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
+import { MASKS, PLASTICS, STYLES } from './styles.js';
 import { wearTyre } from './tyre-wear.js';
 
 /** The colours of the rider, the race number and the name, and what the player changed on the bike: paint, a colour for each part of BIKE that has another than its own; shape, one for each piece of SHAPES that has another than its first. Black on black, unless the player chose otherwise (settings.js). */
@@ -10,7 +11,7 @@ export const LIVERY = {
 const BODY = 0x0c0d0f, DARK = 0x050506, BLACK = 0x131415, CARBON = 0x141517, CAST = 0x26282b, ANO = 0x2a2c30, TRIM = 0x54575b;
 /** Every part of the bike that takes a colour, as the editor lists them: [what it is called, its own colour or an entry of LIVERY]. Gloss, grain and a few shades of grey keep the shapes apart. */
 export const BIKE = {
-  Plastics: { fender: ['Front fender', BODY], shroud: ['Shrouds', BODY], blade: ['Lower blades', 0x101113], side: ['Side panels', BODY], tail: ['Tail', BODY], guards: ['Fork guards', BODY], plate: ['Number plate', DARK], belly: ['Belly pan', CARBON], inside: ['Insides', BLACK] },
+  Plastics: { fender: ['Front fender', BODY], shroud: ['Shrouds', BODY], blade: ['Lower blades', 0x101113], side: ['Side panels', BODY], tail: ['Tail', BODY], guards: ['Fork guards', BODY], plate: ['Number plate', DARK], lamp: ['Headlight', BLACK], belly: ['Belly pan', CARBON], inside: ['Insides', BLACK] },
   Graphics: { stripes: ['Stripes', 0x2c2f34], line: ['Thin line', 'light'], end: ['Shroud ends', DARK], field: ['Number field', DARK], number: ['Number', 'light'], name: ['Name', 'light'] },
   'Tank and seat': { tank: ['Tank', 0x141518], caps: ['Filler caps', ANO], seat: ['Seat', 0x0d0e0f], seams: ['Seams', BLACK] },
   Frame: { frame: ['Frame', 0x17181b], subframe: ['Subframe', TRIM], frameGuards: ['Frame guards', BLACK], swingarm: ['Swingarm', CAST], blocks: ['Axle blocks', ANO], sliders: ['Axle sliders', BODY], chainGuide: ['Chain guide', BLACK] },
@@ -23,6 +24,7 @@ export const BIKE = {
 const WHEELS = { wire: 'Wire spokes', five: 'Five spokes', three: 'Three spokes', fork: 'Y spokes', disc: 'Closed disc' };
 /** The pieces that come in several shapes, by the group of BIKE they are listed with: [what the piece is called, the part to look at, its shapes]. The first shape is the bike's own. */
 export const SHAPES = {
+  Plastics: { fender: ['Front fender', 'fender', STYLES], plate: ['Number plate', 'plate', { ...STYLES, ...MASKS }], shroud: ['Shrouds', 'shroud', STYLES], side: ['Side panels', 'side', STYLES], tail: ['Tail', 'tail', STYLES] },
   Wheels: { frontWheel: ['Front wheel', 'frontRim', WHEELS], rearWheel: ['Rear wheel', 'rearRim', WHEELS] },
 };
 const FIRST = Object.fromEntries(Object.values(SHAPES).flatMap(Object.entries).map(([piece, [, , shapes]]) => [piece, Object.keys(shapes)[0]]));
@@ -118,25 +120,15 @@ export function createArt() {
       draw();
       c.restore();
     };
-    panel(CELL.shroud, SHROUD, () => { // an accent fold along the lower lip, then two slashes into a dark end
-      area('stripes', [1.2, 0.79], [1.15, 0.789], [1.002, 0.794], [0.832, 0.818], [0.692, 0.84], [0.5, 0.86], [0.5, 0.55], [1.2, 0.55]);
-      area('stripes', [0.842, 0.97], [0.79, 0.74], [0.772, 0.74], [0.824, 0.97]);
-      area('end', [0.812, 0.97], [0.76, 0.74], [0.5, 0.74], [0.5, 0.97]);
-      text('name', name, 0.958, 0.812, 0.044 * small, 0.21, side > 0 ? 0.3 : 0.1);
-    });
-    panel(CELL.side, SIDE, () => { // the race number on black, an accent slash and a thin light line behind it
-      area('side', [0, 1], [0.7, 1], [0.7, 0.6], [0, 0.6]);
-      area('field', [0.7, 0.6], [0.7, 0.97], [0.5, 0.97], [0.5, 0.845], [0.4, 0.845], [0.4, 0.6]);
-      area('stripes', [0.3, 0.97], [0.37, 0.6], [0.334, 0.6], [0.262, 0.97]);
-      area('line', [0.2505, 0.97], [0.3225, 0.6], [0.3185, 0.6], [0.2465, 0.97]);
-      text('number', number, 0.492, 0.762, 0.076, 0.23, 0.18);
-    });
+    const { art, name: [nx, ny, high, ...slant] } = PLASTICS[shapeOf('shroud')].shroud, { art: more, number: [qx, qy, tall, lean] } = PLASTICS[shapeOf('side')].side;
+    panel(CELL.shroud, SHROUD, () => { for (const a of art) area(...a); text('name', name, nx, ny, high * small, 0.21, slant[side > 0 ? 0 : 1]); });
+    panel(CELL.side, SIDE, () => { area('side', [0, 1], [0.7, 1], [0.7, 0.6], [0, 0.6]); for (const a of more) area(...a); text('number', number, qx, qy, tall, 0.23, lean); });
   }
 
   const [x, y, , h] = CELL.plate;
   c.fillStyle = paint('plate'); c.fillRect(x - PAD, 0, SIZE, h + 2 * PAD);
   c.fillStyle = paint('stripes'); c.fillRect(x - PAD, y + (PLATE.y + 0.0727) * K, SIZE, (PLATE.h - PLATE.y - 0.0727) * K + PAD);
-  c.strokeStyle = paint('number'); lettering(c, number, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * fit(number, '45', 1.25) * K, 0.23, 0.12);
+  if (!PLASTICS[shapeOf('plate')].plate.lamp) { c.strokeStyle = paint('number'); lettering(c, number, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * fit(number, '45', 1.25) * K, 0.23, 0.12); }
 
   // Paints a shape in a colour and lifts (or sinks) it to a height.
   const emboss = (color, height, draw) => {

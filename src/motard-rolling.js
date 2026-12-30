@@ -5,9 +5,10 @@ import { BONE } from './bones.js';
 import { DRAWN, FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
 import { plateUV, shapeOf, tyreUV } from './livery.js';
 import { mat } from './look.js';
-import { BRAKE, DUST, LUBE, around, banjo, block, bolt, dusty, spatter, tie, weld } from './motard-parts.js';
+import { BRAKE, DUST, LUBE, around, banjo, block, bolt, bothWays, dusty, spatter, tie, weld } from './motard-parts.js';
 import { CAST } from './motard-wheels.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
+import { PLASTICS } from './styles.js';
 
 const { sin, cos, abs, PI, hypot, atan2 } = Math;
 const { HEAD, PIVOT, AXLE, PITCH, SPRING_TOP, SPRING_LOW } = DRAWN, RIM = 0.2159, CHAIN_Z = -DRAWN.CHAIN, COUNTER = [...DRAWN.SPROCKET, CHAIN_Z], SHOCK_TOP = [...DRAWN.SHOCK, 0], SHOCK_LOW = [...DRAWN.LINK, 0];
@@ -19,6 +20,7 @@ const REAR = add([...PIVOT, 0], mul(ARM, LENGTH)), FRONT = xf(STEER, [...AXLE, 0
 const along = (d, up, z) => [PIVOT[0] + ARM[0] * d + ARM[1] * up, PIVOT[1] + ARM[1] * d - ARM[0] * up, z];
 
 // Named after the parts of livery.js BIKE they belong to; a second colour is a piece's own until the player paints the part.
+const LAMP = mat('plastic', 'lamp'), MIRROR = mat('chrome', 0xc4c6c9, 'lamp'), BULB = mat('paint', 0xf2f1ec, 'lamp');
 const FENDER = mat('paint', 'fender'), GUARD = mat('plastic', 'guards'), PLATE = mat('livery', 0xffffff, 'plate'), INSIDE = mat('plastic', 'inside'), STEEL = mat('bright', 'bolts'), WEIGHT = mat('bright', 0x7d8184, 'bolts'), VALVE = mat('plastic', 0x131415, 'bolts');
 const ARM_CAST = mat('anod', 'swingarm'), BLOCK = mat('anod', 'blocks'), SLIDER = mat('paint', 'sliders'), GUIDE = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
 const SHOCK = mat('anod', 'shock'), SHOCK_FOOT = mat('bright', 0x54575b, 'shock'), SHOCK_CAP = mat('bright', 0x7d6a45, 'shock'), SHOCK_ROD = mat('chrome', 0xc4c6c9, 'shock'), SPRING = mat('paint', 'spring');
@@ -225,9 +227,20 @@ function steering(g) {
     g.set(TIE); for (const t of [0.30, 0.62]) { const p = curve(bar.slice(1, 5), t); tie(g, p, sub(curve(bar.slice(1, 5), t + 0.02), p), 0.0142); }
   });
   // number plate
-  const rows = [[0.160, 0.088, 0.098], [0.126, 0.106, 0.099], [0.036, 0.101, 0.101], [-0.062, 0.078, 0.103], [-0.120, 0.050, 0.104]];
-  g.casts(true).set(PLATE).skin([[1, -0.009], [0.93, 0], [0, 0.0015], [-0.93, 0], [-1, -0.009]].map(([a, dx]) => rows.map(([y, w, x], i) => [x + dx, y - (i ? 0 : 0.014) * abs(a), a * w])), { nu: 16, t: 0.0024, hard: 0.10, div: 2, uv: (u, v, p) => plateUV(p[2], p[1]), inner: INSIDE });
+  const { rows, across, sag, skin, lamp } = PLASTICS[shapeOf('plate')].plate;
+  g.casts(true).set(PLATE).skin(bothWays(across).map(([a, dx]) => rows.map(([y, w, x], i) => [x + dx, y - (i ? 0 : sag) * abs(a), a * w])), { ...skin, uv: (u, v, p) => plateUV(p[2], p[1]), inner: INSIDE });
   g.casts(false).set(INSIDE).both(() => g.tube([[0.018, 0.158, 0.030], [0.099, 0.118, 0.030]], 0.005, { seg: 6, caps: false }));
+  if (lamp) headlight(g, lamp);
+}
+
+/** A headlight in the mask, looking straight ahead where the mask leans back. */
+function headlight(g, { y, x, out, deep, bulb: [high, wide], outline }) {
+  const n = outline.length, ring = (rows) => g.surf(n, rows.length - 1, (u, v) => { const [z, up] = outline[Math.round(u * n) % n], [k, at] = rows[Math.round(v * (rows.length - 1))]; return [at, up * k, z * k]; }, { wrapU: true, flip: true });
+  g.in(mm(Tr(x, y, 0), Rz(-rad(10))), () => {
+    g.casts(true).set(LAMP); ring([[1.06, -out], [1.04, -0.002], [1.0, 0], [0.93, 0], [0.92, -0.004]]);
+    g.casts(false).set(MIRROR); ring([[0.92, -0.004], [0.80, -deep * 0.5], [0.52, -deep * 0.85], [0, -deep]]);
+    g.set(BULB).in(Tr(-deep, 0, 0), () => g.box(deep * 1.1, high * 2, wide * 2, 0.004, 0.004));
+  });
 }
 
 /** A lever with its clamp and master cylinder, on the right; the left is its mirror image. */
@@ -285,11 +298,11 @@ function lowerFork(g) {
   g.set(FOOT).in(Tr(0, 0, -0.094), () => g.ext(hull([[0.012, -0.690, 0.014], [-0.052, -0.640, 0.010], [-0.030, -0.720, 0.010]], 14), 0.012, 0.002));
 }
 
-/** The short beak, mounted high under the lower clamp as on a motocross bike. */
+/** A short beak, mounted high under the lower clamp as on a motocross bike. */
 function frontFender(g) {
-  const spine = [[1.566, 0.800, 0.034], [1.490, 0.828, 0.054], [1.400, 0.850, 0.068], [1.290, 0.866, 0.078], [1.190, 0.872, 0.083], [1.110, 0.860, 0.082]]; // it ends before the radiators, which it would cut into on full lock
-  const rows = [[-1, -0.024], [-0.90, 0], [-0.42, 0.016], [0, 0.026], [0.42, 0.016], [0.90, 0], [1, -0.024]].map(([a, dy]) => spine.map(([x, y, w], i) => [x - ([0.052, 0.016][i] || 0) * abs(a) ** 1.5, y + dy * Math.min(1, 0.06 + i * 0.36), a * w]));
-  g.bone(BONE.steer).casts(true).set(FENDER).skin(rows, { nu: 22, t: 0.0026, hard: 0.09, div: 2 });
+  const { spine, across, cut, skin } = PLASTICS[shapeOf('fender')].fender;
+  const rows = bothWays(across, -1).map(([a, dy]) => spine.map(([x, y, w], i) => [x - (cut[i] || 0) * abs(a) ** 1.5, y + dy * Math.min(1, 0.06 + i * 0.36), a * w]));
+  g.bone(BONE.steer).casts(true).set(FENDER).skin(rows, skin);
   g.casts(false).set(STEEL); for (const x of [1.120, 1.160]) for (const z of [-0.028, 0.028]) stud(g, [x, 0.8875, z], [0, 1, 0]);
 }
 

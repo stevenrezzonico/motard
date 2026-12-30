@@ -9,7 +9,7 @@ import { PROFILES } from '../src/quality.js';
 import { createStudio, hit, place, posed } from '../src/studio.js';
 import { createCones } from '../src/world.js';
 
-const parts = {}, model = createBikeModel(), cones = createCones(), ART = ['stripes', 'line', 'end', 'field', 'number', 'name', 'letters'];
+const parts = {}, model = createBikeModel(), cones = createCones(), ART = ['stripes', 'line', 'end', 'field', 'number', 'name', 'letters', 'lamp']; // the headlight is on no more than the masks (styles.test.js)
 model.update(createBike(), 0);
 fitParts(parts, model, cones, PROFILES.high, true);
 const seen = posed(parts.movers), { mesh: { indices, owners }, at } = seen, X = 0, Z = -66; // where the bike stands

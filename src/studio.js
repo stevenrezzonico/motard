@@ -6,7 +6,7 @@ import { createBike } from './physics.js';
 
 const { atan2, cos, exp, hypot, max, min, sign, sin, tan, PI } = Math;
 const clamp = (x, lo, hi) => min(max(x, lo), hi);
-const PAINTED_ON = { stripes: 'shroud', end: 'shroud', name: 'shroud', line: 'side', field: 'side', number: 'side', letters: 'tyres', seams: 'seat' }; // parts that are no shape of their own, and where one sees them
+const PAINTED_ON = { stripes: 'shroud', end: 'shroud', name: 'shroud', line: 'side', field: 'side', number: 'side', letters: 'tyres', seams: 'seat', lamp: 'plate' }; // parts that are no shape of their own, or not on every bike, and where one sees them then
 const WHOLE = { x: 0, y: 0, z: 0, size: 1.1 }, FAR = [0.7, 4.5], TILT = [-0.12, 1.45], FOV = 40; // m from the middle of the bike; m; rad; degrees
 const FLASH = 0xff5a14, OTHER = 0xffffff, SHINE = 260; // ms a part lights up when it is chosen
 
@@ -39,7 +39,7 @@ export function hit({ mesh: { indices, owners }, at }, from, way) {
 
 /** Where a part lies: { x, y, z, size }, its middle and half its length. */
 export function place({ mesh: { indices, owners }, at }, part) {
-  const owner = PARTS.indexOf(PAINTED_ON[part] ?? part) + 1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const drawn = PARTS.indexOf(part) + 1, owner = owners.includes(drawn) ? drawn : PARTS.indexOf(PAINTED_ON[part]) + 1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   owners.forEach((o, t) => { if (o === owner) for (let k = 0; k < 9; k++) { const x = at[indices[t * 3 + (k / 3 | 0)] * 3 + k % 3]; lo[k % 3] = min(lo[k % 3], x); hi[k % 3] = max(hi[k % 3], x); } });
   const [x, y, z] = lo.map((a, i) => (a + hi[i]) / 2);
   return { x, y, z, size: hypot(...lo.map((a, i) => hi[i] - a)) / 2 };
