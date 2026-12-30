@@ -54,7 +54,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
-Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
+Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
 
 And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
 

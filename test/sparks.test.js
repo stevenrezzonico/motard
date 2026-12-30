@@ -89,6 +89,25 @@ test('a wheel in water throws drops, the faster the more, none of them burning; 
   assert.equal(drops(16, 0).length, 0);
 });
 
+test('what falls into a puddle throws drops, the harder the more; sliding through it ploughs them up, and on dry ground there are none', () => {
+  const [x, z] = [121, 95.5]; // in deep water
+  const fall = (deep, plunge, speed, who = 'ragdoll') => {
+    const { bike, sparks, calls } = start(); bike.pos.set(x, 0.3, z);
+    Object.assign(bike, { crashed: 'lowside', ragdoll: { pos: new Vector3(x, 0.2, z), quat: bike.quat.clone(), vel: new Vector3(0, 0, speed), deep: 0, plunge: 0 } }); bike.vel.set(0, 0, speed);
+    sparks.update(bike, 1 / 60);
+    const body = who === 'ragdoll' ? bike.ragdoll : bike; body.deep = deep; body.plunge = plunge;
+    for (let i = 0; i < 6; i++) sparks.update(bike, 1 / 60);
+    calls.length = 0; sparks.draw(); sparks.late(); return sent(calls);
+  };
+  for (const who of ['ragdoll', 'wreck']) {
+    const [soft, hard, slid] = [fall(1, 2, 0, who), fall(1, 8, 0, who), fall(1, 0, 7, who)];
+    assert.ok(soft.length > 15 && hard.length > 2.5 * soft.length && slid.length > 40, `${who}: ${soft.length} ${hard.length} ${slid.length}`);
+    for (const s of [...hard, ...slid]) assert.ok(s[8] < 0 && s[1] >= 0 && Math.hypot(s[0] - x, s[2] - z) < 3, `${s}`);
+  }
+  assert.ok(fall(0, 8, 0).length > 40, 'also when it has bounced off again by the next picture');
+  assert.equal(fall(0, 0, 7).length + fall(1, 0, 0).length, 0);
+});
+
 test('there is room for all of them at full speed: none goes out before its time', () => {
   const { ride, room } = start();
   for (let i = 0; i < 180; i++) { const { length } = sent(ride(1 / 60, 15)); assert.ok(length < room, `${length} of ${room}`); }

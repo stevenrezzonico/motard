@@ -25,6 +25,7 @@ export const TUNING = {
   planing: 0.3, planeFrom: 10, planeFull: 28, // and what standing water takes away on top, the faster the more, m/s
   waterDrag: 0.0015, // each wheel ploughs through it: m/s² per (m/s)²
   dryTime: 0.9, dryWay: 9, // s and m in which a tire loses two thirds of its wetness on dry ground
+  wetSlide: 0.6, plough: 0.05, dripTime: 1.5, // a wreck or its rider in a puddle: the share of the friction that is left, how hard deep water holds back what slides through it, 1/m, and s in which two thirds of it run off
   slideGrip: 0.9, // grip left in a straight skid; leaned over it is `leanSlideGrip`
   leanSlideGrip: 0.65,
   leanDrive: 0.72, fastLeanDrive: 0.48, // share of the rear's lengthways grip left at full lean, slow and above 20 m/s
@@ -129,6 +130,7 @@ export function createBike(at = SPAWN) {
     slide: 0, // rad, > 0 when the nose points right of the travel direction
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
+    wet: 0, deep: 0, plunge: 0, // the wreck, and the ragdoll as well: 0..1 water on it and how deep it lies in a puddle; plunge only grows, by how hard it hits the water, m/s
     sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, cocked: 0, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
@@ -182,7 +184,7 @@ function crash(bike, reason) {
   if (bike.crashed) return;
   const { pos, vel, quat, w, U, R } = bike, side = sign(bike.lean) || 1;
   Object.assign(bike, { crashed: reason, crashTime: 0, wheelie: false, stoppie: false, scrape: false, air: null, throttle: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 } });
-  const seat = tmp.copy(U).multiplyScalar(0.55 + BELLY), ragdoll = { pos: pos.clone().add(seat), vel: vel.clone().add(tmp2.crossVectors(w, seat)), quat: quat.clone(), w: w.clone() }; // thrown off the way the seat was moving
+  const seat = tmp.copy(U).multiplyScalar(0.55 + BELLY), ragdoll = { pos: pos.clone().add(seat), vel: vel.clone().add(tmp2.crossVectors(w, seat)), quat: quat.clone(), w: w.clone(), wet: 0, deep: 0, plunge: 0 }; // thrown off the way the seat was moving
   if (reason === 'highside') { // the bike snaps upright and throws the rider over the outside
     ragdoll.vel.addScaledVector(R, -side * 2.5).y += 4;
     ragdoll.w.addScaledVector(bike.F, -side * 5);
@@ -198,7 +200,7 @@ function crash(bike, reason) {
 
 /** The hubs are only placed in the last one: until then `probe` works out its own. */
 function substep(bike, T, dt, last) {
-  if (bike.crashed) return tumbling(bike, dt, last);
+  if (bike.crashed) return tumbling(bike, T, dt, last);
   const { pos, vel, rates, wheels: { front, rear } } = bike;
   bike.throttle += (inp.throttle - bike.throttle) * min(1, 18 * dt);
   const riderMove = (inp.weight - bike.rider) * min(1, 9 * dt);
@@ -260,7 +262,7 @@ function probe(bike, wheel, isFront, T, dt) {
   contact(wheel.pos.x, wheel.pos.y, wheel.pos.z, c);
   // Not the contact normal: that turns round an edge as the wheel rolls over it, which must not take the bike along.
   if (c.on) { tmp.set(c.fx, c.fy, c.fz); if (c.on === wheel.on) wheel.bend.crossVectors(wheel.face, tmp); else wheel.bend.set(0, 0, 0); wheel.face.copy(tmp); } else wheel.bend.set(0, 0, 0);
-  const cn = wheel.n.set(c.x, c.y, c.z), low = !c.on && c.y === 1 && abs(wheel.pos.y - c.d) < 0.02;
+  const cn = wheel.n.set(c.x, c.y, c.z), low = lowest(wheel.pos);
   // A leaned round-profile tire stands on its shoulder, a little lower than the full radius.
   const radius = (WHEEL_RADIUS - CROWN) * sqrt(max(0, 1 - bike.R.dot(cn) ** 2)) + CROWN;
   // With the bike on end the strut lies flat and could not carry it: let it give a little towards the ground anyway.
@@ -298,6 +300,8 @@ function probe(bike, wheel, isFront, T, dt) {
   wheel.compression = compression;
 }
 
+/** Whether the surface `contact` found below p is the ground of the lot: only there water stands. */
+const lowest = (p) => !c.on && c.y === 1 && abs(p.y - c.d) < 0.02;
 /** Water gets on a tire at once, and off again as it rolls. low: it stands on the ground of the lot, for ramps, pads and the park rise out of the wet. */
 function soak(wheel, low, speed, T, dt) {
   const level = low ? wetness(wheel.pos.x, wheel.pos.z) : -1, film = smoothstep(level, -0.5, 0.05);
@@ -736,7 +740,7 @@ function impulse(b, dir, j, inertia) {
 const addTo = (a, d, k) => { a.x += d.x * k; a.y += d.y * k; a.z += d.z * k; };
 
 let body, shape; // what `touch` is about
-function freeBody(b, kind, dt) {
+function freeBody(b, kind, dt, T = TUNING) {
   b.vel.y -= TUNING.gravity * dt;
   addTo(b.pos, b.vel, dt);
   dq.set(b.quat.x, b.quat.y, b.quat.z, b.quat.w);
@@ -749,33 +753,42 @@ function freeBody(b, kind, dt) {
 
   fa.set(0, 0, 1).applyQuaternion(q);
   body = b; shape = kind;
+  let film = 0, deep = 0;
   for (const { x, y, z, r, tire } of kind.points) {
     fr.set(x, y, z).applyQuaternion(q);
     fp.set(b.pos.x, b.pos.y, b.pos.z).add(fr);
     contact(fp.x, fp.y, fp.z, c);
-    if (c.d < r && c.d > -DEEPEST) touch(c.x, c.y, c.z, r - c.d, tire);
+    if (c.d < r && c.d > -DEEPEST) {
+      const level = lowest(fp) ? wetness(fp.x, fp.z) : -1, wet = smoothstep(level, -0.5, 0.05), under = smoothstep(level, -0.05, 0.6), hit = touch(c.x, c.y, c.z, r - c.d, tire, 1 - (1 - T.wetSlide) * wet);
+      film = max(film, wet); deep = max(deep, under);
+      if (hit > 1) b.plunge += hit * under;
+    }
     walls(fp.x, fp.y, fp.z, r, touch);
   }
   const calm = 1 - 0.6 * dt;
   b.w.x *= calm; b.w.y *= calm; b.w.z *= calm;
+  b.deep = deep; b.wet = max(film, b.wet * (1 - min(1, dt / T.dripTime)));
+  const held = 1 / (1 + T.plough * deep * hypot(b.vel.x, b.vel.z) * dt);
+  b.vel.x *= held; b.vel.z *= held;
 }
 const tumbleQuat = new Quaternion();
 
-/** The point `fr` of the body, `depth` inside something with this normal. */
-function touch(x, y, z, depth, tire = false) {
+/** The point `fr` of the body, `depth` inside something with this normal. share: of the friction. Returns how fast it came. */
+function touch(x, y, z, depth, tire = false, share = 1) {
   const b = body, { inertia, friction, bounce, rubber } = shape;
   fn.set(x, y, z);
   addTo(b.pos, fn, depth * 0.5);
   fv.set(b.w.x, b.w.y, b.w.z).cross(fr);
   addTo(fv, b.vel, 1);
   const vn = fv.dot(fn);
-  if (vn >= 0) return;
+  if (vn >= 0) return 0;
   const j = -(1 + (vn < -1 ? bounce : 0)) * vn / yieldAt(fn, inertia);
   ft.copy(fv).addScaledVector(fn, -vn);
   const slip = ft.length();
   impulse(b, fn, j, inertia);
   const grip = tire && slip > 1e-4 ? rubber + (friction - rubber) * (ft.dot(fa) / slip) ** 2 : friction; // a tire bites across, and rolls along
-  if (slip > 1e-4) impulse(b, ft.divideScalar(-slip), min(grip * j, slip / yieldAt(ft, inertia)), inertia);
+  if (slip > 1e-4) impulse(b, ft.divideScalar(-slip), min(share * grip * j, slip / yieldAt(ft, inertia)), inertia);
+  return -vn;
 }
 
 const SLAB = { x: 0.1, low: -0.62, high: 0.3, z: 1 }; // the bike without its bars, for the rider to hit
@@ -808,10 +821,10 @@ function shove(x, y, z, depth) {
   if (pinned) impulse(falling, fn, -j * gives, BIKE_BODY.inertia);
 }
 
-function tumbling(bike, dt, last) {
+function tumbling(bike, T, dt, last) {
   bike.crashTime += dt;
-  freeBody(bike, BIKE_BODY, dt);
-  freeBody(bike.ragdoll, RIDER_BODY, dt);
+  freeBody(bike, BIKE_BODY, dt, T);
+  freeBody(bike.ragdoll, RIDER_BODY, dt, T);
   falling = bike; pinned = contact(bike.ragdoll.pos.x, bike.ragdoll.pos.y, bike.ragdoll.pos.z, c).d < 0.35;
   for (const { x, y, z, r } of RIDER_BODY.points) {
     fr.set(x, y, z).applyQuaternion(bike.ragdoll.quat);

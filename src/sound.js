@@ -10,7 +10,7 @@ const STORE = 'motard-sound', under = {}; // under: the surface nearest to the w
 
 /** What the bike sounds like right now: loudness from 0 to 1, pitch in Hz, pops per second. `clock` in seconds times the rev limiter's stutter; `gear` may lie between two while it changes. */
 export function soundOf(bike, clock, gear = bike.gear) {
-  const { rpm, sim, vel, pos, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
+  const { rpm, sim, vel, pos, crashed, ragdoll, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
   const cut = sim.shift > 0 || (rpm > 0.985 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
   const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
@@ -20,8 +20,8 @@ export function soundOf(bike, clock, gear = bike.gear) {
     engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
     pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
     skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
-    roll: rolling, wash: crashed ? 0 : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
-    scrape: bike.scrape ? min(1, 0.35 + speed / 12) : flat ? 0.8 * smoothstep(speed, 0.5, 9) : 0,
+    roll: rolling, wash: crashed ? max(...[bike, ragdoll].map((b) => b.deep * smoothstep(hypot(b.vel.x, b.vel.z), 0.5, 8))) : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
+    scrape: bike.scrape ? min(1, 0.35 + speed / 12) : flat ? 0.8 * (1 - 0.7 * bike.deep) * smoothstep(speed, 0.5, 9) : 0,
   };
 }
 
@@ -91,6 +91,7 @@ function createVoices(ctx, out) {
     hit(kind, level, t) {
       if (kind === 'pop') burst('bandpass', 260 + 500 * random(), 0.9, 2.6 * level, 0.05 + 0.05 * random(), t, pipe);
       if (kind === 'land') { thud(115, 42, 0.28 * level, 0.22, t); burst('lowpass', 700, 0.5, 0.18 * level, 0.12, t); }
+      if (kind === 'splash') { burst('bandpass', 900, 0.5, 0.3 * level, 0.3, t); burst('highpass', 2600, 0.5, 0.1 * level, 0.7, t + 0.08); } // the blow, then the drops coming down
       if (kind === 'cone') { thud(340, 170, 0.18 * level, 0.1, t); burst('bandpass', 1100, 1.2, 0.27 * level, 0.07, t); }
       if (kind === 'crash') {
         thud(90, 32, 0.32 * level, 0.4, t); burst('lowpass', 1300, 0.4, 0.32 * level, 0.4, t);
@@ -104,7 +105,7 @@ const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } cat
 
 /** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
 export function createSound() {
-  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1, fell = 0, ran = false; // fell: how fast the bike went up or down in the last frame
+  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1, fell = 0, plunged = 0, ran = false; // fell: how fast the bike went up or down in the last frame; plunged: how hard wreck and rider had hit the water by then
   const struck = [];
   const allowed = () => navigator.userActivation?.hasBeenActive ?? true;
   function build() {
@@ -129,6 +130,7 @@ export function createSound() {
       let knock = 0; // the hardest hit on a cone that stood still in the last frame
       for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
       const stop = bike.vel.y - fell; fell = bike.vel.y;
+      const plunge = bike.crashed ? bike.plunge + bike.ragdoll.plunge : 0, dive = plunge - plunged; plunged = plunge;
       clock += dt; retry -= dt; gear += (bike.gear - gear) * min(1, 8 * dt); // as fast as bike.rpm settles, or a change of gear would chirp
       if (muted || !allowed()) return;
       build();
@@ -138,6 +140,7 @@ export function createSound() {
       const t = ctx.currentTime, now = soundOf(bike, clock, gear);
       voices.set(now, t);
       if (random() < now.pops * dt) voices.hit('pop', 0.4 + 0.6 * random(), t);
+      if (dive > 0.5) voices.hit('splash', clamp(dive / 12, 0.15, 1), t);
       if (knock) voices.hit('cone', clamp(knock / 8, 0.2, 1), t);
       if (bike.crashed === 'into the void' && !events.length && stop > 8) voices.hit('crash', 1, t); // the wreck comes down
       for (const e of events) if (e.reason === 'into the void') continue; else if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp(e.impact / 7, 0.15, 1), t);

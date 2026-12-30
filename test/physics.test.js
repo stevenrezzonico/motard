@@ -633,7 +633,7 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 });
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
-  const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0 }; // some of them run through puddles, which were only looks then
+  const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0, wetSlide: 1, plough: 0 }; // some of them run through puddles, which were only looks then
   // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
@@ -742,4 +742,19 @@ test('a highside throws the rider up, who lands on his back is under-rotated, an
   b.vel.set(0, 0, 10); b.speed = b.sim.wheelSpeed = 10;
   stepBike(b, {}, 60);
   assert.ok(Math.abs(b.pos.z + 59) < 0.2, `${b.pos.z}`);
+});
+
+test('a wreck and its rider get wet in a puddle: deep water brakes a fast slide, a slow one goes farther on the wet ground', () => {
+  const slide = (speed, T = TUNING, at = { x: 121, z: 86.5, yaw: 0 }) => { // nine metres before the deepest puddle
+    const bike = createBike(at); bike.vel.z = bike.speed = bike.sim.wheelSpeed = speed;
+    const most = { deep: 0, rider: 0 };
+    for (let t = 0; t < 6; t += DT) { stepBike(bike, t < 0.3 ? {} : { frontBrake: 1, steer: 1 }, DT, T); if (bike.crashed) { most.deep = Math.max(most.deep, bike.deep); most.rider = Math.max(most.rider, bike.ragdoll.deep); } }
+    return { bike, ...most, way: bike.pos.z - at.z };
+  };
+  const off = { ...TUNING, wetSlide: 1, plough: 0 }, [fast, slow] = [slide(20), slide(12)];
+  assert.ok(fast.way < slide(20, off).way - 2 && slow.way > slide(12, off).way + 0.5, `${fast.way} ${slow.way} m`);
+  for (const b of [fast.bike, fast.bike.ragdoll]) assert.ok(b.plunge > 0.5 && b.plunge < 40, `struck the water at ${b.plunge} m/s`);
+  assert.ok(fast.deep > 0.9 && fast.rider > 0.9 && slow.bike.wet > 0.5);
+  const dry = slide(12, TUNING, { x: 0, z: -100, yaw: 0 }); assert.ok(dry.bike.crashed);
+  for (const b of [dry.bike, dry.bike.ragdoll]) assert.deepEqual([b.wet, b.deep, b.plunge], [0, 0, 0]);
 });

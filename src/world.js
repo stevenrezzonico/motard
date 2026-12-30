@@ -53,7 +53,7 @@ export const CONTAINERS = all('container').map(({ x, z, yaw, size, color, floor,
 export const CONE_HEIGHT = 0.5;
 /** Loose cones as rigid bodies for physics.js; they stay asleep until something hits them. */
 export const createCones = () => MAP.cones.map(([x, z]) => ({
-  pos: { x, y: 0.13, z }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, w: { x: 0, y: 0, z: 0 }, awake: false,
+  pos: { x, y: 0.13, z }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, w: { x: 0, y: 0, z: 0 }, wet: 0, deep: 0, plunge: 0, awake: false,
 }));
 
 export const SPAWN = MAP.start;

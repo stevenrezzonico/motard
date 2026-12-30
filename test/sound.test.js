@@ -5,7 +5,7 @@ import { createCones } from '../src/world.js';
 import { createSound, pulseWave, soundOf } from '../src/sound.js';
 
 const { abs, max, min } = Math;
-const bike = (extra = {}) => Object.assign(createBike(), extra), REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
+const thrown = () => ({ vel: { x: 0, y: 0, z: 0 }, deep: 0, plunge: 0 }), bike = (extra = {}) => Object.assign(createBike(), extra.crashed && { ragdoll: thrown() }, extra), REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
 
 test('the engine follows the revs, is louder on the gas, stutters at the limiter and stops after a crash', () => {
   const idle = soundOf(bike({ rpm: 0.15 }), 0), top = soundOf(bike({ rpm: 0.98, throttle: 1, gear: 5 }), 0), off = soundOf(bike({ rpm: 0.98 }), 0);
@@ -104,11 +104,21 @@ test('a wet tyre hisses through the water instead of howling', () => {
   assert.ok(slide(1).skid === 0 && slide(1).wash > 0.5);
 });
 
+test('a wreck and its rider wash through a puddle, and one hears them strike the water', () => {
+  const lie = (speed, deep) => { const b = bike({ crashed: 'lowside' }); b.pos.y = 0.3; b.vel.z = speed; b.deep = deep; return soundOf(b, 0); }, rider = bike({ crashed: 'lowside' });
+  assert.ok(lie(9, 1).wash > 0.9 && lie(9, 0).wash === 0 && lie(0, 1).wash === 0 && lie(9, 1).scrape < 0.5 * lie(9, 0).scrape);
+  rider.ragdoll.vel.z = 9; rider.ragdoll.deep = 1; assert.ok(soundOf(rider, 0).wash > 0.9);
+  const { player, counts } = browser(), sound = createSound(), b = bike({ crashed: 'lowside' }), frame = () => { const before = counts.started; sound.update(b, [], [], 1 / 60); return counts.started - before; };
+  player.hasBeenActive = true;
+  frame(); frame(); assert.equal(frame(), 0);
+  b.ragdoll.plunge = 4; assert.ok(frame() > 0); assert.equal(frame(), 0, 'once');
+});
+
 test('a fall into the void is heard when the wreck comes down, not at its edge', () => {
   const { player, counts } = browser(), sound = createSound(), b = createBike(), frame = (vy, events = []) => { b.vel.y = vy; const before = counts.started; sound.update(b, [], events, 1 / 60); return counts.started - before; };
   player.hasBeenActive = true;
   frame(0); frame(0);
-  b.crashed = 'into the void';
+  b.crashed = 'into the void'; b.ragdoll = thrown();
   assert.equal(frame(-9, [{ type: 'crash', reason: 'into the void' }]), 0, 'at the edge');
   for (let v = -10; v > -28; v--) assert.equal(frame(v), 0, 'on the way down');
   assert.ok(frame(3) > 0, 'at the bottom');

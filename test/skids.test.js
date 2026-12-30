@@ -183,7 +183,7 @@ test('a jump, a reset and a crash break the wet track too, also a reset in a pic
     jump: (s) => fly(s, 20),
     reset: (s) => { resetBike(s.bike, { x: 0, z: -20, yaw: 0 }); update(s); },
     'reset while paused': (s) => { resetBike(s.bike, { x: 0, z: -20, yaw: 0 }); update(s, 0); update(s); },
-    crash: (s) => { s.bike.crashed = 'lowside'; roll(s, 20); s.bike.crashed = null; },
+    crash: (s) => { s.bike.crashed = 'lowside'; s.bike.ragdoll = { pos: s.bike.pos, quat: s.bike.quat, wet: 0 }; roll(s, 20); s.bike.crashed = null; },
   })) {
     const s = start(PROFILES.fast, createWetTracks);
     update(s); roll(s, 20);
@@ -210,4 +210,15 @@ test('a locked wheel marks the loop as well, up to its ceiling', () => {
   for (let i = 0; i < 160 && !s.bike.crashed; i++) s.ride(i < 80 ? { throttle: 0.5 } : { rearBrake: 1 }, 1 / 60);
   const high = s.dark().filter((d) => d[1] > 8);
   assert.ok(high.length > 5, `${high.length} dark pieces above 8 m, the highest at ${Math.max(...s.dark().map((d) => d[1]))}`);
+});
+
+test('a wreck and its rider leave wet tracks as well once they are out of the water, but not in the air', () => {
+  const slide = (wet, y = 0.2) => {
+    const s = start(PROFILES.fast, createWetTracks), { bike } = s; bike.crashed = 'lowside'; bike.pos.y = y; bike.wet = wet;
+    bike.ragdoll = { pos: bike.pos.clone(), quat: bike.quat.clone(), wet }; bike.ragdoll.pos.x += 2;
+    for (let i = 0; i < 60; i++) { bike.pos.z += 0.1; bike.ragdoll.pos.z += 0.1; s.skids.update(bike, 1 / 60); }
+    return [...s.pieces.values()];
+  };
+  const wet = slide(0.9); for (const x of [0, 2]) assert.ok(Math.abs(total(wet.filter((d) => Math.abs(d[0] - x) < 0.1)) - 5.8) < 0.3, `at ${x}`);
+  assert.deepEqual([slide(0).length, slide(1).length, slide(0.9, 1.5).length], [0, 0, 0], 'dry, still in the puddle, in the air');
 });

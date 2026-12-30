@@ -1,4 +1,4 @@
-// Smoke from a hot tyre that spins or slides, dust, and the mist over water that a wheel runs through. Each puff is one picture of a cloud that turns to the camera; where it goes and how much
+// Smoke from a hot tyre that spins or slides, dust, and the mist over water that a wheel runs through or a wreck slides through. Each puff is one picture of a cloud that turns to the camera; where it goes and how much
 // of the light the others leave it is worked out here, everything else by the graphics card.
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS, SCREEN_VS, UNIT, program, target } from './gl.js';
@@ -215,8 +215,9 @@ export function createSmoke(gl, quality) {
   const puffs = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 1, life: 0, floor: 0, small: 0, grow: 0, dense: 0, rise: 0, turn: 0, spin: 0, cloud: 0, kind: 0, r: 0, thick: 0, sun: 0, sky: 0, far: 0, size: 0, x: 0, y: 0, w: 0, h: 0 }));
   const order = [...puffs], data = new Float32Array(COUNT * 12), bikeAt = new Vector3(), contact = new Vector3(), slip = new Vector3(), nothing = new Float32Array(4);
   const tyres = ['rear', 'front'].map((name) => ({ name, last: new Vector3(), owed: 0, burn: 0, heat: 0 }));
+  const UP = new Vector3(0, 1, 0);
   const cell = (v, size) => max(0, min(size, floor((v * 0.5 + 0.5) * size)));
-  let next = 0, live = 0, wheels = null, packed = 0, looked = 0, owed = 0, nearest = 0;
+  let next = 0, live = 0, wheels = null, packed = 0, looked = 0, owed = 0, beaten = 0, plunged = 0, nearest = 0;
 
   const atlas = bake(gl), show = program(gl, VS(quality), FS(quality)), vao = gl.createVertexArray(), buffer = gl.createBuffer();
   const lay = program(gl, LAY_VS, LAY_FS(quality, S)), edges = quality.hdr && program(gl, LAY_VS, EDGE_FS(S)), small = target(gl, [[UNIT.uWork, quality.hdr ? gl.RGBA16F : gl.RGBA8]]), empty = gl.createVertexArray();
@@ -275,7 +276,7 @@ export function createSmoke(gl, quality) {
     const small = min(0.7, 0.13 + 1.2 * vel.length() / rate); // no gaps between them when it goes fast
     if (locked) look(s, age, THIN, 2.6, small, 0.4, 0.6 * burn, 0.12); else look(s, age, SMOKE, LIFE, small, 0.55, 3.4 * burn, 0.35);
   }
-  /** Water beaten to mist behind a wheel at v m/s. */
+  /** Water beaten to mist at `contact`, behind a wheel or a body at v m/s. */
   function mist({ n, t, deep }, vel, v) {
     const s = start(contact.x, contact.y, contact.z);
     if (!s) return;
@@ -374,6 +375,13 @@ export function createSmoke(gl, quality) {
         if (wheel.deep > 0.1) for (tyre.owed += 60 / FEW * smoothstep(v, 3, 14) * dt; tyre.owed >= 1; tyre.owed--) mist(wheel, vel, v);
         tyre.burn = burn;
         tyre.last.copy(contact);
+      }
+      const plunge = bike.crashed ? bike.plunge + bike.ragdoll.plunge : 0, hit = max(0, plunge - plunged);
+      plunged = plunge;
+      if (bike.crashed) for (const { pos, vel, deep } of [bike, bike.ragdoll]) if (hit || deep > 0.1) {
+        const v = hypot(vel.x, vel.z);
+        slip.copy(vel).divideScalar(v || 1);
+        for (beaten += (hit + 70 * deep * smoothstep(v, 3, 12) * dt) / FEW; beaten >= 1; beaten--) { contact.set(pos.x + some(0.6), 0.06, pos.z + some(0.6)); mist({ n: UP, t: slip, deep: 0.3 }, vel, max(v, 2 * hit)); }
       }
       if (sim.packed > packed) for (const { name } of tyres) if (wheels[name].grounded && !wheels[name].wet) dust(wheels[name], sim.packed / TUNING.packTime);
       packed = sim.packed;

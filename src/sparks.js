@@ -1,13 +1,14 @@
-// Sparks where the rear fender drags on the ground, bits of steel that burn in the air, and the drops a wheel throws out of a puddle. Each is drawn as the streak it leaves while the shutter is open.
+// Sparks where the rear fender drags on the ground, bits of steel that burn in the air, and the drops that a wheel, a wreck or its rider throws out of a puddle. Each is drawn as the streak it leaves while the shutter is open.
 import { OPEN } from './blur.js';
 import { BLOCKS, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
 import { Vector3 } from './math.js';
+import { wetness } from './detail/puddles.js';
 import { rng } from './noise.js';
 import { TAIL, WHEEL_RADIUS } from './physics.js';
 import { contact } from './world.js';
 
-const { abs, cos, exp, max, min, sin } = Math;
+const { abs, cos, exp, hypot, max, min, sin } = Math, TAU = 2 * Math.PI, ALONG = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0);
 const COUNT = 1000, FLOATS = 9; // sparks at most, and what the shader gets of each
 const SKIN = 0.005; // metres above a surface where they start and bounce
 const HEAD = '#version 300 es\nprecision highp float;';
@@ -75,6 +76,7 @@ void main() {
 export function createSparks(gl, quality) {
   const rand = rng(5), some = (k) => (rand() * 2 - 1) * k, data = new Float32Array(COUNT * FLOATS), tip = new Vector3(), way = new Vector3(), under = Object.assign(new Vector3(), { d: 0 }); // under: the normal of the nearest surface, and how far it is
   const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, free: 0, thick: 0, drop: false }));
+  const fallen = [0, 0]; // how far `plunge` of the wreck and of the rider had grown in the last picture
   let live = 0, owed = 0, wetted = 0, time = 0, glow = 0; // the live ones come first, in `sparks` and in `data`
   const spot = new Vector3(), flat = new Vector3(0, 1, 0);
 
@@ -129,6 +131,22 @@ export function createSparks(gl, quality) {
     fly(s, age);
   }
 
+  /** Drops from the water in which a body lies, `half` metres long to either side of its middle along `axis`. hit: how hard it has just struck the water, m/s: that throws a crown of them. What it slides through it pushes up before it and out to both sides. */
+  function plough({ pos, quat, vel, deep }, axis, half, hit, dt) {
+    const v = hypot(vel.x, vel.z), fx = vel.x / (v || 1), fz = vel.z / (v || 1), up = min(6, 1.8 + 0.5 * hit), crown = min(300, 40 * hit);
+    for (wetted += crown + deep * min(1, v / 7) ** 2 * 1500 * dt; wetted >= 1; wetted--) {
+      way.copy(axis).applyQuaternion(quat).multiplyScalar(some(half)).add(pos);
+      const struck = hit > 0, a = rand() * TAU, edge = struck ? 0.25 : 0, side = some(0.3), on = v * (0.3 + 0.8 * rand()), aside = v * (side + some(0.25)), out = up * (0.2 + 0.4 * rand());
+      const x = way.x + cos(a) * edge + 0.25 * fx + side * fz, z = way.z + sin(a) * edge + 0.25 * fz - side * fx;
+      if (wetness(x, z) < 0) continue; // this end of it lies on the shore
+      const s = make(0.5 + 0.6 * rand(), 0.004 + 0.012 * rand() ** 2, true);
+      s.p.set(x, 0.02, z);
+      if (struck) s.v.set(cos(a) * out + 0.6 * vel.x, up * (0.3 + 0.7 * rand()), sin(a) * out + 0.6 * vel.z);
+      else s.v.set(fx * on + fz * aside, v * (0.06 + 0.4 * rand() ** 1.5), fz * on - fx * aside);
+      fly(s, rand() * dt);
+    }
+  }
+
   function draw() {
     if (!live) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, quality.hdr ? gl.ONE : gl.ONE_MINUS_SRC_COLOR); gl.depthMask(false); // the second for colours that are graded already: near enough to a sum of light
@@ -177,6 +195,11 @@ export function createSparks(gl, quality) {
           fly(s, age);
         }
       }
+      [bike, bike.ragdoll].forEach((body, i) => {
+        const plunge = body?.plunge ?? 0, hit = max(0, plunge - fallen[i]);
+        fallen[i] = plunge; // `deep` may be 0 again: it bounces off within the same picture
+        if (bike.crashed && (hit || body.deep)) plough(body, i ? UP : ALONG, i ? 0.45 : 0.9, hit, dt);
+      });
       if (!bike.crashed) for (const [name, wheel] of Object.entries(bike.wheels)) if (wheel.deep) {
         const speed = max(abs(wheel.speed), vel.length());
         for (wetted += wheel.deep * min(1, speed / 12) ** 2 * 900 * dt; wetted >= 1; wetted--) splash(wheel, bike, speed, name === 'rear', dt);

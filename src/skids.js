@@ -1,4 +1,4 @@
-// The marks tyres leave on the ground: black ones where they slide, and wet ones after a puddle. Each wheel lays a strip of short pieces; all of a kind share one ring of
+// The marks tyres leave on the ground: black ones where they slide, and wet ones after a puddle, which a wreck and its rider leave as well. Each wheel lays a strip of short pieces; all of a kind share one ring of
 // a buffer on the graphics card, where the newest take the place of the oldest. A piece holds both its ends, so neighbours meet without a gap or an overlap.
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS, program } from './gl.js';
@@ -94,7 +94,7 @@ void main() {
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
 }`;
 
-const p = new Vector3(), q = new Vector3(), n = new Vector3(), way = new Vector3(), side = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0 };
+const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), ahead = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), way = new Vector3(), side = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0 };
 /** Moves a point to just above the ground next to it, whose normal goes to n. */
 function settle(v) {
   contact(v.x, v.y, v.z, ground);
@@ -106,6 +106,9 @@ function touch(wheel, R) {
   settle(p.copy(wheel.pos).addScaledVector(up, CROWN - WHEEL_RADIUS).addScaledVector(wheel.n, -CROWN));
   return !!ground.on || p.y < heightAt(p.x, p.z) + 0.03;
 }
+
+/** Where a body lies on the ground, to p; false while it is in the air. */
+const lies = (at) => { settle(p.copy(at)); return ground.d < 0.5; };
 
 /** What one wheel draws. wide, long: half the size of its contact patch. open: the piece it is on, whose far end goes with the wheel. */
 const trail = (name, wide, long) => ({
@@ -147,16 +150,16 @@ function ring(gl, count, fs) {
 
 /** The wet tracks. update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
 export function createWetTracks(gl, quality) {
-  const { send, draw } = ring(gl, WET.count, WET_FS(quality)), trails = [trail('front', 0.03, 0.065), trail('rear', 0.05, 0.08)];
+  const { send, draw } = ring(gl, WET.count, WET_FS(quality)), trails = [trail('front', 0.03, 0.065), trail('rear', 0.05, 0.08)], fallen = [trail('wreck', 0.14, 0.6), trail('rider', 0.2, 0.3)];
   let count = 0, now = 0, last = -Infinity, ridden; // pieces so far; seconds, and when the last piece was laid
 
-  function lay(t, { wheels, crashed, R }) {
-    const wheel = wheels[t.name], { open, at, dir } = t;
+  /** wet: 0 to 1; ahead: which way the tyre or the body points; down(): whether it touches the ground, and then where, to p. */
+  function lay(t, wet, ahead, down, wheels) {
+    const { open, at, dir } = t;
     if (wheels !== ridden) t.water = t.touching = 0;
-    t.water = max(t.water, wheel.wet);
-    if (crashed || !wheel.grounded || t.water < 0.03) { t.on = t.touching = false; return; }
-    if (!touch(wheel, R)) { t.on = t.touching = false; return; }
-    if (!t.touching || wheel.wet === 1) { t.touching = true; t.on = false; at.copy(p); return; } // one that stands in water leaves no track there
+    t.water = max(t.water, wet);
+    if (t.water < 0.03 || !down()) { t.on = t.touching = false; return; }
+    if (!t.touching || wet === 1) { t.touching = true; t.on = false; at.copy(p); return; } // one that stands in water leaves no track there
     const far = way.subVectors(p, at).length();
     if (far < 0.001) return;
     for (let left = far; left > 0;) {
@@ -165,7 +168,7 @@ export function createWetTracks(gl, quality) {
       left -= step; t.reach += step; t.water *= exp(-step / WET.way);
       settle(q.copy(p).lerp(at, left / far));
       if (t.on) { way.set(q.x - open[0], q.y - open[1], q.z - open[2]); if (way.length() > 0.02) dir.copy(way).normalize(); }
-      const straight = dir.dot(wheel.t);
+      const straight = dir.dot(ahead);
       side.crossVectors(n, dir).setLength(hypot(t.wide * straight, t.long * sqrt(max(0, 1 - straight * straight))));
       open.set([q.x, q.y, q.z, t.water, side.x, side.y, side.z, now], 8);
       if (!t.on) { t.on = true; settle(q.copy(at)); open.copyWithin(4, 12, 16); open[0] = q.x; open[1] = q.y; open[2] = q.z; open[3] = t.water; }
@@ -179,7 +182,13 @@ export function createWetTracks(gl, quality) {
     update(bike, dt) {
       if (!dt) return; // `ridden` stays as well, or a reset in a picture without time would go unseen
       now += dt;
-      for (const t of trails) lay(t, bike);
+      const { wheels, crashed, ragdoll, R } = bike;
+      for (const t of trails) { const wheel = wheels[t.name]; lay(t, wheel.wet, wheel.t, () => !crashed && wheel.grounded && touch(wheel, R), wheels); }
+      fallen.forEach((t, i) => {
+        const body = i ? ragdoll : bike;
+        if (crashed) { ahead.copy(i ? UP : ALONG).applyQuaternion(body.quat).y = 0; ahead.normalize(); }
+        lay(t, crashed ? body.wet : 0, ahead, () => crashed && lies(body.pos), wheels);
+      });
       ridden = bike.wheels;
     },
     draw() { if (now - last < WET.dry) draw(count, now); },
