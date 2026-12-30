@@ -6,8 +6,8 @@ import { DETAIL } from '../src/look.js';
 import { Matrix4 } from '../src/math.js';
 import { rng } from '../src/noise.js';
 import { createDetail } from '../src/textures.js';
-import { createMirror } from '../src/water.js';
-import { LOT, SPAWN, STRIP } from '../src/world.js';
+import { WATER_GLSL, createMirror } from '../src/water.js';
+import { CONTAINERS, LOT, SPAWN, STRIP } from '../src/world.js';
 
 test('puddles cover a few per cent of the lot, and neither the start box nor the wheelie strip', () => {
   const { size, data } = createDetail(), from = DETAIL.puddles * size * size * 4;
@@ -68,4 +68,14 @@ test('bike and rider are left out of the puddles only where no water can show th
   }
   bones.set(before);
   assert.ok(without > 50, `${without} of 400`);
+});
+
+test('every container stands in the list that far puddles mirror, and no puddle near them lies across the line where it ends', () => {
+  const glsl = WATER_GLSL({ mirror: 0 }), line = +/min\(from\.x, from\.z\) < ([\d.]+?)\.\)/.exec(glsl)[1];
+  for (const name of ['PLACE', 'SIZE', 'PAINT']) assert.ok(glsl.includes(`${name}[${CONTAINERS.length}]`), name);
+  assert.equal(glsl.match(/vec4\(/g).length, CONTAINERS.length);
+  for (const [x, z, r] of HOLLOWS) {
+    const near = CONTAINERS.some((c) => Math.hypot(c.x - x, c.z - z) < r + 25);
+    assert.ok(!near || Math.min(x, z) - r > line || x + r < line || z + r < line, `the puddle at ${x}, ${z} would show a straight cut`);
+  }
 });

@@ -199,7 +199,6 @@ function build(tools, L, low, hangs, covered, fine) {
     into(steel);
     lie(fine ? [[0.018, -0.05], [0.132, -0.05], [0.14, -0.058], [0.14, -0.11]] : [[0, -0.05], [0.14, -0.05], [0.14, -0.11]], W - 0.1, RAIL);
     lie(fine ? [[2.47, -0.11], [2.47, -0.058], [2.478, -0.05], [2.584, -0.05], [2.592, -0.058], [2.592, -0.15]] : [[2.47, -0.11], [2.47, -0.05], [2.592, -0.05], [2.592, -0.15]], W - 0.1, RAIL);
-    patch(0, 1.305, 2 * W - 0.2, 2.34, -0.112, 0x101010, 0.3); // the rubber seal shows round each leaf
     if (!fine) { lie(ROUGH_LEAF, x1, { open: 0.85, inner: 0.55 }); patch(0, 1.305, 0.02, 2.3, -0.068, 0x101010, 0.3); }
     else for (const m of CORNERS) at(m, () => {
       at(Tr((x0 + x1) / 2, 0, 0), () => lie(LEAF, (x1 - x0) / 2, { open: 0.85, inner: 0.55 }));
@@ -222,10 +221,10 @@ function build(tools, L, low, hangs, covered, fine) {
   return [steel, marks];
 }
 
-/** The plain box behind the sheet that alone throws the shadow, from y = lo to hi. It reaches out to the corners, or light would shine through there; but not on doors in the sun, where it would shade them in steps. */
+/** The plain box behind the sheet that alone throws the shadow, from y = lo to hi; if `fine`, it has steps at the doors and shows round their leaves as the rubber seal. It reaches out to the corners, or light would shine through there; but not on doors in the sun, where it would shade them in steps. It lies well behind all of the sheet, dents and all, or from afar the two would fight for their place. */
 function caster({ into, at, fold, patch }, L, lo, hi, sunny, fine) {
-  const box = Part(100), look = { tint: DARK, open: 0.2 }, a = W - 0.11, b = W - 0.014, c = W - 0.098, d = L - 0.13, e = L - 0.014, f = L - 0.16, g = sunny ? L - 0.075 : e;
-  const half = fine ? [[c, d], [c, g], [b, g], [b, f], [a, f], [a, -f], [b, -f], [b, -e], [c, -e], [c, 0.12 - L]] : [[W - 0.05, L - 0.112], [W - 0.05, 0.062 - L]], ring = [...half, ...half.map(([x, z]) => [-x, z]).reverse()];
+  const box = Part(100), look = { tint: DARK, open: 0.2 }, a = W - 0.14, b = W - 0.04, c = W - 0.098, d = L - 0.17, e = L - 0.04, f = L - 0.2, g = sunny ? L - 0.09 : e;
+  const half = fine ? [[c, d], [c, g], [b, g], [b, f], [a, f], [a, -f], [b, -f], [b, -e], [c, -e], [c, 0.15 - L]] : [[W - 0.1, L - 0.16], [W - 0.1, 0.11 - L]], ring = [...half, ...half.map(([x, z]) => [-x, z]).reverse()];
   into(box); fold([...ring, ring[0]], lo, hi, look); at(ON_TOP, () => patch(0, 0, 2 * L - 0.1, 2 * W - 0.1, hi - H, DARK, 0.2));
   return box;
 }
@@ -268,7 +267,7 @@ export function addContainers(g, quality) {
 
     g.in(mm(Tr(c.x, c.y, c.z), Ry(yaw)), () => {
       const sunny = sun[2] > 0.1, [steel, marks] = kinds[[L, low, hangs, covered]] ??= build(tools, L, low, hangs, covered, fine);
-      g.casts(true); show('container', caster(tools, L, hangs ? 0.16 : 0, covered ? H : H - 0.032, sunny, fine)); g.casts(false);
+      g.casts(true); show('container', caster(tools, L, hangs ? 0.16 : 0, covered ? H : H - 0.07, sunny, fine)); g.casts(false);
       show('container', steel); show('stencil', marks);
       if (!fine) return;
 

@@ -93,7 +93,7 @@ function addMast(g, rand, fine, horns) {
     g.set(ZINC); beam(g, [-1.5, y, 0.12], [1.5, y, 0.12], 0.09, 0.09, CLOSED);
     for (const x of [-1.15, -0.4, 0.4, 1.15]) g.in(mm(Tr(x, y, 0.36), Ry((rand() - 0.5) * 0.5 + x * 0.2), Rx(0.42 + rand() * 0.2)), () => {
       g.set(FRAME).casts(true); beam(g, [0, 0, -0.1], [0, 0, 0.12], 0.6, 0.46, CLOSED); g.casts(false);
-      g.set(LAMP); face(g, [[-0.26, -0.19, 0.125], [0.26, -0.19, 0.125], [0.26, 0.19, 0.125], [-0.26, 0.19, 0.125]]);
+      g.set(LAMP); face(g, [[-0.26, -0.19, 0.17], [0.26, -0.19, 0.17], [0.26, 0.19, 0.17], [-0.26, 0.19, 0.17]]);
       if (!fine) return;
       g.set(DARK); beam(g, [0, -0.02, -0.26], [0, -0.02, -0.1], 0.34, 0.28, CLOSED);
       beam(g, [0, -0.3, -0.24], [0, 0, -0.24], 0.5, 0.05);
@@ -192,9 +192,9 @@ function addStand(g, rand, fine, name, seats) {
   for (const s of [-1, 1]) { rail([0, FIRST, s * (HALF - 0.05)], [up[0], up[1], s * (HALF - 0.05)], fine ? 6 : 2, seg); if (fine) { rail([DEEP, treadAt(1), s * 8], [up[0] - 0.6, treadAt(ROWS - 1) - 0.3, s * 8], 5); g.set(CONCRETE); for (let k = 1; k < 4; k++) box(g, [front - k * 0.28, front], [0, FIRST - k * 0.225], [s * 8 - 0.6, s * 8 + 0.6]); g.set(ZINC); } }
   const z = [-cabin, cabin], x0 = 5.75, y0 = 3.75;
   g.casts(true).shade(0.75).set(PANEL); box(g, [x0, back], [y0, 6.35], z); box(g, [x0 - 0.35, back], [6.35, 6.45], [-cabin - 0.2, cabin + 0.2]);
-  g.casts(false).set(GLASS); face(g, [[x0 - 0.01, 5, -cabin + 0.15], [x0 - 0.01, 5, cabin - 0.15], [x0 - 0.01, 6.1, cabin - 0.15], [x0 - 0.01, 6.1, -cabin + 0.15]]);
-  for (const s of [-1, 1]) { const at = s * (cabin + 0.01), a = [x0 + 0.2, 5, at], b = [x0 + 1.1, 5, at], c = [x0 + 1.1, 6.1, at], d = [x0 + 0.2, 6.1, at]; if (s > 0) face(g, [a, b, c, d]); else face(g, [b, a, d, c]); }
-  g.set(DARK); for (const k of [-1, 0, 1]) beam(g, [x0 - 0.02, 5, k * 1.4], [x0 - 0.02, 6.1, k * 1.4], 0.06);
+  g.casts(false).set(GLASS); face(g, [[x0 - 0.05, 5, -cabin + 0.15], [x0 - 0.05, 5, cabin - 0.15], [x0 - 0.05, 6.1, cabin - 0.15], [x0 - 0.05, 6.1, -cabin + 0.15]]); // so far out that the two do not fight for their place when seen across the lot
+  for (const s of [-1, 1]) { const at = s * (cabin + 0.05), a = [x0 + 0.2, 5, at], b = [x0 + 1.1, 5, at], c = [x0 + 1.1, 6.1, at], d = [x0 + 0.2, 6.1, at]; if (s > 0) face(g, [a, b, c, d]); else face(g, [b, a, d, c]); }
+  g.set(DARK); for (const k of [-1, 0, 1]) beam(g, [x0 - 0.06, 5, k * 1.4], [x0 - 0.06, 6.1, k * 1.4], 0.06);
   box(g, [x0 - 0.22, x0], [4.9, 4.96], [-cabin + 0.1, cabin - 0.1]);
 
   // the board on the roof
@@ -205,7 +205,7 @@ function addStand(g, rand, fine, name, seats) {
   g.set(DARK);
   [...name].forEach((char) => {
     for (const line of strokes(char)) for (let k = 1; k < line.length; k++) {
-      const [a, b] = [line[k - 1], line[k]].map(([u, v]) => [-1.22, 8.5 + v * size, at + u * size]), [, y, z] = mul(norm(sub(b, a)), 0.055); // half as wide, and as much past both ends
+      const [a, b] = [line[k - 1], line[k]].map(([u, v]) => [-1.26, 8.5 + v * size, at + u * size]), [, y, z] = mul(norm(sub(b, a)), 0.055); // half as wide, and as much past both ends
       face(g, [[a[0], a[1] - y - z, a[2] - z + y], [a[0], b[1] + y - z, b[2] + z + y], [a[0], b[1] + y + z, b[2] + z - y], [a[0], a[1] - y + z, a[2] - z - y]]);
     }
     at += (widths(char)[0] + 0.3) * size;

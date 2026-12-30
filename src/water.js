@@ -1,16 +1,18 @@
 // Puddles: where water stands on the asphalt, how it changes the surface, and the picture mirrored in it. Looks only: the tyres do not feel them.
 import { FIRST_CONE, bones } from './bones.js';
 import { HOLLOWS } from './detail/puddles.js';
-import { BLOCK, UNIT, target } from './gl.js';
+import { BLOCK, UNIT, linear, target } from './gl.js';
 import { DETAIL } from './look.js';
-import { LOT } from './world.js';
+import { CONTAINER, CONTAINERS, LOT } from './world.js';
 
-const FAR = 45; // metres to where the mirrored picture has faded into the plain sky: a puddle there is a few pixels high
+const FAR = 45; // metres to where the mirrored picture has faded into plain sky and boxes: a puddle there is a few pixels high
+const list = (type, rows) => `${type}[](${rows.map((row) => `${type}(${row.map((v) => v.toFixed(3))})`)})`;
 
 /**
  * void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood): the ground at `world` as the water leaves it.
  * flood: 0 dry to 1 under standing water, which reflects by reflection(). Called for ground surfaces only, inside a branch: read textures with textureLod or textureGrad.
- * vec3 reflection(vec3 normal, vec3 sky): what standing water at this pixel mirrors; sky: the blurred sky from there, all there is without a mirror picture.
+ * vec3 reflection(vec3 normal, vec3 sky): what standing water at this pixel mirrors; sky: the blurred sky from there. Without a mirror picture,
+ * and beyond its reach, there is that and the containers as plain boxes: between their walls a puddle would glow as if it lay in the open.
  */
 export const WATER_GLSL = ({ mirror }) => `
 ${mirror ? 'uniform mediump sampler2D uMirror;' : ''}
@@ -27,11 +29,35 @@ void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inou
   normal = normalize(mix(mix(normal, vec3(0, 1, 0), damp * .5), vec3(ripple.x, 0, ripple.y) * min(.035, .2 * down / distance) + vec3(0, 1, 0), flood));
   rough = mix(mix(rough, .42, damp), .06, flood);
 }
+vec3 boxes(vec3 normal, vec3 sky) {
+  vec3 ray = rayOf(gl_FragCoord.xy * uSize.zw), from = uEye.xyz + ray / gl_FragCoord.w, way = reflect(ray, normal) + 1e-5; // never quite along a wall: 1 / 0
+  if (min(from.x, from.z) < ${Math.min(...CONTAINERS.flatMap(({ x, z }) => [x, z])) - 16}.) return sky;
+  const vec4 PLACE[${CONTAINERS.length}] = ${list('vec4', CONTAINERS.map((c) => [c.x, c.z, c.sin, c.cos]))}; // the length runs along sine and cosine
+  const vec2 SIZE[${CONTAINERS.length}] = ${list('vec2', CONTAINERS.map((c) => [c.halfU, c.y + CONTAINER.height / 2]))}; // half the length, height of the middle
+  const vec3 PAINT[${CONTAINERS.length}] = ${list('vec3', CONTAINERS.map((c) => linear(c.color)))};
+  float near = 1e3;
+  vec3 face, paint;
+  for (int i = 0; i < ${CONTAINERS.length}; i++) {
+    vec2 to = from.xz - PLACE[i].xy, turn = PLACE[i].zw;
+    vec3 middle = vec3(dot(to, turn), from.y - SIZE[i].y, dot(to, vec2(turn.y, -turn.x))), slope = 1. / vec3(dot(way.xz, turn), way.y, dot(way.xz, vec2(turn.y, -turn.x)));
+    vec3 deep = abs(slope) * vec3(SIZE[i].x, ${CONTAINER.height / 2}, ${CONTAINER.width / 2}), in3 = -middle * slope - deep, out3 = -middle * slope + deep;
+    float enter = max(in3.x, max(in3.y, in3.z));
+    if (!(enter > 0. && enter < min(near, min(out3.x, min(out3.y, out3.z))))) continue;
+    vec3 side = step(vec3(enter), in3) * -sign(slope);
+    near = enter; paint = PAINT[i]; face = vec3(side.x * turn.x + side.z * turn.y, side.y, side.x * turn.y - side.z * turn.x);
+  }
+  if (near == 1e3) return sky;
+  vec3 at = from + way * near + face * .1;
+  int part = stillAt(at);
+  return paint * (envDiffuse(face) * uFog.w + uSunColor.rgb * (max(dot(face, uSun.xyz), 0.) / 3.14159 * shadowTap(sunPlace(at, part), part, vec2(0))));
+}
 vec3 reflection(vec3 normal, vec3 sky) {
   sky /= uFog.w; // still water shows the sky as bright as it is
-${mirror ? `  vec3 way = reflect(rayOf(gl_FragCoord.xy * uSize.zw), normal) * vec3(1, -1, 1); // as the eye under the ground sees it
+${mirror ? `  float far = smoothstep(${FAR * 0.65}, ${FAR}., 1. / gl_FragCoord.w);
+  if (far > 0.) sky = boxes(normal, sky);
+  vec3 way = reflect(rayOf(gl_FragCoord.xy * uSize.zw), normal) * vec3(1, -1, 1); // as the eye under the ground sees it
   vec2 at = vec2(dot(way, uRight.xyz) / dot(uRight.xyz, uRight.xyz), dot(way, uUp.xyz) / dot(uUp.xyz, uUp.xyz)) / dot(way, uAhead.xyz) * .5 + .5;
-  return mix(textureLod(uMirror, at, 0.).rgb, sky, smoothstep(${FAR * 0.65}, ${FAR}., 1. / gl_FragCoord.w));` : '  return sky;'}
+  return mix(textureLod(uMirror, at, 0.).rgb, sky, far);` : '  return boxes(normal, sky);'}
 }`;
 
 /** The scene seen from under the ground, as still water at y = 0 shows it. */

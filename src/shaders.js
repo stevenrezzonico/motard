@@ -36,10 +36,11 @@ const SURFACE_VS = (cut, fine, mark) => `${HEAD}${ENV_GLSL}${PLACE}
 layout(location = 1) in vec3 ${mark ? 'aOut;\nconst vec3 aNormal = vec3(0, 1, 0);\nout vec4 vMark;\nout vec2 vSpot' : 'aNormal'};
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
-out vec3 vNormal, vToEye;
+centroid out vec3 vNormal; // centroid: at the edge of a flat, distant thing the middle of a pixel lies metres beyond it, where colours and normals would run out into bright nonsense
+out vec3 vToEye;
 out vec2 vUv;
-out mediump vec4 vColor; // a: how much of the sky it sees, by hand
-out mediump vec4 vSky; // the light from all round; a: whether it can move
+centroid out mediump vec4 vColor; // a: how much of the sky it sees, by hand
+centroid out mediump vec4 vSky; // the light from all round; a: whether it can move
 ${fine ? 'out vec3 vRest; flat out vec3 vAlongU, vAlongV;' : 'out vec2 vAt;'}
 flat out vec3 vTangent, vBitangent;
 flat out vec4 vLook;
@@ -101,10 +102,11 @@ vec4 scattered(vec2 at, float layer, float dist) {
 
 const SURFACE_FS = (quality, cut, mirrored, mark) => `${HEAD}uniform sampler2DArray uDetail;
 ${ENV_GLSL}${SHADOW_GLSL(mirrored || cut ? { ...quality, soft: 4 } : quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${quality.ao && !mirrored ? SHADE_GLSL(quality) : ''}${mirrored ? '' : GROUND_GLSL(quality, mark) + WATER_GLSL(quality)}
-in vec3 vNormal, vToEye;
+centroid in vec3 vNormal;
+in vec3 vToEye;
 in vec2 vUv;
-in mediump vec4 vColor;
-in mediump vec4 vSky;
+centroid in mediump vec4 vColor;
+centroid in mediump vec4 vSky;
 ${rich(quality, mirrored) ? 'in vec3 vRest; flat in vec3 vAlongU, vAlongV;' : 'in vec2 vAt;'}
 flat in vec3 vTangent, vBitangent;
 flat in vec4 vLook;
@@ -228,5 +230,5 @@ void main() {
 in vec3 vNormal, vNow, vLast;
 out vec4 early;
 void main() { ${cut ? PUNCH : ''}
-  early = vec4(packNormal(normalize(vNormal)), (vNow.xy / vNow.z - vLast.xy / max(vLast.z, 1e-3)) * .5);
+  early = vec4(packNormal(vNormal), (vNow.xy / vNow.z - vLast.xy / max(vLast.z, 1e-3)) * .5);
 }`];

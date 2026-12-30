@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EARLY_GLSL } from '../src/early.js';
 import { UNIT } from '../src/gl.js';
 import { PROFILES } from '../src/quality.js';
 import { earlyShaders, shadowShaders, surfaceShaders } from '../src/shaders.js';
@@ -15,8 +16,13 @@ test('every shader starts with its version line', () => {
 });
 
 test('what the vertex shader hands over is what the fragment shader takes', () => {
-  const list = (code, way) => found(code, new RegExp(`(?:^|; |\n)((?:flat )?)${way} (?:mediump )?(\\w+) (v[^;]+);`, 'g')).sort();
+  const list = (code, way) => found(code, new RegExp(`(?:^|; |\n)((?:flat |centroid )?)${way} (?:mediump )?(\\w+) (v[^;]+);`, 'g')).sort();
   for (const [name, [vs, fs]] of all) if (!name.includes('shadow {}')) assert.deepEqual(list(vs, 'out'), list(fs, 'in'), name);
+});
+
+test('a normal without length never becomes 0 / 0, which the occlusion and the glow would blow up to a white ball', () => {
+  for (const [name, [, fs]] of all) assert.doesNotMatch(fs, /normalize\(v[A-Z]/, name);
+  assert.match(EARLY_GLSL, /packNormal\(vec3 n\) { n \/= max\(/);
 });
 
 test('textures have a unit of their own, at most 16 in one shader; the only other uniform is the cascade being drawn', () => {
