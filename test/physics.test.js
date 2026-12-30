@@ -87,17 +87,22 @@ test('full throttle loops out, and the rear brake saves it', () => {
   assert.ok(Math.abs(bike.pitch) < 0.1);
 });
 
-test('weight forward, then thrown back, lifts the front at any speed; back alone or too slowly does not', () => {
+test('weight forward, then thrown back, lifts the front at any speed, the faster the slower; back alone or too slowly does not', () => {
+  let before = 0;
   for (const speed of [3, 8, 16, 24, 33]) {
-    const top = (weight, throttle = 0) => {
-      let most = 0;
-      const { bike } = ride(2.5, (b, t) => ({ throttle, weight: weight(t) }), { speed, at: { x: 0, z: -150, yaw: 0 }, each: (b) => { b.pos.x = 0; b.pos.z = -150; most = Math.max(most, b.pitch); } });
-      return bike.crashed ? bike.crashed : most;
+    const lift = (weight) => { // s from the throw until the front is 25° up, and the highest it gets, rad
+      let most = 0, rise = Infinity;
+      const { bike } = ride(3, (b, t) => ({ weight: weight(t) }), { speed, at: { x: 0, z: -150, yaw: 0 }, each: (b, t) => { b.pos.x = 0; b.pos.z = -150; most = Math.max(most, b.pitch); if (b.pitch > 0.436) rise = Math.min(rise, t - 0.3); } });
+      return [bike.crashed ? Infinity : rise, most];
     };
-    const thrown = top((t) => (t < 0.3 ? 1 : t < 0.7 ? -1 : 0));
-    assert.ok(thrown > 0.5 && thrown < 0.8, `${speed} m/s: ${thrown}`);
-    for (const [name, weight] of [['back alone', (t) => (t < 0.3 ? 0 : -1)], ['forward alone', (t) => (t < 0.3 ? 1 : 0)], ['a slow one', (t) => Math.max(-1, 1 - t)]]) assert.ok(top(weight) < 0.1, `${name}, ${speed} m/s: ${top(weight)}`);
+    const [rise] = lift((t) => (t < 0.3 ? 1 : -1));
+    assert.ok(rise > before + 0.05 && rise < 1.2, `${speed} m/s: ${rise} s, slower bike ${before} s`);
+    before = rise;
+    for (const [name, weight] of [['back alone', (t) => (t < 0.3 ? 0 : -1)], ['forward alone', (t) => (t < 0.3 ? 1 : 0)], ['a slow one', (t) => Math.max(-1, 1 - t)]]) assert.ok(lift(weight)[1] < 0.1, `${name}, ${speed} m/s: ${lift(weight)[1]}`);
   }
+  assert.ok(before > 0.8, `${before} s at 33 m/s`);
+  const flip = (weight) => ride(1.8, (b) => ({ throttle: 0.1, weight: b.air ? -1 : weight(b.pos.z) }), { speed: 14, at: KICKER }).bike.air.turned;
+  for (const from of [-14, -13, -12]) assert.ok(flip((z) => (z > from ? -1 : z > from - 4 ? 1 : 0)) < flip(() => -1) + 0.1, 'and a flip is no faster for it');
 });
 
 test('such a wheelie can be held, slow and fast, with 150 ms reactions', () => {

@@ -64,7 +64,7 @@ export const TUNING = {
   weightShift: 0.18, // how far full rider weight moves the centre of mass, m
   riderPull: 1.2, // pitch kick from throwing the weight, rad/s
   noseLift: 9, // weight back under throttle at low speed: the rider pulls the front up, rad/s²
-  heave: 4.4, heaveTime: 1.2, // weight forward, then thrown back: the front springs up at any speed, rad/s, and how long that takes to wear off, s
+  heave: 1.8, heaveSpeed: 12, heaveTime: 0.6, // weight forward, then thrown back: how fast the front comes up at walking pace, rad/s, the speed at which that is halved, m/s, and s in which the throw has to come
   tailLift: 7, // weight forward on the front brake: the rider pulls the rear up, rad/s²
   balanceAssist: 0.35, // share of the tipping torque cancelled near the balance point; 0 = raw
   tailSpring: 1500, tailDamping: 45, tailLimit: 80, tailDrag: 0.3, tailBite: 0.025, // the rear fender on the ground props a steep wheelie up: 1/s², 1/s, m/s², friction, and more of it per m/s, so the throttle sets a pace
@@ -128,7 +128,7 @@ export function createBike(at = SPAWN) {
     slide: 0, // rad, > 0 when the nose points right of the travel direction
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, load: TUNING.gravity },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -480,10 +480,15 @@ function ground(bike, T, riderMove, dt) {
 
   // ---- pitch ----
   rates.pitch -= T.riderPull * riderMove;
-  // Weight forward winds up the front, for a moment. Not in a wheelie or a stoppie, where the player balances with it.
-  sim.wound = rear.grounded ? max(0, front.grounded ? bike.rider : 0, sim.wound - dt / T.heaveTime) : 0;
-  if (rear.grounded && bike.rider < 0 && riderMove < 0) { // about the rear tire, which rolls on under the bike: it costs no speed
-    const by = -T.heave * riderMove * min(1, 3 * sim.wound) * (1 - smoothstep(pitch, 0.25, 0.5));
+  // Weight forward winds up the front, for a moment. Thrown back out of that, the rider pulls it up for as long as they stay back, the faster the bike the slower.
+  // Not in a wheelie or a stoppie, where the player balances with the body, nor on a ramp, where it would speed up a flip.
+  sim.wound = rear.grounded && rear.n.y > 0.97 ? max(0, front.grounded ? bike.rider : 0, sim.wound - dt / T.heaveTime) : 0;
+  if (pitch > 0.45) sim.wound = sim.heave = 0; // from here on body and throttle carry it
+  sim.heave = bike.rider < -0.25 && rear.grounded && rear.n.y > 0.97 ? max(sim.heave, min(1, 3 * sim.wound)) : 0;
+  sim.heaved = sim.heave > 0 || (sim.heaved && onRear);
+  const rise = T.heave / (1 + speed / T.heaveSpeed);
+  if (sim.heave > 0) { // about the rear tire, which rolls on under the bike: it costs no speed
+    const by = max(0, rise * sim.heave * min(1, -1.5 * bike.rider) - rates.pitch);
     rates.pitch += by;
     vel.addScaledVector(rear.n, by * tmp2.crossVectors(rear.arm, S).dot(rear.n));
   }
@@ -499,7 +504,7 @@ function ground(bike, T, riderMove, dt) {
     swing(bike, lead, swinging * (T.swingHold ** 2 * ((onFront ? T.swingFront : T.swingRear) - pitch) - 2 * T.swingHold * rates.pitch) * dt);
     if (onFront) swing(bike, lead, T.fling * rates.turn ** 2 * tilted * dt);
     const over = 2.2 - 0.9 * smoothstep(abs(pitch), 0.7, 1.1); // past the balance point it goes over slowly enough to catch
-    rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? over : 2.2);
+    rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? (sim.heaved ? min(over, rise) : over) : 2.2);
   } else rates.pitch -= T.pitchDamping * rates.pitch * dt;
   bike.scrape = onRear && pitch > 0.9 && scrapeTail(bike, T, v, dt);
   sim.folded = onRear ? clamp(sim.folded + (bike.scrape ? clamp(6 * (bike.throttle - 0.15 - 1.4 * max(0, bike.rider)), -1, 1) : -1) * dt / T.tailFold, 0, 1) : 0;
@@ -598,7 +603,8 @@ function land(bike, T) {
 
 function air(bike, T, dt) {
   const { quat, vel, sim } = bike;
-  bike.grounded = bike.wheelie = bike.stoppie = bike.scrape = false;
+  bike.grounded = bike.wheelie = bike.stoppie = bike.scrape = sim.heaved = false;
+  sim.wound = sim.heave = 0;
   if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes
     const ref = quat.clone();
     bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0 };
