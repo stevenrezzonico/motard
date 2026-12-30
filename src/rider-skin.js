@@ -1,9 +1,9 @@
 // What every part of the rider is made with: skins over rings of points, panels and seams.
-import { add, sub, mul, dot, cross, norm, len, curve, mix, sstep, TAU } from './builder.js';
+import { add, sub, mul, dot, cross, norm, len, curve, mix, mm, sstep, steps, Ry, Tr, TAU } from './builder.js';
 import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 
-const { sin, cos, PI, min, max, abs, sign, sqrt, exp, floor, round, hypot } = Math;
+const { sin, cos, PI, min, max, abs, ceil, sign, sqrt, exp, floor, round, hypot } = Math;
 
 export const RUBBER = mat('rubber', 0x101113);
 /** What the jacket and the trousers of the suit are sewn from. */
@@ -11,7 +11,7 @@ const leathers = (name, main) => ({ LEATHER: mat('leather', main), PANEL: mat('l
 export const JACKET = leathers('jacket', 'jacket'), TROUSERS = leathers('trouser', 'trousers');
 
 /** A closed skin over rings of points, smooth all over and coloured quad by quad: look(i, j) is the material between rings i and i + 1, or null for a hole. A ring may shrink to a point.
- *  share(i): how much of the second bone ring i follows. open(i, j): how much of the sky point j of ring i sees. */
+ *  share(i, j): how much of the second bone point j of ring i follows. open(i, j): how much of the sky point j of ring i sees. */
 export function skin(g, rings, look, share, open) {
   const n = rings[0].length, ps = rings.flat(), ns = new Float64Array(ps.length * 3), faces = new Map(), centre = mul(ps.reduce(add), 1 / ps.length);
   const shut = rings.map((r) => len(sub(r[0], r[n >> 1])) < 1e-6), id = (i, j) => i * n + (shut[i] ? 0 : j % n);
@@ -36,7 +36,7 @@ export function skin(g, rings, look, share, open) {
     const used = [...new Set(is)], at = new Map(used.map((k, q) => [k, q]));
     if (out < 0) for (let i = 0; i < is.length; i += 3) [is[i], is[i + 1]] = [is[i + 1], is[i]];
     let next = 0; if (open) g.shade(() => { const k = used[next++]; return open(k / n | 0, k % n); }); // emit() asks once for each point, in their order
-    g.set(m).emit(used.map((k) => ps[k]), used.map((k) => mul(norm([ns[k * 3], ns[k * 3 + 1], ns[k * 3 + 2]]), out)), used.map(() => [0, 0]), is.map((k) => at.get(k)), share && used.map((k) => share(k / n | 0)));
+    g.set(m).emit(used.map((k) => ps[k]), used.map((k) => mul(norm([ns[k * 3], ns[k * 3 + 1], ns[k * 3 + 2]]), out)), used.map(() => [0, 0]), is.map((k) => at.get(k)), share && used.map((k) => share(k / n | 0, k % n)));
   }
   if (open) g.shade(1);
 }
@@ -77,6 +77,8 @@ export const near = (a, at, w) => { const d = abs(a - at) % TAU; return exp(-((m
 /** 1 between two edges, with soft shoulders `s` wide. */
 export const zone = (x, from, to, s) => sstep(from - s, from + s, x) * (1 - sstep(to - s, to + s, x));
 export const FRONT = PI / 2, BACK = PI * 1.5;
+/** The trunk is a square with round corners, and bends between hips and chest: how much a height above the hips goes with the chest. */
+export const SQUARE = 0.84, waist = (y) => sstep(0.08, 0.24, y);
 /** Angle a seen from b, -PI..PI. */
 export const turn = (a, b) => a - b - round((a - b) / TAU) * TAU;
 /** Folds in the leather, each [position, angle, depth, half its width, how far round it reaches, slant]: a sharp valley between two low rolls. */
@@ -153,3 +155,36 @@ export function panel(g, on, rows, nu, nv, up, { more = () => 0, bevel = 0.003, 
   const n = loop.length, round = (s) => loop[Math.round(s * n) % n];
   g.surf(n, 1, (s, q) => { const [i, j] = round(s); return q ? at(i / nu, j / nv, -0.0015) : points[i * (nv + 1) + j]; }, { wrapU: true, flip: !flip, wt: share && ((s) => { const [i, j] = round(s); return share(spot(i / nu, j / nv)); }) });
 }
+
+// ---- arms and legs ----
+export const THIGH = 0.43, SHIN = 0.43, UPPER_ARM = 0.29, FOREARM = 0.25;
+/** Sections at chosen positions between the two ends: rings where something happens, none where the leather is flat; with `fine` never more than 13 mm apart. */
+export const cut = (list, ys, fine) => {
+  const close = fine ? ys.flatMap((y, i) => (i ? steps(ys[i - 1], y, ceil((y - ys[i - 1]) / 0.0135)).slice(1) : [y])) : ys;
+  return [list[0], ...close.map(profile(list)), list.at(-1)];
+};
+/** The column of a loft's skin nearest to an angle `k` from its front. */
+export const column = (seg, k) => { const half = seg % 4 ? 0 : 0.5; return (round(k / 2 / PI * seg - half) + half) / seg * 2 * PI; };
+/** The skin of a loft: its point at a position and an angle, `h` above it. */
+export const on = (list, { e = 1, lift } = {}) => { const section = profile(list); return (y, a, h = 0) => around(section(y), a, e, 0, (lift ? lift(y, a) : 0) + h); };
+/** The same skin from the joint at J on. Before the joint (s < 0) it turns about the hinge: what lies on it covers the joint at every bend. */
+export const hinged = (skinAt, J) => (s, a, h) => {
+  const [x, y, z] = skinAt(J + max(s, 0), a, h), t = min(s, 0) / 0.06;
+  return s < 0 ? [x, J + z * sin(t), z * cos(t)] : [x, y, z];
+};
+/** A plate on a skin, `thick` high with a bevelled edge: rows [position, angle, half its width as an angle] from end to end. border: a low rim of that width and of the material `piping` round it, which sets it into the suit. */
+export function plate(g, skinAt, rows, thick, look, { n = 5, seg = 6, border = 0, piping, bevel = 0.003, crown } = {}) {
+  const line = (length, cells) => { // across: [share of the way, height]
+    const edge = [[0, -0.004], ...(border ? [[0, 0.0025], [border, 0.003]] : []), [border, thick - bevel * 0.6], [border + bevel, thick]].map(([s, h]) => [s / length, h]), start = edge.at(-1)[0];
+    return [...edge, ...steps(start, 1 - start, cells).slice(1, -1).map((t) => [t, thick]), ...edge.map(([t, h]) => [1 - t, h]).reverse()];
+  };
+  const along = line(abs(rows.at(-1)[0] - rows[0][0]), n), across = line(0.11 * max(...rows.map((r) => r[2])), seg), rim = (i, all) => border && (i < 2 || i > all.length - 4);
+  skin(g, along.map(([u, hu]) => {
+    const [s, mid, half] = curve(rows, u);
+    return across.map(([v, hv]) => { const a = mid + (v * 2 - 1) * half, h = min(hu, hv); return skinAt(s, a, h === thick && crown ? h + crown(s, a) : h); });
+  }), (i, j) => (rim(i, along) || rim(j, across) ? piping : look));
+}
+/** A small bevelled block: 28 triangles. */
+export const chip = (g, w, h, d, b = 0.0015) => g.ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d, b);
+/** Places what follows on a limb's skin: z away from it, x round it, y along it. */
+export const upon = (point, a) => mm(Tr(...point), Ry(PI / 2 - a));

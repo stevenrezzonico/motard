@@ -1,46 +1,15 @@
-// The rider's arms and legs: sleeves with cups, gloves, knee sliders and motocross boots, on twelve bones.
+// The rider's arms and legs in the race suit, with cups and knee sliders, gloves and motocross boots, on twelve bones. Other sleeves and trousers are in rider-clothes.js.
 // Limbs run from their joint at the origin along +Y; +Z is the front (kneecap, point of the elbow). A leg's outer side is -X on the left and +X on the right.
-import { curve, rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
+import { rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
 import { BONE } from './bones.js';
+import { shapeOf } from './livery.js';
 import { mat } from './look.js';
-import { JACKET, TROUSERS, FRONT, BACK, around, dust, folds, inFold, loft, profile, seam, skin, hump, near, turn, zone } from './rider-skin.js';
+import { addSleeve, addTrouserLeg } from './rider-clothes.js';
+import { JACKET, TROUSERS, FRONT, BACK, THIGH, UPPER_ARM, around, chip, column, cut, dust, folds, hinged, hump, inFold, loft, near, on, plate, profile, seam, turn, upon, zone } from './rider-skin.js';
 
 const { sin, cos, PI, min, max, abs, ceil, round } = Math;
-export const THIGH = 0.43, SHIN = 0.43, UPPER_ARM = 0.29, FOREARM = 0.25;
 const GLOVE = mat('leather', 'gloves'), GLOVE_PANEL = mat('leather', 'glovePanels'), GLOVE_ARMOUR = mat('paint', 'gloveArmour'), PALM = mat('rubber', 'palms');
 const SOLE = mat('matt', 'soles'), WELT = mat('matt', 'welts'), BOOT = mat('leather', 'boots'), GAITER = mat('leather', 'gaiters'), PLASTIC = mat('satin', 'bootPanels'), GUARD = mat('satin', 'bootPlates'), STRAP = mat('rubber', 'straps'), BUCKLE = mat('bright', 'buckles');
-
-// ---- tools ----
-/** Sections at chosen positions between the two ends: rings where something happens, none where the leather is flat; with `fine` never more than 13 mm apart. */
-const cut = (list, ys, fine) => {
-  const close = fine ? ys.flatMap((y, i) => (i ? steps(ys[i - 1], y, ceil((y - ys[i - 1]) / 0.0135)).slice(1) : [y])) : ys;
-  return [list[0], ...close.map(profile(list)), list.at(-1)];
-};
-/** The column of a loft's skin nearest to an angle `k` from its front. */
-const column = (seg, k) => { const half = seg % 4 ? 0 : 0.5; return (round(k / 2 / PI * seg - half) + half) / seg * 2 * PI; };
-/** The skin of a loft: its point at a position and an angle, `h` above it. */
-const on = (list, { e = 1, lift } = {}) => { const section = profile(list); return (y, a, h = 0) => around(section(y), a, e, 0, (lift ? lift(y, a) : 0) + h); };
-/** The same skin from the joint at J on. Before the joint (s < 0) it turns about the hinge: what lies on it covers the joint at every bend. */
-const hinged = (skinAt, J) => (s, a, h) => {
-  const [x, y, z] = skinAt(J + max(s, 0), a, h), t = min(s, 0) / 0.06;
-  return s < 0 ? [x, J + z * sin(t), z * cos(t)] : [x, y, z];
-};
-/** A plate on a skin, `thick` high with a bevelled edge: rows [position, angle, half its width as an angle] from end to end. border: a low rim of that width and of the material `piping` round it, which sets it into the suit. */
-function plate(g, skinAt, rows, thick, look, { n = 5, seg = 6, border = 0, piping, bevel = 0.003, crown } = {}) {
-  const line = (length, cells) => { // across: [share of the way, height]
-    const edge = [[0, -0.004], ...(border ? [[0, 0.0025], [border, 0.003]] : []), [border, thick - bevel * 0.6], [border + bevel, thick]].map(([s, h]) => [s / length, h]), start = edge.at(-1)[0];
-    return [...edge, ...steps(start, 1 - start, cells).slice(1, -1).map((t) => [t, thick]), ...edge.map(([t, h]) => [1 - t, h]).reverse()];
-  };
-  const along = line(abs(rows.at(-1)[0] - rows[0][0]), n), across = line(0.11 * max(...rows.map((r) => r[2])), seg), rim = (i, all) => border && (i < 2 || i > all.length - 4);
-  skin(g, along.map(([u, hu]) => {
-    const [s, mid, half] = curve(rows, u);
-    return across.map(([v, hv]) => { const a = mid + (v * 2 - 1) * half, h = min(hu, hv); return skinAt(s, a, h === thick && crown ? h + crown(s, a) : h); });
-  }), (i, j) => (rim(i, along) || rim(j, across) ? piping : look));
-}
-/** A small bevelled block: 28 triangles. */
-const chip = (g, w, h, d, b = 0.0015) => g.ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d, b);
-/** Places what follows on a limb's skin: z away from it, x round it, y along it. */
-const upon = (point, a) => mm(Tr(...point), Ry(PI / 2 - a));
 
 // ---- arms ----
 /** Shoulder to wrist in the upper arm's space; the elbow bends because its points follow both bones. In the riding pose the elbow points out, and `out` turns towards the top. */
@@ -67,12 +36,15 @@ function arm(g, side, out, fine) {
   plate(g, elbow, [[-0.11, FRONT, 1.35], [-0.06, FRONT, 1.45], [0, FRONT, 1.45], [0.06, FRONT, 1.35]], -0.002, STRETCH, { n: 6, seg: 6 }); // fills the point of a bent elbow, where the skin falls in
   plate(g, elbow, [[-0.075, FRONT, 0.5], [-0.05, FRONT, 0.8], [-0.01, FRONT, 0.92], [0.035, FRONT, 0.8], [0.08, FRONT, 0.62], [0.108, FRONT, 0.4]], 0.0085, ARMOUR, { n: 7, seg: 6, border: 0.004, piping, crown: (s, a) => 0.003 * near(a, FRONT, 0.3) - 0.0025 * hump(s, 0.038, 0.004) });
   plate(g, elbow, [[-0.014, FRONT, 0.13], [0.002, FRONT, 0.24], [0.026, FRONT, 0.2], [0.05, FRONT, 0.09]], 0.0155, mat('matt', 'elbows'), { n: 2, seg: 2, bevel: 0.004 });
-  // the glove's gauntlet goes over the sleeve and stays on the forearm: the wrist bends below it
-  g.casts(true);
-  const gauntlet = [[E + 0.152, 0.038, 0.037, 0], [E + 0.15, 0.0505, 0.05, 0], [E + 0.156, 0.052, 0.0515, 0], [E + 0.185, 0.046, 0.045, 0], [E + 0.207, 0.0415, 0.04, 0], [E + 0.208, 0.0435, 0.042, 0], [E + 0.228, 0.0405, 0.039, 0], [E + 0.229, 0.0385, 0.037, 0], [E + 0.252, 0.034, 0.033, 0], [E + 0.262, 0.024, 0.024, 0], [E + 0.263, 0, 0, 0]];
-  loft(g, 'y', gauntlet, 14, (y) => (y > E + 0.2075 && y < E + 0.2285 ? PALM : GLOVE));
+}
+/** The glove's gauntlet goes over the sleeve and stays on the forearm: the wrist bends below it. */
+function gauntlet(g, side, out) {
+  const E = UPPER_ARM, to = (k) => FRONT + out * k;
+  g.casts(true).bone(BONE['foreArm' + side]);
+  const shape = [[E + 0.152, 0.038, 0.037, 0], [E + 0.15, 0.0505, 0.05, 0], [E + 0.156, 0.052, 0.0515, 0], [E + 0.185, 0.046, 0.045, 0], [E + 0.207, 0.0415, 0.04, 0], [E + 0.208, 0.0435, 0.042, 0], [E + 0.228, 0.0405, 0.039, 0], [E + 0.229, 0.0385, 0.037, 0], [E + 0.252, 0.034, 0.033, 0], [E + 0.262, 0.024, 0.024, 0], [E + 0.263, 0, 0, 0]];
+  loft(g, 'y', shape, 14, (y) => (y > E + 0.2075 && y < E + 0.2285 ? PALM : GLOVE));
   g.casts(false);
-  const cuff = on(gauntlet);
+  const cuff = on(shape);
   plate(g, cuff, [[E + 0.158, FRONT, 0.55], [E + 0.2, FRONT, 0.5]], 0.004, GLOVE_PANEL, { n: 1, seg: 4 });
   g.set(GLOVE_ARMOUR).in(upon(cuff(E + 0.218, to(0.7), 0.001), to(0.7)), () => chip(g, 0.018, 0.015, 0.004));
 }
@@ -175,9 +147,12 @@ function foot(g, side, out) {
 }
 
 export function addLimbs(g, fine) {
+  const top = shapeOf('top'), legs = shapeOf('legs');
   for (const side of ['L', 'R']) {
     const out = side === 'L' ? -1 : 1;
-    arm(g, side, out, fine); hand(g, side, out, fine); leg(g, side, out, fine);
+    if (top === 'suit') arm(g, side, out, fine); else addSleeve(g, side, out, fine, top);
+    gauntlet(g, side, out); hand(g, side, out, fine);
+    if (legs === 'suit') leg(g, side, out, fine); else addTrouserLeg(g, side, out, fine, legs);
     dust(g, (x, y) => 0.4 * sstep(THIGH + 0.18, THIGH + 0.44, y)); boot(g, side, out);
     dust(g, (x, y, z) => 0.3 + 0.22 * sstep(-0.03, -0.1, y) + 0.14 * sstep(0.12, 0.21, z)); foot(g, side, -out);
     g.tint();

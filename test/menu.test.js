@@ -9,7 +9,7 @@ const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {
 /** Just enough of a page for the menu: its elements by id, and what listens to the window. */
 function page() {
   const game = {}, elements = {};
-  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { const first = this.on[type]; this.on[type] = first ? (e) => { first(e); f(e); } : f; }, append() {}, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
+  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { const first = this.on[type]; this.on[type] = first ? (e) => { first(e); f(e); } : f; }, append(...kids) { (this.kids ??= []).push(...kids); }, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
   Object.assign(globalThis, { document: { getElementById: (id) => (elements[id] ??= element()), createElement: element }, addEventListener: (type, f) => { game[type] = f; } });
   return { game, elements };
 }
@@ -75,13 +75,22 @@ test("the rider's page paints the rider, and its own button leaves the bike alon
   const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, studio, (what) => { shown = what; }), rest = { nav: { x: 0, y: 0 } };
   menu.open(); elements.toWardrobe.on.click();
   assert.deepEqual([shown, elements.wardrobe.hidden, elements.garage.hidden], ['rider', false, true]);
-  const inputs = made.filter(({ tag, type }) => tag === 'input' && type === 'color'), shell = inputs[inputs.length - Object.values(RIDER).reduce((sum, parts) => sum + 1 + Object.keys(parts).length, 0) + 1], seen = new Set();
+  const inputs = made.filter(({ tag, type }) => tag === 'input' && type === 'color'), shell = inputs[inputs.length - Object.values(RIDER).reduce((sum, parts) => sum + (Object.keys(parts).length > 1) + Object.keys(parts).length, 0) + 1], seen = new Set();
   shell.focus();
   assert.deepEqual([elements.wardrobePartName.textContent, elements.garagePartName.textContent], ['Helmet: Shell', 'Choose a part']);
   for (let i = 0; i < 13; i++) { menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update(rest, 1 / 60); assert.ok(Number.isInteger(now.colors.shell)); seen.add(now.colors.shell); }
   assert.ok(seen.size >= 12, `${seen.size} colours, round and round`);
   elements.wardrobeOwnAll.on.click();
   assert.deepEqual([now.colors, now.shapes], [{ tank: 7 }, { tail: 'edge' }]);
+  // other clothes have other parts, and only those take a colour
+  const [top] = made.filter(({ tag }) => tag === 'select').slice(-2), line = (label) => made.find(({ tag, kids }) => tag === 'label' && kids[0] === label), all = inputs[inputs.indexOf(shell) + Object.keys(RIDER.Helmet).length], skin = inputs.at(-1);
+  skin.focus(); menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update(rest, 1 / 60); // under the suit too, in a tone of its own
+  assert.deepEqual([elements.wardrobePartName.textContent, now.colors.skin], ['Skin: Tone, covered now', 0xb67f58]);
+  line('Zip').kids[1].focus(); assert.ok(!line('Zip').hidden && line('Hood').hidden && !line('Tone').hidden);
+  top.value = 'tshirt'; top.on.change();
+  assert.ok(line('Zip').hidden && !line('Tone').hidden && now.shapes.top === 'tshirt' && elements.wardrobePartName.textContent === 'Choose a part');
+  all.value = '#00ff00'; all.on.input();
+  assert.deepEqual([now.colors.jacket, now.colors.ribs, now.colors.zip, now.colors.hood], [0x00ff00, 0x00ff00, undefined, undefined]);
   elements.wardrobeDone.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
 });

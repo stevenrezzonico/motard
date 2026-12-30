@@ -2,7 +2,7 @@
 // Origin at the centre of the skull, +Z the front, +X the rider's left. The shell is drawn as its side view, in [depth, height], and given its width by a table.
 // Its own coordinates are [turn, height]: 0 is the front, and turning goes to the rider's left.
 import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } from './builder.js';
-import { LIVERY, fit, paintOf } from './livery.js';
+import { LIVERY, fit, paintOf, shapeOf } from './livery.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
 import { RUBBER, panel, skin, letters, power } from './rider-skin.js';
@@ -186,7 +186,7 @@ export function addHelmet(g, fine) {
   const face = [[-0.115, 0.03, 0.03], [-0.1, 0.05, 0.05], [-0.07, 0.066, 0.07], [-0.03, 0.074, 0.08], [0.02, 0.078, 0.082], [0.06, 0.07, 0.07]];
   skin(g, face.map(([y, w, d]) => Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU; return [w * sin(a), y, 0.032 + d * cos(a) + 0.014 * exp(-(((y + 0.035) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => PADDING);
   goggles(g, lay, fine);
-  g.set(RUBBER).tube([[0, -0.18, -0.05], [0, -0.165, -0.047], [0, -0.12, -0.038], [0, -0.03, -0.012]], [0.02, 0.045, 0.061, 0.058], fine ? { n: 3, seg: 16 } : { n: 1, seg: 10 }); // the neck: on the head's own bone, so that it stays in the helmet, and round at the lower end, so that it stays in the collar however the head nods
+  g.set(shapeOf('top') === 'suit' ? RUBBER : mat('skin', 'skin')).tube([[0, -0.18, -0.05], [0, -0.165, -0.047], [0, -0.12, -0.038], [0, -0.03, -0.012]], [0.02, 0.045, 0.061, 0.058], fine ? { n: 3, seg: 16 } : { n: 1, seg: 10 }); // the neck: on the head's own bone, so that it stays in the helmet, and round at the lower end, so that it stays in the collar however the head nods
 }
 
 /** Goggles worn over the helmet: a big smoked lens in a thick frame that fills the opening, arms that reach out of it, and a wide strap round the shell. */

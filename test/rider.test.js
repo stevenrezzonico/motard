@@ -6,6 +6,8 @@ import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
 import { createBike, stepBike, TUNING, RAKE, BELLY } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
+import { BOTTOMS, TOPS } from '../src/clothes.js';
+import { LIVERY, PARTS, RIDER, worn } from '../src/livery.js';
 import { SURFACE } from '../src/look.js';
 import { PROFILES } from '../src/quality.js';
 import { BACK, FRONT, folds } from '../src/rider-skin.js';
@@ -37,14 +39,29 @@ function hold(state) {
   return { bike, rider, chassis };
 }
 
-test('the rider stays within its triangle budget, on its own bones', () => {
-  for (const [quality, most, cast] of [[PROFILES.fast, 35400, 14802], [PROFILES.high, 60358, 28600]]) {
+/** Every top with every pair of trousers; the race suit comes first. */
+const OUTFITS = Object.keys(TOPS).flatMap((top) => Object.keys(BOTTOMS).map((legs) => ({ top, legs })));
+test.afterEach(() => { LIVERY.shape = {}; });
+
+test('the rider stays within its triangle budget, on its own bones, whatever the clothes', () => {
+  for (const shape of OUTFITS) for (const [quality, most, cast] of [[PROFILES.fast, 35600, shape.top + shape.legs === 'suitsuit' ? 14802 : 18100], [PROFILES.high, 60358, 30600]]) {
+    LIVERY.shape = shape;
     const g = Builder(); addRider(g, quality);
     const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
     assert.ok(indices.length / 3 <= most && casters / 3 <= cast, `${indices.length / 3} triangles, ${casters / 3} cast`);
     for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
     assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
     assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
+  }
+});
+
+test('an outfit has the parts it says, and no others', () => {
+  const all = Object.values(RIDER).flatMap(Object.keys);
+  for (const shape of OUTFITS) {
+    LIVERY.shape = shape;
+    const g = Builder(); addRider(g, PROFILES.high);
+    const there = new Set(Array.from(new Set(g.mesh().owners), (owner) => PARTS[owner - 1]));
+    assert.deepEqual(all.filter((part) => there.has(part)), all.filter(worn), JSON.stringify(shape));
   }
 });
 

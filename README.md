@@ -27,7 +27,7 @@ A slow wheelie in small circles: roll at walking pace, pop the clutch with the w
 
 ## Your own bike and rider
 
-Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for the helmet, the suit, the gloves and the boots.
+Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for the helmet, the clothes, the gloves and the boots: race suit, T-shirt or hoodie go with race suit, shorts or jeans, and bare arms and legs take a skin tone.
 
 The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. The browser remembers them.
 
@@ -73,12 +73,12 @@ Browsers keep a page silent until you press a key or a button; then the engine s
 
 The game's own lot is a map file too, [`maps/lot.json`](maps/lot.json); `map.js` reads and checks every map.
 
-Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The parts of the bike and their colours are one table, `BIKE` in `livery.js`, the rider's another, `RIDER`; the shapes of its plastics are the points in `styles.js`, and `test/styles.test.js` turns each from lock to lock; `settings.js` puts the player's own choice into them.
+Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The parts of the bike and their colours are one table, `BIKE` in `livery.js`, the rider's another, `RIDER`; the shapes of its plastics are the points in `styles.js`, and `test/styles.test.js` turns each from lock to lock; the cuts of the clothes are in `clothes.js`; `settings.js` puts the player's own choice into them.
 
 | `src/` | |
 |---|---|
 | `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, controls |
-| `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
+| `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js`, `rider-clothes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `sound.js` | engine, tyres, wind and impacts |

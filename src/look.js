@@ -36,6 +36,10 @@ const TABLE = {
   matt: { layer: DETAIL.paint, tile: 0.3, bump: 1, tone: 1, rough: 2 },
   satin: { layer: DETAIL.paint, tile: 0.3, bump: 1, tone: 1, rough: 1.15 },
   lens: { rough: 0.07, metal: 1 },
+  // and in clothes.js: jersey, denim, bare skin
+  cotton: { layer: DETAIL.cloth, tile: 0.05, bump: 0.45, tone: 0.7, rough: 1.1, fuzz: 0.22 },
+  denim: { layer: DETAIL.cloth, tile: 0.07, bump: 1, tone: 1, rough: 1, fuzz: 0.12 },
+  skin: { layer: DETAIL.leather, tile: 0.13, bump: 0.3, tone: 0.05, rough: 0.72, fuzz: 0.12 },
   // ground.js, lines.js, horizon.js
   asphalt: { layer: DETAIL.asphalt, tile: 1.5, bump: 0.55, tone: 1, rough: 1, ground: 1 },
   line: { layer: DETAIL.asphalt, tile: 1.5, bump: 0.4, rough: 0.6, bias: 1, ground: 1 },

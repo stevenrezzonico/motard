@@ -1,9 +1,10 @@
 // A page of the menu that changes the bike or the rider: the shapes of the pieces, the parts by group, a palette, and the bike or the rider itself, to turn, to zoom and to click on.
-import { SHAPES, css, paintOf, shapeOf } from './livery.js';
+import { SHAPES, css, paintOf, shapeOf, worn } from './livery.js';
 
 const TURN = 0.008, STEP = 0.2, CLOSER = 0.9, CLICK = 5; // rad per pixel dragged; rad per key press; zoom per key press or notch of the wheel; px a click may wander
 const KEYS = { KeyJ: [-STEP, 0, 1], KeyL: [STEP, 0, 1], KeyI: [0, STEP / 2, 1], KeyK: [0, -STEP / 2, 1], KeyU: [0, 0, CLOSER], KeyO: [0, 0, 1 / CLOSER] };
 const MIXED = ''; // what the select of a whole set holds while its pieces are of several shapes
+const SKIN = [0xf3d3ba, 0xe5b797, 0xcf9a76, 0xb67f58, 0x98633f, 0x77492d, 0x56331f, 0x3a2216]; // what the skin has in place of the palette
 const SETTLE = 120; // ms the choice rests on a part before the picture turns to it: one may be on the way to another
 
 /** id: the page's, which the ids of all that is on it begin with. groups: BIKE or RIDER of livery.js. box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. now(): the settings so far; choose({ colors }) or choose({ shapes }): new ones. */
@@ -25,7 +26,7 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     first ??= summary;
     fold.append(summary, list);
     const own = Object.entries(SHAPES[group] ?? {}).map(([piece, [label, part, shapes]]) => [[piece], label, [part], shapes]);
-    if (own.length) own.unshift([own.flatMap(([piece]) => piece), 'Whole set', own.flatMap(([, , part]) => part), Object.fromEntries(Object.entries(own[0][3]).filter(([value]) => own.every(([, , , shapes]) => shapes[value])))]);
+    if (own.length > 1) own.unshift([own.flatMap(([piece]) => piece), 'Whole set', own.flatMap(([, , part]) => part), Object.fromEntries(Object.entries(own[0][3]).filter(([value]) => own.every(([, , , shapes]) => shapes[value])))]);
     for (const [set, label, parts, shapes] of own) {
       const line = make('label', { className: 'shape' }), input = make('select', {}), names = Object.keys(shapes);
       for (const [value, text] of Object.entries(shapes)) input.append(make('option', { value, text }));
@@ -36,25 +37,28 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
       input.addEventListener('focus', () => studio.look(parts));
       pieces.push({ own: set, input, names });
     }
-    add(list, fold, 'All of these', Object.keys(parts), `${group}: all`);
+    if (Object.keys(parts).length > 1) add(list, fold, 'All of these', Object.keys(parts), `${group}: all`);
     for (const [part, [label]] of Object.entries(parts)) add(list, fold, label, [part], `${group}: ${label}`);
     $('Parts').append(fold);
   }
-  for (const color of palette) {
-    const chip = make('button', { type: 'button', title: css(color), tabIndex: -1 });
-    chip.style.background = css(color);
+  const shown = (part) => part === 'skin' || worn(part); // the skin can be chosen under a suit too, or nobody would find it
+  const colours = (row) => (row?.parts[0] === 'skin' ? SKIN : palette), chips = palette.map((_, i) => {
+    const chip = make('button', { type: 'button', tabIndex: -1 });
     chip.addEventListener('mousedown', (e) => e.preventDefault()); // the part keeps the focus, for the arrow keys
-    chip.addEventListener('click', () => paint(color));
+    chip.addEventListener('click', () => paint(colours(chosen)[i]));
     $('Palette').append(chip);
-  }
+    return chip;
+  });
 
   /** The one shape all these pieces have. */
-  const worn = (set) => (set.every((piece) => shapeOf(piece) === shapeOf(set[0])) ? shapeOf(set[0]) : MIXED);
+  const same = (set) => (set.every((piece) => shapeOf(piece) === shapeOf(set[0])) ? shapeOf(set[0]) : MIXED);
   function shape(set, name) { choose({ shapes: { ...now().shapes, ...Object.fromEntries(set.map((piece) => [piece, name])) } }); fill(); }
   function fill() {
-    for (const { own, input } of pieces) input.value = worn(own);
-    for (const { parts, input } of rows) input.value = css(paintOf(parts[0]));
-    $('PartName').textContent = chosen ? chosen.title : 'Choose a part';
+    for (const { own, input } of pieces) input.value = same(own);
+    for (const { parts, input, line } of rows) { input.value = css(paintOf(parts[0])); line.hidden = !parts.some(shown); }
+    if (chosen?.line.hidden) { chosen.line.classList.remove('on'); chosen = null; }
+    chips.forEach((chip, i) => { const color = colours(chosen)[i]; chip.hidden = color === undefined; if (!chip.hidden) { chip.title = css(color); chip.style.background = chip.title; } });
+    $('PartName').textContent = !chosen ? 'Choose a part' : chosen.parts.some(worn) ? chosen.title : `${chosen.title}, covered now`;
     $('Paintbox').hidden = !chosen;
   }
   /** by: 'click' when it was clicked in the picture, where one sees it already. */
@@ -70,7 +74,7 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
   /** color: 0xrrggbb, or null for the part's own. */
   function paint(color, row = chosen) {
     const next = { ...now().colors };
-    for (const part of row.parts) if (color === null) delete next[part]; else next[part] = color;
+    for (const part of row.parts) if (color === null) delete next[part]; else if (shown(part)) next[part] = color;
     clearTimeout(wait);
     choose({ colors: next });
     fill();
@@ -109,14 +113,14 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     step(el, by) {
       const one = pieces.find((p) => p.input === el);
       if (one) {
-        const { names, own } = one, at = names.indexOf(worn(own));
+        const { names, own } = one, at = names.indexOf(same(own));
         shape(own, names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length]);
         return true;
       }
       const row = rows.find((r) => r.input === el);
       if (!row) return false;
-      const at = palette.indexOf(paintOf(row.parts[0]));
-      paint(palette[at < 0 ? (by > 0 ? 0 : palette.length - 1) : (at + by + palette.length) % palette.length], row);
+      const all = colours(row), at = all.indexOf(paintOf(row.parts[0]));
+      paint(all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length], row);
       return true;
     },
     key(code) {

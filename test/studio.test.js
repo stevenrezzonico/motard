@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBikeModel } from '../src/bike.js';
 import { createCamera } from '../src/camera.js';
-import { BIKE, LIVERY, PARTS, RIDER } from '../src/livery.js';
+import { BIKE, LIVERY, PARTS, RIDER, worn } from '../src/livery.js';
 import { fitParts } from '../src/parts.js';
 import { createBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
@@ -13,16 +13,17 @@ const parts = {}, model = createBikeModel(), cones = createCones(), ART = ['stri
 model.update(createBike(), 0);
 fitParts(parts, model, cones, PROFILES.high, true);
 const bike = posed(parts.movers), seen = bike, { mesh: { indices, owners }, at } = seen, X = 0, Z = -66; // where the bike stands
-const worn = {}, sitting = createBikeModel(), names = (groups) => Object.values(groups).flatMap(Object.keys);
+const sitting = createBikeModel(), names = (groups) => Object.values(groups).flatMap(Object.keys);
 for (let i = 0; i < 90; i++) sitting.update(createBike(), 1 / 60);
-fitParts(worn, sitting, cones, PROFILES.high);
-const rider = posed(worn.movers);
-model.update(createBike(), 0);
+const dressed = (shape) => { LIVERY.shape = shape; const fresh = {}; fitParts(fresh, sitting, cones, PROFILES.high); return posed(fresh.movers); };
+const rider = dressed({}), CLOTHES = [{ top: 'tshirt', legs: 'jeans' }, { top: 'hoodie', legs: 'shorts' }], others = CLOTHES.map(dressed);
+LIVERY.shape = {}; model.update(createBike(), 0);
 
-test('every part has a shape one can click on, or is a drawing on one', () => { for (const [seen, groups] of [[bike, BIKE], [rider, RIDER]]) {
+test('every part has a shape one can click on, or is a drawing on one', () => { for (const [seen, groups, shape] of [[bike, BIKE, {}], [rider, RIDER, {}], ...others.map((one, i) => [one, RIDER, CLOTHES[i]])]) {
+  LIVERY.shape = shape; const list = names(groups).filter(worn); LIVERY.shape = {};
   const { mesh: { indices, owners }, at } = seen;
   const mean = (t, k) => (at[indices[t * 3] * 3 + k] + at[indices[t * 3 + 1] * 3 + k] + at[indices[t * 3 + 2] * 3 + k]) / 3;
-  for (const part of names(groups)) {
+  for (const part of list) {
     const own = [...owners.keys()].filter((t) => PARTS[owners[t] - 1] === part), some = own.filter((_, i) => i % Math.ceil(own.length / 300) === 0);
     if (ART.includes(part)) { assert.equal(own.length, 0, part); continue; }
     assert.ok(own.length, `${part} has no shape`);
@@ -72,6 +73,8 @@ test('a click finds what the camera sees there, from wherever it looks', () => {
     assert.ok(own / all > 0.4, `${part}: ${own} of ${all}`);
   }
   assert.equal(studio.pick(0.01, 0.01), undefined, 'the sky');
+  studio.look(['skin']); studio.draw(1, 0); // there is none on a bike, nor under a race suit
+  assert.ok(Object.values(camera.position).every(Number.isFinite));
 });
 
 test('a part lights up for a moment and keeps its own colour', async () => {

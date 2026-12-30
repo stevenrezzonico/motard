@@ -42,7 +42,7 @@ export function hit({ mesh: { indices, owners }, at }, from, way) {
   return PARTS[owner - 1];
 }
 
-/** Where a part lies: { x, y, z, size, out }, its middle, half its length, and the way it looks: [x, y, z], 1 long for a flat piece and 0 for one that is the same all round. */
+/** Where a part lies: { x, y, z, size, out }, its middle, half its length (Infinity for one that is not there), and the way it looks: [x, y, z], 1 long for a flat piece and 0 for one that is the same all round. */
 export function place({ mesh: { indices, owners }, at }, part) {
   const drawn = PARTS.indexOf(part) + 1, owner = owners.includes(drawn) ? drawn : PARTS.indexOf(PAINTED_ON[part]) + 1, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], out = [0, 0, 0];
   let area = 0;
@@ -78,8 +78,9 @@ export function createStudio(scene, model) {
     /** Goes to where one sees these parts. */
     look(parts) {
       const whole = WHOLE[on || 'bike'], own = (x, z) => [x * cos(home) - z * sin(home), x * sin(home) + z * cos(home)]; // from the world into the bike's own directions
-      if (parts.length > 1) return void Object.assign(goal, whole, { far: 3.3, tilt: 0.16 });
-      const { x: px, y: py, z: pz, size, out } = place(mesh(), parts[0]), [x, z] = own(px - X, pz - Z), y = py - Y, [ox, oz] = own(out[0], out[2]);
+      const { x: px, y: py, z: pz, size, out } = place(mesh(), parts[0]);
+      if (parts.length > 1 || size === Infinity) return void Object.assign(goal, whole, { far: 3.3, tilt: 0.16 }); // Infinity: covered by the clothes
+      const [x, z] = own(px - X, pz - Z), y = py - Y, [ox, oz] = own(out[0], out[2]);
       const share = clamp(1.25 - size, 0, 0.9), side = Math.abs(x) > 0.03 ? sign(x) : sign(sin(goal.turn)) || 1, to = (a, b) => b + (a - b) * share;
       Object.assign(goal, { x: to(x, whole.x), y: to(y, whole.y), z: to(z, whole.z), far: clamp(size * 3.2 + 0.7, 1.1, 3.3), tilt: 0.16 });
       let turn = atan2(side, clamp(z * 1.4, -1, 1));
