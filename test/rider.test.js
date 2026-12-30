@@ -6,7 +6,7 @@ import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
 import { createBike, stepBike, TUNING, RAKE, BELLY } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
-import { BOTTOMS, TOPS } from '../src/clothes.js';
+import { BOTTOMS, FEET, HANDS, HELMETS, TOPS } from '../src/clothes.js';
 import { LIVERY, PARTS, RIDER, worn } from '../src/livery.js';
 import { SURFACE } from '../src/look.js';
 import { PROFILES } from '../src/quality.js';
@@ -39,12 +39,12 @@ function hold(state) {
   return { bike, rider, chassis };
 }
 
-/** Every top with every pair of trousers; the race suit comes first. */
-const OUTFITS = Object.keys(TOPS).flatMap((top) => Object.keys(BOTTOMS).map((legs) => ({ top, legs })));
+/** Twelve outfits in which every top meets every helmet, and every two of tops, trousers, gloves and shoes meet; the race suit comes first. */
+const OUTFITS = Array.from({ length: 12 }, (_, i) => { const row = Math.floor(i / 3), one = (shapes, k) => Object.keys(shapes)[k % 3]; return { helmet: Object.keys(HELMETS)[row], top: one(TOPS, i), legs: one(BOTTOMS, row), hands: one(HANDS, i + row), feet: one(FEET, i + 2 * row) }; });
 test.afterEach(() => { LIVERY.shape = {}; });
 
 test('the rider stays within its triangle budget, on its own bones, whatever the clothes', () => {
-  for (const shape of OUTFITS) for (const [quality, most, cast] of [[PROFILES.fast, 35600, shape.top + shape.legs === 'suitsuit' ? 14802 : 18100], [PROFILES.high, 60358, 30600]]) {
+  for (const [i, shape] of OUTFITS.entries()) for (const [quality, most, cast] of [[PROFILES.fast, ...(i ? [36400, 18400] : [35600, 14802])], [PROFILES.high, ...(i ? [66000, 36200] : [60358, 28600])]]) {
     LIVERY.shape = shape;
     const g = Builder(); addRider(g, quality);
     const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();

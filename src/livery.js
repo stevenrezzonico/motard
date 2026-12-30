@@ -1,5 +1,5 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
-import { BOTTOMS, TOPS } from './clothes.js';
+import { BOTTOMS, FEET, HANDS, HELMETS, TOPS } from './clothes.js';
 import { MASKS, PLASTICS, STYLES } from './styles.js';
 import { wearTyre } from './tyre-wear.js';
 
@@ -20,23 +20,27 @@ export const BIKE = {
   Controls: { bar: ['Handlebar', 0x131417], barPad: ['Bar pad', 0x18191a], grips: ['Grips', 0x141415], levers: ['Levers', TRIM], switches: ['Switches', BLACK], calipers: ['Calipers', ANO], pegs: ['Foot pegs', ANO], pedals: ['Pedals', TRIM], bolts: ['Bolts, axles', 0xa3a6a9] },
 };
 const LEATHER = 0x191a1d, PANEL = 0x303338, STRETCH = 0x292b30, PIPING = 0x4a4d53, ARMOUR = 0x111214, SHELL = 0x232427, SLIDER = 0x44474c, METAL = 0x6c7074, RUBBER = 0x101113;
-const JACKET = { top: ['suit'] }, SHIRT = { top: ['tshirt', 'hoodie'] }, HOODIE = { top: ['hoodie'] }, LEATHERS = { legs: ['suit'] };
+const PEAKED = { helmet: ['cross', 'enduro'] }, GOGGLES = { helmet: ['cross', 'open'] };
+const JACKET = { top: ['suit'] }, SHIRT = { top: ['tshirt', 'hoodie'] }, HOODIE = { top: ['hoodie'] }, LEATHERS = { legs: ['suit'] }, GLOVED = { hands: ['race', 'light'] }, BOOTS = { feet: ['boots'] }, SNEAKERS = { feet: ['high', 'low'] };
 /** And every part of the rider; last, where not every shape has it: { piece: [the shapes that do] }. */
 export const RIDER = {
-  Helmet: { shell: ['Shell', SHELL], peak: ['Peak', SHELL], fields: ['Fields', PIPING], chin: ['Chin shield', PIPING], helmetLines: ['Thin lines', LIGHT], helmetTrim: ['Edges', ARMOUR], padding: ['Padding', STRETCH], screws: ['Screws', METAL], glass: ['Lens', 0x3a78ff], goggles: ['Goggle frame', SHELL], strap: ['Goggle strap', STRETCH], strapName: ['Name on it', LIGHT] },
+  Helmet: { shell: ['Shell', SHELL], peak: ['Peak', SHELL, PEAKED], fields: ['Fields', PIPING], chin: ['Chin shield', PIPING, { helmet: ['cross'] }], helmetLines: ['Thin lines', LIGHT], helmetTrim: ['Edges', ARMOUR], padding: ['Padding', STRETCH], screws: ['Screws', METAL], glass: ['Lens or visor', 0x3a78ff], goggles: ['Goggle frame', SHELL, GOGGLES], strap: ['Goggle strap', STRETCH, GOGGLES], strapName: ['Name on it', LIGHT], scarf: ['Scarf', 0x5d6167, { helmet: ['open'] }] },
   Top: { jacket: ['Main colour', LEATHER], hood: ['Hood', LEATHER, HOODIE], pocket: ['Pocket', LEATHER, HOODIE], ribs: ['Edges', STRETCH, SHIRT], cords: ['Cords', 0x8f9196, HOODIE], jacketPanels: ['Panels', PANEL, JACKET], jacketStretch: ['Stretch parts', STRETCH, JACKET], jacketSeams: ['Seams', PIPING, JACKET], jacketArmour: ['Armour', ARMOUR, JACKET], elbows: ['Elbow sliders', SLIDER, JACKET], plates: ['Back plates', ARMOUR, JACKET], zip: ['Zip', METAL, JACKET], backNumber: ['Number', LIGHT], backName: ['Name', LIGHT] },
   Legs: { trousers: ['Main colour', LEATHER], trouserPanels: ['Panels', PANEL, LEATHERS], trouserStretch: ['Stretch parts', STRETCH, LEATHERS], trouserSeams: ['Seams', PIPING, { legs: ['suit', 'jeans'] }], kneeArmour: ['Knee armour', ARMOUR, LEATHERS], kneeSliders: ['Knee sliders', SLIDER, LEATHERS] },
-  Gloves: { gloves: ['Leather', LEATHER], glovePanels: ['Panels', PANEL], gloveArmour: ['Armour', ARMOUR], palms: ['Palms', RUBBER] },
-  Shoes: { boots: ['Boots', 0x1b1c1f], bootPanels: ['Panels', PANEL], bootPlates: ['Plates', ARMOUR], straps: ['Straps', RUBBER], buckles: ['Buckles', METAL], gaiters: ['Gaiters', LEATHER], soles: ['Soles', 0x141516], welts: ['Welts', PIPING] },
-  Skin: { skin: ['Tone', 0xcf9a76, { top: ['tshirt', 'hoodie'], legs: ['shorts'] }] },
+  Gloves: { gloves: ['Main colour', LEATHER, GLOVED], glovePanels: ['Panels', PANEL, GLOVED], gloveArmour: ['Armour', ARMOUR, GLOVED], palms: ['Palms', RUBBER, GLOVED] },
+  Shoes: { boots: ['Main colour', 0x1b1c1f], bootPanels: ['Panels', PANEL], bootPlates: ['Plates, toe caps', ARMOUR], straps: ['Straps', RUBBER, BOOTS], buckles: ['Buckles', METAL, BOOTS], gaiters: ['Gaiters', LEATHER, BOOTS], laces: ['Laces', LIGHT, SNEAKERS], socks: ['Socks', LIGHT, SNEAKERS], soleSides: ['Sides of soles', LIGHT, SNEAKERS], soles: ['Soles', 0x141516], welts: ['Welts', PIPING] },
+  Skin: { skin: ['Tone', 0xcf9a76, { top: ['tshirt', 'hoodie'], legs: ['shorts'], hands: ['bare'], helmet: ['open'] }] },
 };
 const WHEELS = { wire: 'Wire spokes', five: 'Five spokes', three: 'Three spokes', fork: 'Y spokes', disc: 'Closed disc' };
 /** The pieces that come in several shapes, by the group they are listed with: [what the piece is called, the part to look at, its shapes]. The first shape is the bike's own, or the race suit. */
 export const SHAPES = {
   Plastics: { fender: ['Front fender', 'fender', STYLES], plate: ['Number plate', 'plate', { ...STYLES, ...MASKS }], shroud: ['Shrouds', 'shroud', STYLES], side: ['Side panels', 'side', STYLES], tail: ['Tail', 'tail', STYLES] },
   Wheels: { frontWheel: ['Front wheel', 'frontRim', WHEELS], rearWheel: ['Rear wheel', 'rearRim', WHEELS] },
+  Helmet: { helmet: ['Kind', 'shell', HELMETS] },
   Top: { top: ['Kind', 'jacket', TOPS] },
   Legs: { legs: ['Kind', 'trousers', BOTTOMS] },
+  Gloves: { hands: ['Kind', 'gloves', HANDS] },
+  Shoes: { feet: ['Kind', 'boots', FEET] },
 };
 const FIRST = Object.fromEntries(Object.values(SHAPES).flatMap(Object.entries).map(([piece, [, , shapes]]) => [piece, Object.keys(shapes)[0]]));
 /** The shape of a piece. */

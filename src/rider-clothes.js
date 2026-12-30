@@ -2,7 +2,7 @@
 // Axes and bones as in rider-body.js and rider-limbs.js.
 import { add, cross, mix, mul, norm, sstep, steps, sub, TAU } from './builder.js';
 import { BONE } from './bones.js';
-import { BARE, SHIRTS, TROUSERS } from './clothes.js';
+import { BARE, LONG, SHIRTS, TROUSERS } from './clothes.js';
 import { mat } from './look.js';
 import { BACK, FOREARM, FRONT, SQUARE, THIGH, UPPER_ARM, around, cut, folds, hump, inFold, loft, near, on, panel, plate, profile, seam, skin, waist, zone } from './rider-skin.js';
 
@@ -74,7 +74,7 @@ export function addSleeve(g, side, out, fine, kind) {
   const { arm, cuts, armCreases, cuff, short } = SHIRTS[kind], E = UPPER_ARM, to = (k) => FRONT + out * k, bones = [BONE['upperArm' + side], BONE['foreArm' + side]], seg = fine ? 26 : 16;
   const creases = folds(armCreases.map(([y, k, ...more]) => [y, to(k), ...more])), how = {
     share: (y) => (short ? 0 : sstep(E - 0.05, E + 0.05, y)), open: (y, a) => mix(1, inFold(creases(y, a)), 0.55) * (1 - 0.35 * near(a, to(PI), 0.9) * sstep(0.2, 0.05, y)),
-    lift: (y, a) => creases(y, a) + (short ? 0 : point(y, a, E, 0.06)) + 0.0016 * sin(y * 70 + 2 * sin(a + 1)) * sin(a * 2 + y * 21) + 0.003 * hump(y, 0.085, 0.05) * near(a, to(0), 0.8) + 0.005 * near(a, to(-PI / 2), 1) * zone(y, 0.07, E + 0.08, 0.04), // hangs a little
+    lift: (y, a) => creases(y, a) + (short ? 0 : point(y, a, E, 0.048)) + 0.0016 * sin(y * 70 + 2 * sin(a + 1)) * sin(a * 2 + y * 21) + 0.003 * hump(y, 0.085, 0.05) * near(a, to(0), 0.8) + 0.005 * near(a, to(-PI / 2), 1) * zone(y, 0.07, E + 0.08, 0.04), // hangs a little
   };
   g.casts(true).bone(...bones);
   if (short) {
@@ -104,11 +104,11 @@ function bareArm(g, side, out, fine) {
 }
 
 // ---- the legs ----
-export function addTrouserLeg(g, side, out, fine, kind) {
+export function addTrouserLeg(g, side, out, fine, kind, long) {
   const { leg, cuts, creases: list, short } = TROUSERS[kind], K = THIGH, to = (k) => FRONT - out * k, inner = to(-PI / 2), outer = to(PI / 2), under = to(-0.75 * PI), look = CLOTH[kind], seg = fine ? 32 : 20;
-  const cutOut = leg.map(([y, w, h, c, x]) => [y, w, h, c, out * x]), creases = folds(list.map(([y, k, ...more]) => [y, to(k), ...more])), how = {
+  const over = !short && long && LONG[kind], cutOut = (over ? [...leg.filter(([y]) => y < over.from), ...over.leg] : leg).map(([y, w, h, c, x = 0]) => [y, w, h, c, out * x]), creases = folds(list.map(([y, k, ...more]) => [y, to(k), ...more])), how = {
     share: (y) => (short ? 0 : sstep(K - 0.05, K + 0.05, y)), open: (y, a) => inFold(creases(y, a)) * (1 - 0.45 * near(a, inner, 0.9)),
-    lift: (y, a) => creases(y, a) + (short ? 0 : point(y, a, K, 0.074)) + 0.0016 * sin(y * 60 + 2 * sin(a + 2)) * sin(a * 2 + y * 17)
+    lift: (y, a) => creases(y, a) + (short ? 0 : point(y, a, K, 0.05)) + 0.0016 * sin(y * 60 + 2 * sin(a + 2)) * sin(a * 2 + y * 17)
       - 0.007 * near(a, inner, 0.8) * zone(y, -0.02, 0.36, 0.05) - 0.03 * near(a, under, 0.75) * zone(y, -0.05, 0.2, 0.05) // pressed flat against the seat
       - 0.006 * near(a, to(-0.95), 0.45) * zone(y, 0.09, 0.34, 0.04) + (short ? 0.006 * near(a, to(2.4), 0.7) * sstep(0.2, 0.3, y) + 0.004 * sstep(0.18, 0.33, y) * sin(a * 5 + 1) : 0), // beside the tank; and where it hangs free
   }, cloth = on(cutOut, how);
@@ -121,7 +121,7 @@ export function addTrouserLeg(g, side, out, fine, kind) {
     for (const [from, to_, thick, grow] of [[0.165, 0.285, 0.007, 0], [0.155, 0.196, 0.0105, 0.03]]) plate(g, cloth, [[from, to(PI / 2 + 0.12), 0.5 + grow], [to_, to(PI / 2 + 0.12), 0.5 + grow]], thick, look, { n: 6, seg: 6, bevel: 0.002 }); // a pocket on the side, with its flap
     return;
   }
-  const rings = cut(cutOut, cuts, fine);
+  const rings = over ? [...cut(cutOut.slice(0, -3), [...cuts.filter((y) => y < over.from), ...steps(over.from, over.leg.at(-4)[0], 11)], fine).slice(0, -1), ...cutOut.slice(-3)] : cut(cutOut, cuts, fine);
   g.tint((c, x, y, z) => { const t = 0.14 * sstep(0.02, 0.07, z) * zone(y, 0.1, K + 0.06, 0.06) * (0.75 + 0.25 * sin(y * 90 + x * 40)), lift = (v) => v + (235 - v) * t | 0; return lift(c >> 16 & 255) << 16 | lift(c >> 8 & 255) << 8 | lift(c & 255); }); // washed out over thigh and knee
   g.casts(true).bone(BONE['thigh' + side], BONE['shin' + side]);
   loft(g, 'y', rings, seg, look, how);

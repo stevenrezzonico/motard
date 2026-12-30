@@ -83,7 +83,7 @@ test("the rider's page paints the rider, and its own button leaves the bike alon
   elements.wardrobeOwnAll.on.click();
   assert.deepEqual([now.colors, now.shapes], [{ tank: 7 }, { tail: 'edge' }]);
   // other clothes have other parts, and only those take a colour
-  const [top] = made.filter(({ tag }) => tag === 'select').slice(-2), line = (label) => made.find(({ tag, kids }) => tag === 'label' && kids[0] === label), all = inputs[inputs.indexOf(shell) + Object.keys(RIDER.Helmet).length], skin = inputs.at(-1);
+  const [outfit, , top] = made.filter(({ tag }) => tag === 'select').slice(-6), line = (label) => made.find(({ tag, kids }) => tag === 'label' && kids[0] === label), all = inputs[inputs.indexOf(shell) + Object.keys(RIDER.Helmet).length], skin = inputs.at(-1);
   skin.focus(); menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update(rest, 1 / 60); // under the suit too, in a tone of its own
   assert.deepEqual([elements.wardrobePartName.textContent, now.colors.skin], ['Skin: Tone, covered now', 0xb67f58]);
   line('Zip').kids[1].focus(); assert.ok(!line('Zip').hidden && line('Hood').hidden && !line('Tone').hidden);
@@ -91,6 +91,13 @@ test("the rider's page paints the rider, and its own button leaves the bike alon
   assert.ok(line('Zip').hidden && !line('Tone').hidden && now.shapes.top === 'tshirt' && elements.wardrobePartName.textContent === 'Choose a part');
   all.value = '#00ff00'; all.on.input();
   assert.deepEqual([now.colors.jacket, now.colors.ribs, now.colors.zip, now.colors.hood], [0x00ff00, 0x00ff00, undefined, undefined]);
+  // and a whole outfit at once, which the pieces may then leave
+  assert.equal(outfit.value, '', 'a T-shirt over racing trousers is no outfit of the list');
+  outfit.focus(); menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update(rest, 1 / 60); assert.deepEqual([outfit.value, top.value], ['race', 'suit']);
+  outfit.value = 'summer'; outfit.on.change();
+  assert.deepEqual([now.shapes, top.value], [{ tail: 'edge', helmet: 'open', top: 'tshirt', legs: 'shorts', hands: 'bare', feet: 'low' }, 'tshirt']);
+  assert.ok(line('Leather') === undefined && line('Peak').hidden && !line('Scarf').hidden && !line('Laces').hidden && line('Buckles').hidden);
+  elements.wardrobeOwnAll.on.click(); assert.deepEqual([outfit.value, now.shapes], ['race', { tail: 'edge' }]);
   elements.wardrobeDone.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
 });

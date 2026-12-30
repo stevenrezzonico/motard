@@ -1,5 +1,6 @@
 // A page of the menu that changes the bike or the rider: the shapes of the pieces, the parts by group, a palette, and the bike or the rider itself, to turn, to zoom and to click on.
-import { SHAPES, css, paintOf, shapeOf, worn } from './livery.js';
+import { OUTFITS } from './clothes.js';
+import { RIDER, SHAPES, css, paintOf, shapeOf, worn } from './livery.js';
 
 const TURN = 0.008, STEP = 0.2, CLOSER = 0.9, CLICK = 5; // rad per pixel dragged; rad per key press; zoom per key press or notch of the wheel; px a click may wander
 const KEYS = { KeyJ: [-STEP, 0, 1], KeyL: [STEP, 0, 1], KeyI: [0, STEP / 2, 1], KeyK: [0, -STEP / 2, 1], KeyU: [0, 0, CLOSER], KeyO: [0, 0, 1 / CLOSER] };
@@ -20,23 +21,27 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     input.addEventListener('focus', () => select(row));
     rows.push(row);
   }
+  /** A choice of shapes. choices: [value, name, { piece: shape }]; parts: what to look at. With more than one piece there may be a mix of them. */
+  function offer(list, label, choices, parts) {
+    const line = make('label', { className: 'shape' }), input = make('select', {}), sets = Object.fromEntries(choices.map(([value, , set]) => [value, set]));
+    for (const [value, text] of choices) input.append(make('option', { value, text }));
+    if (Object.keys(choices[0][2]).length > 1) input.append(make('option', { value: MIXED, text: 'Mixed', hidden: true }));
+    line.append(label, input);
+    list.append(line);
+    input.addEventListener('change', () => shape(sets[input.value]));
+    input.addEventListener('focus', () => studio.look(parts));
+    pieces.push({ sets, input });
+    return input;
+  }
+  if (groups === RIDER) first = offer($('Parts'), 'Whole outfit', Object.entries(OUTFITS).map(([value, [text, set]]) => [value, text, set]), Object.values(groups).flatMap(Object.keys));
   for (const [group, parts] of Object.entries(groups)) {
     const fold = make('details', { name: id }), list = make('div', {});
     const summary = make('summary', { textContent: group });
     first ??= summary;
     fold.append(summary, list);
-    const own = Object.entries(SHAPES[group] ?? {}).map(([piece, [label, part, shapes]]) => [[piece], label, [part], shapes]);
-    if (own.length > 1) own.unshift([own.flatMap(([piece]) => piece), 'Whole set', own.flatMap(([, , part]) => part), Object.fromEntries(Object.entries(own[0][3]).filter(([value]) => own.every(([, , , shapes]) => shapes[value])))]);
-    for (const [set, label, parts, shapes] of own) {
-      const line = make('label', { className: 'shape' }), input = make('select', {}), names = Object.keys(shapes);
-      for (const [value, text] of Object.entries(shapes)) input.append(make('option', { value, text }));
-      if (set.length > 1) input.append(make('option', { value: MIXED, text: 'Mixed', hidden: true }));
-      line.append(label, input);
-      list.append(line);
-      input.addEventListener('change', () => shape(set, input.value));
-      input.addEventListener('focus', () => studio.look(parts));
-      pieces.push({ own: set, input, names });
-    }
+    const own = Object.entries(SHAPES[group] ?? {});
+    if (own.length > 1) offer(list, 'Whole set', Object.entries(own[0][1][2]).filter(([value]) => own.every(([, [, , shapes]]) => shapes[value])).map(([value, text]) => [value, text, Object.fromEntries(own.map(([piece]) => [piece, value]))]), own.map(([, [, part]]) => part));
+    for (const [piece, [label, part, shapes]] of own) offer(list, label, Object.entries(shapes).map(([value, text]) => [value, text, { [piece]: value }]), [part]);
     if (Object.keys(parts).length > 1) add(list, fold, 'All of these', Object.keys(parts), `${group}: all`);
     for (const [part, [label]] of Object.entries(parts)) add(list, fold, label, [part], `${group}: ${label}`);
     $('Parts').append(fold);
@@ -50,11 +55,11 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     return chip;
   });
 
-  /** The one shape all these pieces have. */
-  const same = (set) => (set.every((piece) => shapeOf(piece) === shapeOf(set[0])) ? shapeOf(set[0]) : MIXED);
-  function shape(set, name) { choose({ shapes: { ...now().shapes, ...Object.fromEntries(set.map((piece) => [piece, name])) } }); fill(); }
+  /** Which of the choices is worn or mounted. */
+  const chosenOf = ({ sets }) => Object.keys(sets).find((value) => Object.entries(sets[value]).every(([piece, name]) => shapeOf(piece) === name)) ?? MIXED;
+  function shape(set) { choose({ shapes: { ...now().shapes, ...set } }); fill(); }
   function fill() {
-    for (const { own, input } of pieces) input.value = same(own);
+    for (const one of pieces) one.input.value = chosenOf(one);
     for (const { parts, input, line } of rows) { input.value = css(paintOf(parts[0])); line.hidden = !parts.some(shown); }
     if (chosen?.line.hidden) { chosen.line.classList.remove('on'); chosen = null; }
     chips.forEach((chip, i) => { const color = colours(chosen)[i]; chip.hidden = color === undefined; if (!chip.hidden) { chip.title = css(color); chip.style.background = chip.title; } });
@@ -80,7 +85,7 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     fill();
   }
   $('OwnPart').addEventListener('click', () => paint(null));
-  $('OwnAll').addEventListener('click', () => { const mine = pieces.flatMap(({ own }) => own); choose({ shapes: Object.fromEntries(Object.entries(now().shapes).filter(([piece]) => !mine.includes(piece))) }); paint(null, { parts: Object.values(groups).flatMap(Object.keys) }); });
+  $('OwnAll').addEventListener('click', () => { const mine = pieces.flatMap(({ sets }) => Object.keys(Object.values(sets)[0])); choose({ shapes: Object.fromEntries(Object.entries(now().shapes).filter(([piece]) => !mine.includes(piece))) }); paint(null, { parts: Object.values(groups).flatMap(Object.keys) }); });
 
   // ---- the bike or the rider ---- the pointer's events beside the page land on the dialog
   const outside = (e) => !page.hidden && e.target === box && e.clientX > box.offsetWidth;
@@ -113,8 +118,8 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
     step(el, by) {
       const one = pieces.find((p) => p.input === el);
       if (one) {
-        const { names, own } = one, at = names.indexOf(same(own));
-        shape(own, names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length]);
+        const names = Object.keys(one.sets), at = names.indexOf(chosenOf(one));
+        shape(one.sets[names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length]]);
         return true;
       }
       const row = rows.find((r) => r.input === el);

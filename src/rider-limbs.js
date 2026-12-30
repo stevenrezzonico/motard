@@ -4,7 +4,9 @@ import { rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
 import { BONE } from './bones.js';
 import { shapeOf } from './livery.js';
 import { mat } from './look.js';
+import { LONG } from './clothes.js';
 import { addSleeve, addTrouserLeg } from './rider-clothes.js';
+import { addHand, addShoe } from './rider-shoes.js';
 import { JACKET, TROUSERS, FRONT, BACK, THIGH, UPPER_ARM, around, chip, column, cut, dust, folds, hinged, hump, inFold, loft, near, on, plate, profile, seam, turn, upon, zone } from './rider-skin.js';
 
 const { sin, cos, PI, min, max, abs, ceil, round } = Math;
@@ -69,11 +71,12 @@ function hand(g, side, out, fine) {
 
 // ---- legs ----
 /** Hip to boot in the thigh's space. `out` is the outer side; to(k) turns from the front towards it. */
-function leg(g, side, out, fine) {
+function leg(g, side, out, fine, long) {
   const K = THIGH, to = (k) => FRONT - out * k, inner = to(-PI / 2), outer = to(PI / 2), under = to(-0.75 * PI), RIB = 0.0085, RIBS = K - 0.128, { LEATHER, PANEL, STRETCH, PIPING, THREAD } = TROUSERS;
   const wide = (y, w, h, c, more, front) => [y, w + more, h + front, c + front, out * more]; // stronger outwards and to the front only: the other two sides lie on the bike
   const shape = [[-0.09, 0, 0, 0, 0], [-0.08, 0.045, 0.045, 0, 0], [-0.05, 0.075, 0.077, 0, 0], [0, 0.091, 0.094, 0, 0], wide(0.06, 0.087, 0.097, 0.002, 0.004, 0.003), wide(0.13, 0.081, 0.093, 0.003, 0.007, 0.006), wide(0.2, 0.0745, 0.0855, 0.003, 0.0075, 0.006), wide(0.27, 0.0685, 0.077, 0.002, 0.005, 0.004), wide(0.34, 0.063, 0.07, 0.001, 0.0015, 0.001),
     [K - 0.03, 0.0595, 0.067, 0.003, 0], [K, 0.059, 0.069, 0.004, 0], [K + 0.03, 0.0585, 0.066, 0.001, 0], [K + 0.08, 0.058, 0.063, -0.007, 0], [K + 0.14, 0.055, 0.06, -0.01, 0], [K + 0.16, 0.05, 0.055, -0.01, 0], [K + 0.162, 0, 0, -0.01, 0]];
+  if (long) shape.splice(shape.findIndex(([y]) => y > LONG.suit.from), Infinity, ...LONG.suit.leg.slice(0, -3).map((row) => [...row, 0]));
   const creases = folds([[K - 0.04, to(PI + 0.35), 0.007, 0.011, 0.85, 0.014], [K - 0.004, to(PI), 0.013, 0.012, 1.0, 0], [K + 0.034, to(PI - 0.4), 0.0075, 0.01, 0.8, -0.016], [K - 0.082, to(PI - 0.5), 0.0035, 0.014, 0.6, 0.02], // hollow of the knee
     [0.018, to(-0.45), 0.009, 0.012, 0.8, 0.034], [0.05, to(-0.2), 0.0075, 0.011, 0.75, 0.05], [0.088, to(-0.6), 0.0055, 0.013, 0.65, 0.06], [0.035, to(1.1), 0.003, 0.014, 0.5, -0.03], // groin
     [0.075, to(1.5), 0.0045, 0.012, 0.6, -0.05], [0.125, to(1.2), 0.0035, 0.012, 0.6, -0.06], [0.18, to(1.9), 0.0035, 0.013, 0.6, 0.05], [0.245, to(1.7), 0.003, 0.012, 0.7, 0.03], [0.3, to(1.4), 0.0035, 0.011, 0.7, -0.025], [K - 0.075, to(1.8), 0.004, 0.01, 0.8, 0.02], // across the outside
@@ -83,7 +86,8 @@ function leg(g, side, out, fine) {
     - 0.006 * near(a, to(-0.95), 0.45) * zone(y, 0.09, 0.3, 0.04) // and beside the tank
     + creases(y, a) + 0.004 * hump(y, 0.17, 0.08) * near(a, to(0.35), 0.5) - 0.003 * hump(y, 0.2, 0.09) * near(a, to(1.15), 0.25) // front muscle, and the line that parts it from the outer one
     + 0.003 * cos((y - RIBS) / RIB * PI) * zone(y, RIBS + 0.004, K - 0.058, 0.004) * near(a, FRONT, 0.95) };
-  const rings = cut(shape, [-0.08, -0.05, -0.02, 0.005, 0.02, 0.035, 0.05, 0.068, 0.09, 0.12, 0.16, 0.2, 0.245, 0.285, ...steps(RIBS, RIBS + RIB * 8, 8), ...steps(K - 0.048, K + 0.048, 8), K + 0.075, K + 0.12, K + 0.15], fine), seg = fine ? 30 : 18;
+  const rings = cut(shape, [-0.08, -0.05, -0.02, 0.005, 0.02, 0.035, 0.05, 0.068, 0.09, 0.12, 0.16, 0.2, 0.245, 0.285, ...steps(RIBS, RIBS + RIB * 8, 8), ...steps(K - 0.048, K + 0.048, 8), K + 0.075, K + 0.12, ...(long ? [K + 0.17, K + 0.23, K + 0.3, K + 0.36] : [K + 0.15])], fine), seg = fine ? 30 : 18;
+  if (long) rings.push(...LONG.suit.leg.slice(-3)); // the hem, and into it
   g.casts(true).bone(BONE['thigh' + side], BONE['shin' + side]);
   loft(g, 'y', rings, seg, (y, a) => (abs(turn(a, outer)) < 0.6 && y > 0.01 && y < K + 0.02 ? PANEL : (y > RIBS && y < K - 0.05 && sin(a) > 0.3) || (y > 0.02 && y < K + 0.04 && abs(turn(a, inner)) < 0.6) || (abs(y - K) < 0.045 && abs(turn(a, BACK)) < 0.9) ? STRETCH : LEATHER), how);
   g.casts(false); for (const k of [PI / 3, PI * 2 / 3]) seam(g, rings.filter(([y]) => y > 0.019 && y < K + 0.001), to(column(seg, k)), PIPING, fine && THREAD, how); // along the panel's edges
@@ -147,12 +151,13 @@ function foot(g, side, out) {
 }
 
 export function addLimbs(g, fine) {
-  const top = shapeOf('top'), legs = shapeOf('legs');
+  const [top, legs, hands, feet] = ['top', 'legs', 'hands', 'feet'].map(shapeOf), long = feet !== 'boots';
   for (const side of ['L', 'R']) {
     const out = side === 'L' ? -1 : 1;
     if (top === 'suit') arm(g, side, out, fine); else addSleeve(g, side, out, fine, top);
-    gauntlet(g, side, out); hand(g, side, out, fine);
-    if (legs === 'suit') leg(g, side, out, fine); else addTrouserLeg(g, side, out, fine, legs);
+    if (hands === 'race') { gauntlet(g, side, out); hand(g, side, out, fine); } else addHand(g, side, out, fine, hands, top !== 'tshirt' && top);
+    if (legs === 'suit') leg(g, side, out, fine, long); else addTrouserLeg(g, side, out, fine, legs, long);
+    if (long) { dust(g, (x, y, z) => 0.1 + 0.16 * sstep(-0.05, -0.1, y)); addShoe(g, side, -out, fine, feet, legs !== 'shorts'); g.tint(); continue; }
     dust(g, (x, y) => 0.4 * sstep(THIGH + 0.18, THIGH + 0.44, y)); boot(g, side, out);
     dust(g, (x, y, z) => 0.3 + 0.22 * sstep(-0.03, -0.1, y) + 0.14 * sstep(0.12, 0.21, z)); foot(g, side, -out);
     g.tint();
