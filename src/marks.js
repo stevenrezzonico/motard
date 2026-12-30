@@ -1,6 +1,7 @@
 // How paint and tyre rubber lie on the ground: thin strips blended over it, the later over the earlier. How worn they are is worked out per pixel.
 import { ID, mm } from './builder.js';
 import { DETAIL, strongest } from './look.js';
+import { DECK, HOLES, inside } from './park.js';
 import { LOT } from './world.js';
 
 const { hypot, max, min, round } = Math;
@@ -8,6 +9,20 @@ const { hypot, max, min, round } = Math;
 /** Collects strips as vertices and triangles, the way gl.js wants them. Builder can do that too, but it also looks for equal vertices, and that alone would take longer than all of this. */
 export function Strips() {
   let W = new Uint32Array(7 << 15), F = new Float32Array(W.buffer), I = new Uint32Array(3 << 15), n = 0, t = 0, M = ID; // seven words a vertex
+  /** The runs of a strip that have ground under them, or null if all of it has. */
+  function runs(points) {
+    const at = points.map(([x, z]) => [M[0] * x + M[8] * z + M[12], M[2] * x + M[10] * z + M[14]]), near = HOLES.filter((h) => [[0, h.x0, h.x1], [1, h.z0, h.z1]].every(([k, a, b]) => at.some((p) => p[k] > a - 2) && at.some((p) => p[k] < b + 2)));
+    if (!near.length) return null;
+    const all = [[]];
+    points.forEach((p, i) => {
+      const q = points[i + 1] ?? p, [a, b] = [at[i], at[i + 1] ?? at[i]], n = Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 0.2) || 1;
+      for (let k = 0; k < n; k++) {
+        const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        if (near.some((h) => inside(h, x, z).d > -DECK[h.name] - 0.06)) { if (all.at(-1).length) all.push([]); } else all.at(-1).push(p.map((v, j) => v + (q[j] - v) * t));
+      }
+    });
+    return all.filter((run) => run.length > 1);
+  }
   const twice = (a) => { const b = new Uint32Array(a.length * 2); b.set(a); return b; };
   return {
     /** Runs fn inside a transform that keeps level what is level. */
@@ -16,7 +31,8 @@ export function Strips() {
      * Lays a strip along points [x, z, how much is left of it (0..1), y, half its width], in a paint made by look.js mat().
      * What the shader needs lies in the vertices: the normal is the way out to the side, U how far that is (-1 to 1 m), V a number of its own, the shade what is left.
      */
-    strip({ surface, color }, points, seed) {
+    strip(paint, all, seed) { for (const points of runs(all) ?? [all]) this.lay(paint, points, seed); },
+    lay({ surface, color }, points, seed) {
       const last = points.length - 1, tint = color >> 16 | color & 0xff00 | (color & 255) << 16, v = round(seed * 65535) << 16;
       while ((n + 2 * last + 2) * 7 > W.length) { W = twice(W); F = new Float32Array(W.buffer); I = twice(I); }
       for (let i = 0; i <= last; i++) {

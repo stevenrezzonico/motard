@@ -37,6 +37,15 @@ You start in the middle, with the first ramps, the slalom and a skid pad. Around
 - **North-east:** a container yard to ride through.
 - **South:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in.
 
+And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
+
+- **Loop** (south-west): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
+- **Corkscrew** (north): once round its own axis over 44 m. Harder than the loop.
+- **Banked wall** (north-west): a half circle, 4.5 m high.
+- **Bowl** (east): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
+- **Full pipe** (south-east): 28 m long. Come in at an angle and it carries you up and round.
+- **The void** (south): two pits, 24 m across and 40 m deep, with a plank between them. Two ramps hang out over the edge; a third stands in front of it. The middle lane needs about 60 km/h, the narrow one about 45.
+
 Browsers keep a page silent until you press a key or a button; then the engine starts.
 
 ## How it is made
@@ -45,9 +54,9 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, scoring, controls |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, scoring, controls |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
-| `playground.js`, `ground.js`, `ramps.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
+| `playground.js`, `ground.js`, `ramps.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `sound.js` | engine, tyres, wind and impacts |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |
 | `renderer.js`, `gl.js`, `cells.js`, `movers.js`, `shaders.js`, `look.js`, `ground-look.js`, `livery.js` | drawing: surfaces, materials, colours |

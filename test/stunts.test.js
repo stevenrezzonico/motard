@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStunts, updateStunts } from '../src/stunts.js';
 
-const bike = (extra = {}) => ({ crashed: null, air: null, airTime: 0, grounded: true, wheelie: false, stoppie: false, pitch: 0, speed: 8, tuck: 0, loose: 0, slide: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 }, rates: { turn: 0 }, sim: { kick: 0 }, wheels: { rear: { speed: 8 } }, ...extra });
+const bike = (extra = {}) => ({ crashed: null, air: null, airTime: 0, grounded: true, wheelie: false, stoppie: false, pitch: 0, speed: 8, tuck: 0, loose: 0, slide: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 }, rates: { turn: 0 }, sim: { kick: 0 }, pos: { x: 0, y: 0.65, z: -60 }, wheels: { front: { on: null }, rear: { speed: 8, on: null } }, ...extra });
 const run = (s, b, seconds, events = []) => { let out; for (let t = 0; t < seconds; t += 0.05) { out = updateStunts(s, b, events, 0.05); events = []; } return out; };
 
 test('wheelie: shown while up, reported when down, and a short bounce does not end it', () => {

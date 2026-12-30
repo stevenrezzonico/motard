@@ -6,6 +6,7 @@ import { mat } from './look.js';
 import { Strips } from './marks.js';
 import { rng } from './noise.js';
 import { surfaceShaders } from './shaders.js';
+import { LANES } from './park.js';
 import { CONTAINER, CONTAINERS, CORE, FEATURES, LOT, SKIDPADS, STRIP, TRACK, createCones, heightAt } from './world.js';
 
 const { PI, abs, ceil, cos, hypot, max, min, sin, sqrt } = Math;
@@ -120,6 +121,10 @@ export function addLines(g, quality) {
   const grid = lap[0]; // the start is on the long straight, which runs along +z
   for (let i = 0; i < 32; i++) { const x = grid.x - half + 0.25 + (i % 16) * 0.5, z = -60 + (i >> 4) * 0.5; g.strip((i + (i >> 4)) % 2 ? BLACK : WHITE, [[x, z - 0.25, 0.75, LOW, 0.25], [x, z + 0.25, 0.75, LOW, 0.25]], 0.3); }
   for (let i = 0; i < 8; i++) { const x = grid.x + (i % 2 ? -1.8 : 1.8), z = -63 - i * 3.5; line([x - 0.86, z], [x + 0.86, z], 0.12, WHITE, 0.7); for (const s of [-1, 1]) line([x + s * 0.8, z - 1.05], [x + s * 0.8, z], 0.12, WHITE, 0.7); }
+  for (const [x, z, yaw, wide, text] of LANES) g.in(mm(Tr(x, 0, z), Ry(yaw)), () => { // where one rides into the stunt park
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) line([s * wide / 2, -2.3 - i * 2], [s * wide / 2, -1.2 - i * 2], 0.14, YELLOW, between(0.55, 0.9));
+    word(text, 0, -9, 1.5, WHITE, 0.75);
+  });
   addRubber(g, quality);
 }
 

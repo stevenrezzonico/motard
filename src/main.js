@@ -70,7 +70,7 @@ function createRespawn() {
   return {
     update(bike, dt) {
       sinceReset += dt;
-      if ((wait -= dt) > 0 || !bike.grounded || bike.crashed || bike.wheelie || bike.stoppie || Math.abs(bike.lean) > 0.35 || !open(bike.pos)) return;
+      if ((wait -= dt) > 0 || !bike.grounded || bike.crashed || bike.wheelie || bike.stoppie || Math.abs(bike.lean) > 0.35 || bike.wheels.rear.on || !open(bike.pos)) return;
       wait = 0.5;
       spots.push({ x: bike.pos.x, z: bike.pos.z, yaw: Math.atan2(bike.F.x, bike.F.z) });
       if (spots.length > 4) spots.shift(); // the oldest is about 2 s back, clear of the mistake

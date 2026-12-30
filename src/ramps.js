@@ -22,6 +22,7 @@ const BUILT = [ // in the order of FEATURES
   { ...film, body: 'timber', number: '4' }, { ...birch, body: 'timber' }, { ...birch, body: 'timber', number: '5' }, { ...birch, body: 'boards', paint: [WHITE, BLUE] },
   { ...birch, number: '6' }, cast, { ...film, wheels: true, number: '7' },
   cast, { ...cast, crossed: true }, { ...cast, scale: true }, { ...film, body: 'timber' },
+  { ...film, number: '8' }, { ...birch, body: 'boards', paint: [WHITE, RED] }, { ...birch, body: 'boards', paint: [WHITE, RED] },
   pad(0x64798a), pad(0xb5b0a4),
 ];
 

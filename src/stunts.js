@@ -1,11 +1,14 @@
 // Names the stunt in progress for the HUD.
+import { heightAt } from './world.js';
+
 const DEG = 180 / Math.PI, GRACE = 0.2, SHOW_DONE = 2.2;
 const WARN = 0.5, KEEP = 0.1; // a warning shows above WARN and stays until KEEP below it
 const SPIN = { front: 150 / DEG, rear: 30 / DEG, all: 320 / DEG, gap: 0.6 }; // the 360: least turn on each wheel and in all, rad; longest time between them, s
+const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', bowl: 'BOWL', pipe: 'FULL PIPE' }, STEEP = 0.8, ROUND = -0.9; // pieces of park.js; upward part of the wall's normal: less than that counts as a wall, and as upside down
 const seconds = (t) => `${t.toFixed(1)} s`;
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
-export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, done: null, doneTime: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, done: null, doneTime: 0 });
 
 function finish(s, name, detail) {
   s.done = { name, detail, kind: 'done' };
@@ -13,7 +16,8 @@ function finish(s, name, detail) {
 }
 
 const flips = (turned) => Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI)); // take-off and landing slopes eat part of a turn
-function airStunt({ turned, whip }, time) {
+function airStunt({ turned, whip, over }, time) {
+  if (over) { const [name, detail] = airStunt({ turned, whip }, time) ?? ['AIR', seconds(time)]; return [name === 'AIR' ? 'VOID JUMP' : `${name} OVER THE VOID`, detail]; }
   const n = flips(turned), flip = turned > 0 ? 'BACKFLIP' : 'FRONTFLIP';
   if (n > 0) return [n > 1 ? `${flip} x${n}` : flip, seconds(time)];
   if (Math.abs(turned) > 1.9) return [flip, `${Math.round(Math.abs(turned) * DEG)}°`];
@@ -38,6 +42,19 @@ function finished360(s, bike, dt) {
   return spin.wheel === 'rear' && spin.front * way >= SPIN.front && (spin.turned - spin.front) * way >= SPIN.rear && spin.turned * way >= SPIN.all;
 }
 
+/** Keeps count of a ride on a wall. Returns what to call it while it lasts. */
+function wallRide(s, { wheels: { front, rear } }, dt) {
+  const wheel = rear.on ? rear : front, name = WALLS[wheel.on?.name], { wall } = s, steep = name && wheel.n.y < STEEP;
+  if (wall && (steep ? wall.name !== name : (wall.gap += dt) > 0.4)) {
+    if (wall.name === 'LOOP' || wall.name === 'CORKSCREW') { if (wall.low < ROUND) finish(s, wall.name, 'all the way round'); } else if (wall.time > 0.8) finish(s, wall.low < ROUND ? 'UPSIDE DOWN' : wall.name, seconds(wall.time));
+    s.wall = null;
+  }
+  if (!steep) return null;
+  s.wall ??= { name, time: 0, low: 1, gap: 0 };
+  s.wall.time += dt; s.wall.gap = 0; s.wall.low = Math.min(s.wall.low, wheel.n.y);
+  return [wheel.n.y < ROUND ? 'UPSIDE DOWN' : name, `${Math.round(Math.acos(Math.max(-1, wheel.n.y)) * DEG)}°  ${seconds(s.wall.time)}`];
+}
+
 const FALLS = ['tip', 'loop', 'bars', 'slide'], LEFT = ['TIPPING', 'body left'], RIGHT = ['TIPPING', 'body right'];
 const ADVICE = { loop: ['LOOPING OUT', 'body forward'], bars: ['OVER THE BARS', 'body back'], slide: ['DRIFT', 'body into the turn'] };
 /** What to do about the fall that is closest, or nothing. */
@@ -57,7 +74,7 @@ export function updateStunts(s, bike, events, dt) {
     Object.assign(s, createStunts());
     return { name: bike.crashed.toUpperCase(), detail: 'B / R to reset', kind: 'crash' };
   }
-  if (bike.air) s.air = { turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime };
+  if (bike.air) s.air = { turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };
   if (s.air && events.some((e) => e.type === 'land')) {
     const landed = airStunt(s.air, s.air.time);
     if (landed) finish(s, landed[0], 'landed');
@@ -73,6 +90,7 @@ export function updateStunts(s, bike, events, dt) {
     s.kind = null; s.wheel = 0;
   }
   if (finished360(s, bike, dt)) finish(s, '360', 'stoppie to wheelie');
+  const wall = wallRide(s, bike, dt);
   s.scrape = bike.scrape ? 0.5 : Math.max(0, s.scrape - dt); // stays up between bounces
   const drifting = bike.loose > 0.2 && Math.abs(bike.slide) > 0.14;
   if (drifting) s.drift += dt;
@@ -83,6 +101,7 @@ export function updateStunts(s, bike, events, dt) {
   if (bike.tuck > 0.15) return active('FRONT SLIDE', 'off the brake', 'warn');
   const warning = warn(s, bike);
   if (warning) return active(...warning, 'warn');
+  if (wall) return active(...wall);
   if (drifting) return active('DRIFT', `${Math.round(Math.abs(bike.slide) * DEG)}°  ${seconds(s.drift)}`);
   if (s.air) { const a = airStunt(s.air, s.air.time); if (a) return active(...a); }
   if (s.scrape && s.kind) return active('TAIL SCRAPE', seconds(s.wheel));

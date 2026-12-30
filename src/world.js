@@ -2,6 +2,7 @@
 // Metres, Y up, yaw 0 faces +Z. Ground is y = 0. Ramps are 2D profiles (u forward, y up) extruded across their width.
 
 import { hypot } from './math.js';
+import { HOLES, PARK, POSTS, VOID, inside, parkContact, parkHeight, parkWalls, spread } from './park.js';
 
 export const LOT = 160; // half size of the square lot
 export const CORE = 80; // and of its middle, with the painted grid
@@ -45,6 +46,9 @@ export const FEATURES = [
   ...[0, PI / 2].map((yaw) => turned(yaw, feature('funbox', -104 - 9 * sin(yaw), 100 - 9 * cos(yaw), 8, seg(0, 0, 5, 1.1), [8, 1.1], [5, 0]))),
   feature('quarterpipe', -104, 128, 16, arc(4.2, 70 * DEG), [6, 4.2 * (1 - cos(70 * DEG))], [7, 0]),
   turned(-PI / 2, feature('quarterpipe', -128, 100, 16, arc(4.2, 70 * DEG), [6, 4.2 * (1 - cos(70 * DEG))], [7, 0])),
+  // south, over the void: the long way across, and what the two ways across it from there come down on
+  turned(-PI / 2, feature('kicker', VOID.x1 + 0.5 + 14 * sin(38 * DEG), -107.5, 7, arc(14, 38 * DEG))),
+  ...[[-95, 6, 1.4, 1.5, 9], [-107.5, 9, 2.6, 3, 15]].map(([z, width, height, flat, slope]) => turned(PI / 2, feature('landing', VOID.x0 - 0.5 - flat - slope, z, width, seg(0, 0, slope, height), [flat, height]))),
   feature('pad', -88, 98, 2, seg(0, 0, 0.8, 0.1), [40, 0.1], [0.8, 0]),
   feature('pad', -82, 98, 1.2, seg(0, 0, 0.8, 0.1), [40, 0.1], [0.8, 0]),
 ];
@@ -132,17 +136,27 @@ export const SPAWN = { x: 0, z: -66, yaw: 0 };
 // Most of the lot is bare asphalt: a 4 m square lists only what stands within REACH of it, and an empty one ends `contact` and `walls` at once.
 const CELL = 4, SIDE = 2 * LOT / CELL, REACH = 0.6, cells = new Array(SIDE * SIDE).fill(null);
 const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity }))];
-const ALL = { features: FEATURES, blocks: BLOCKS, stacks: STACKS };
+const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, z, n: high / TIRE.width }))]; // a post is as thick as a tire
+const ALL = { features: FEATURES, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
 const cell = (v) => Math.floor((v + LOT) / CELL), around = (x, z) => (abs(x) < EDGE && abs(z) < EDGE ? cells[cell(x) * SIDE + cell(z)] : ALL);
 function list(kind, item, x, z, halfX, halfZ) {
-  for (let i = max(0, cell(x - halfX)); i <= min(SIDE - 1, cell(x + halfX)); i++) for (let j = max(0, cell(z - halfZ)); j <= min(SIDE - 1, cell(z + halfZ)); j++) (cells[i * SIDE + j] ??= { features: [], blocks: [], stacks: [] })[kind].push(item);
+  for (let i = max(0, cell(x - halfX)); i <= min(SIDE - 1, cell(x + halfX)); i++) for (let j = max(0, cell(z - halfZ)); j <= min(SIDE - 1, cell(z + halfZ)); j++) (cells[i * SIDE + j] ??= { features: [], blocks: [], stacks: [], park: null })[kind].push(item);
 }
 for (const f of FEATURES) {
   const { x, z, sin: s, cos: c, width, length } = f, u = length / 2 + 1.6, v = width / 2 + REACH + 0.1;
   list('features', f, x + s * length / 2, z + c * length / 2, abs(s) * u + abs(c) * v, abs(c) * u + abs(s) * v);
 }
 for (const b of BLOCKS) list('blocks', b, b.x, b.z, b.reach + 0.1, b.reach + 0.1);
-for (const t of STACKS) list('stacks', t, t.x, t.z, 1, 1);
+for (const t of ROUND) list('stacks', t, t.x, t.z, 1, 1);
+/** Every square the park reaches into. */
+function mark(kind, item, x, z) {
+  for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) {
+    const here = cells[cell(x + dx) * SIDE + cell(z + dz)] ??= { features: [], blocks: [], stacks: [], park: null }, { [kind]: items } = here.park ??= { holes: [], pieces: [] };
+    if (!items.includes(item)) items.push(item);
+  }
+}
+for (const p of PARK) spread(p, (x, z) => mark('pieces', p, x, z));
+for (const h of HOLES) for (let x = h.x0; x < h.x1 + 1; x++) for (let z = h.z0; z < h.z1 + 1; z++) if (inside(h, x, z).d > -1) mark('holes', h, x, z);
 
 const surfaceY = (p, u) => (p.R ? p.R - sqrt(max(0, p.R * p.R - u * u)) : p.y0 + (p.y1 - p.y0) * (u - p.u0) / (p.u1 - p.u0));
 function profileHeight(f, u) {
@@ -156,7 +170,7 @@ function profileHeight(f, u) {
  * Exact for arcs and corners, so steep faces and lips behave.
  */
 export function contact(x, y, z, out) {
-  out.d = y; out.x = 0; out.y = 1; out.z = 0;
+  out.d = y; out.x = 0; out.y = 1; out.z = 0; out.on = null;
   const near = around(x, z);
   if (!near) return out;
   let best = abs(y);
@@ -188,7 +202,7 @@ export function contact(x, y, z, out) {
       out.d = d; out.x = nu * s; out.y = ny; out.z = nu * c;
     }
   }
-  return out;
+  return near.park ? parkContact(near.park, x, y, z, out, best) : out;
 }
 
 /** Top of the ramp at (x, z), 0 beside them. */
@@ -199,7 +213,7 @@ export function heightAt(x, z) {
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;
     if (abs(dx * c - dz * s) <= f.width / 2) h = max(h, profileHeight(f, dx * s + dz * c));
   }
-  return h;
+  return near?.park ? parkHeight(near.park, x, z, h) : h;
 }
 
 /** The edge of the lot, across one axis. */
@@ -238,11 +252,15 @@ export function walls(x, y, z, r, hit) {
     if (side < back) hit(Math.sign(v) * c, 0, -Math.sign(v) * s, side);
     else hit(s, 0, c, back);
   }
+  if (near.park) parkWalls(near.park, x, y, z, r, hit);
 }
 
-/** Whether a container stands in the way of a camera at this point. */
+/** Whether a container, or a wall of the stunt park, stands in the way of a camera at this point. */
 export function hidden(x, y, z) {
   const near = around(x, z);
+  let behind = false;
+  if (near?.park) parkWalls(near.park, x, y, z, 0.2, () => { behind = true; });
+  if (behind) return true;
   if (near) for (const b of near.blocks) {
     const dx = x - b.x, dz = z - b.z;
     if (b.color !== undefined && y > b.y - 0.3 && y < b.top + 0.3 && abs(dx * b.sin + dz * b.cos) < b.halfU + 0.3 && abs(dx * b.cos - dz * b.sin) < b.halfV + 0.3) return true;

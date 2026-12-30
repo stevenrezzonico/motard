@@ -1,5 +1,6 @@
 // Puddles: a map of the whole lot instead of a surface. Its tone is how deep the ground lies under the water's edge, in no unit; the rest is fine noise for the edge and the ripples.
 import { N, noise, rng, warp } from '../noise.js';
+import { HOLES } from '../park.js';
 import { LOT, SPAWN, STRIP } from '../world.js';
 
 /** Where the rain gathered: [x, z, radius] of the hollows; each holds a few puddles. The first ones lie where the player comes by, the rest fall where they may. */
@@ -13,6 +14,10 @@ for (const rand = rng(41), limit = LOT - 8; HOLLOWS.length < 38;) {
   const x = (rand() * 2 - 1) * limit, z = (rand() * 2 - 1) * limit, r = 6 + 6 * rand();
   const strip = Math.abs(z - STRIP.z) < STRIP.width / 2 + r && x > STRIP.x - r && x < STRIP.x + STRIP.length + 20 + r, start = Math.hypot(x - SPAWN.x, z - SPAWN.z) < 6 + r;
   if (!strip && !start && HOLLOWS.every(([a, b, c]) => Math.hypot(a - x, b - z) > 1.3 * (r + c))) HOLLOWS.push([x, z, r]);
+}
+for (let i = HOLLOWS.length; i--;) { // it would run off into the bowl and the void
+  const [x, z, r] = HOLLOWS[i];
+  if (HOLES.some((h) => Math.hypot(Math.max(h.x0 - x, 0, x - h.x1), Math.max(h.z0 - z, 0, z - h.z1)) < r)) HOLLOWS.splice(i, 1);
 }
 
 export default {

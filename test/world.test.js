@@ -5,7 +5,7 @@ import { contact, heightAt, hidden, walls, BARRIERS, CONTAINERS, CONTAINER, FEAT
 const at = (x, y, z) => ({ ...contact(x, y, z, {}) });
 const byType = (type) => FEATURES.find((f) => f.type === type);
 
-test('flat ground', () => assert.deepEqual(at(0, 0.5, -60), { d: 0.5, x: 0, y: 1, z: 0 }));
+test('flat ground', () => assert.deepEqual(at(0, 0.5, -60), { d: 0.5, x: 0, y: 1, z: 0, on: null }));
 
 test('contact distance and normal agree with every ramp surface', () => {
   for (const f of FEATURES) for (let i = 1; i < 60; i++) {

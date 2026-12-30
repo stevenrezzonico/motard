@@ -51,7 +51,7 @@ vec3 blown(vec3 p, vec3 normal, vec2 loose, float t, out float slope) {
   return p + normal * (way * gust * .34 * sin(at));
 }`);
 
-const SURFACE_VS = (cut, fine, mark) => `${HEAD}${ENV_GLSL}${PLACE}${mark ? '' : WIND(cut)}
+const SURFACE_VS = (cut, fine, mark, mirrored) => `${HEAD}${ENV_GLSL}${PLACE}${mark ? '' : WIND(cut)}
 layout(location = 1) in vec3 ${mark ? 'aOut;\nconst vec3 aNormal = vec3(0, 1, 0);\nout vec4 vMark;\nout vec2 vSpot' : 'aNormal'};
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
@@ -69,7 +69,7 @@ void main() {
   int s = int(aIds.x) * 3;
   vec4 detail = uSurface[s], light = uSurface[s + 1], extra = uSurface[s + 2];
   vec3 world = vec4(aPos, 1.) * m, size = abs(aNormal);
-${mark ? '' : cut ? '  world = blown(world, s, uEye.w);\n' : '  float slope = 0.;\n  if (extra.w < 0.) world = blown(world, aNormal, aUv, uEye.w, slope);\n'}  gl_Position = uViewProj * vec4(world, 1.);
+${mirrored ? '  world.y = max(world.y, 0.); // flat on the ground, what lies in a hole does not hide what a puddle mirrors\n' : ''}${mark ? '' : cut ? '  world = blown(world, s, uEye.w);\n' : '  float slope = 0.;\n  if (extra.w < 0.) world = blown(world, aNormal, aUv, uEye.w, slope);\n'}  gl_Position = uViewProj * vec4(world, 1.);
   gl_Position.z -= extra.z * 4e-6 * gl_Position.w; // 1 cm nearer at 25 m, 16 cm at 100 m: depth itself gets coarser like that
   vNormal = vec4(aNormal, 0.) * m${mark || cut ? '' : ' - vec3(aNormal.z, 0, -aNormal.x) * slope'};
   vToEye = uEye.xyz - world;
@@ -250,7 +250,7 @@ out vec2 vUv; flat out float vLayer;`;
 const PASS_ON = 'int s = int(aIds.x) * 3; vUv = aUv * uSurface[s + 2].y; vLayer = uSurface[s].x;', PUNCH = 'if (texture(uDetail, vec3(vUv, vLayer)).a < .5) discard;';
 
 /** Each returns [vertex, fragment]. cut: for surfaces with holes. mirrored: for the picture in the puddles, which does without ground marks, puddles and occlusion. mark: for the strips of marks.js. */
-export const surfaceShaders = (quality, { cut = false, mirrored = false, mark = false } = {}) => [SURFACE_VS(cut, rich(quality, mirrored), mark), SURFACE_FS(quality, cut, mirrored, mark)];
+export const surfaceShaders = (quality, { cut = false, mirrored = false, mark = false } = {}) => [SURFACE_VS(cut, rich(quality, mirrored), mark, mirrored), SURFACE_FS(quality, cut, mirrored, mark)];
 export const shadowShaders = (quality, { cut = false } = {}) => [`${HEAD}${SHADOW_GLSL(quality)}${PLACE}${cut ? HOLES_FROM : ''}
 uniform int uCascade;
 void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${HOLES}

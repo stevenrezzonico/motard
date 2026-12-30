@@ -17,7 +17,7 @@ const list = (type, rows) => `${type}[](${rows.map((row) => `${type}(${row.map((
 export const WATER_GLSL = ({ mirror }) => `
 ${mirror ? 'uniform mediump sampler2D uMirror;' : ''}
 void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood) {
-  if (world.y > .02 || max(abs(world.x), abs(world.z)) > ${LOT}.) return;
+  if (abs(world.y) > .02 || max(abs(world.x), abs(world.z)) > ${LOT}.) return;
   float down = uEye.y - world.y, across = distance * 2. * uSize.w * length(uUp.xyz), along = across * distance / down, blur = log2(across * along) * .5; // the metres of ground in a pixel
   float level = textureLod(uDetail, vec3(world.xz / ${2 * LOT}. + .5, ${DETAIL.puddles}), blur + .7).r * 2.318 - 1.164;
   if (level < -.8) return;

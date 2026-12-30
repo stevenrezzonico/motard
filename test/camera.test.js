@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMERAS, createCamera } from '../src/camera.js';
 import { Quaternion, Vector3 } from '../src/math.js';
-import { createBike } from '../src/physics.js';
+import { createBike, stepBike } from '../src/physics.js';
 import { CONTAINERS, heightAt, hidden } from '../src/world.js';
 
 const store = { value: null, saved: null };
@@ -11,7 +11,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 /** A ride by formula, so nobody's physics can change it: a wheelie, over the ramp, a jump, a stoppie and a crash. */
 function ride(seconds, update) {
   const turn = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
-  const bike = { pos: V(24, 0.65, -40), vel: V(), R: V(), quat: new Quaternion(), rates: {}, ragdoll: { pos: V() } }, head = { position: V(), visible: true };
+  const bike = { pos: V(24, 0.65, -40), vel: V(), R: V(), F: V(), quat: new Quaternion(), rates: {}, wheels: { front: { on: null }, rear: { on: null } }, ragdoll: { pos: V() } }, head = { position: V(), visible: true };
   for (let i = 1; i <= seconds * 60; i++) {
     const t = i / 60, yaw = 0.35 * Math.sin(t), speed = 6 + 2 * t, crashed = t > 6;
     bike.wheelie = t > 1 && t < 2.5; bike.stoppie = t > 4 && t < 5.5; bike.grounded = t < 2.8 || t > 3.6; bike.crashed = crashed ? 'lowside' : null;
@@ -131,6 +131,22 @@ test('the custom camera is saved when let go, limited, and survives damaged stor
   };
   for (const bad of [null, '{', '{"orbit":1,"tilt":"x","dist":3}']) assert.deepEqual(load(bad), { orbit: 0.94, tilt: 0.22, dist: 4.2 });
   assert.deepEqual(load('{"orbit":0,"tilt":9,"dist":99}'), { orbit: 0.34, tilt: 1.45, dist: 18 });
+});
+
+test('in the loop the camera turns over with the bike, stays inside and keeps it in the picture', () => {
+  const view = createCamera(), bike = { ...createBike({ x: -82.2, z: -34, yaw: 0.16 }) }, head = { position: new Vector3(), visible: true };
+  bike.speed = bike.sim.wheelSpeed = 16; bike.gear = 2; bike.vel.set(16 * Math.sin(0.16), 0, 16 * Math.cos(0.16));
+  let low = 1, most = 0;
+  for (let i = 0; i < 200; i++) {
+    stepBike(bike, { throttle: 0.5 }, 1 / 60);
+    head.position.copy(bike.pos).addScaledVector(bike.U, 0.9);
+    view.update(bike, head, 1 / 60);
+    const { position: eye, quaternion } = view.camera, m = view.camera.viewProj.elements, { x, y, z } = bike.pos, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    low = Math.min(low, new Vector3(0, 1, 0).applyQuaternion(quaternion).y);
+    if (i > 10) most = Math.max(most, w > 0 ? Math.hypot(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]) / w : 9);
+    if (y > 4) assert.ok(Math.hypot(eye.y - 6.87, eye.z + 14.86) < 4.9, `the eye is outside at ${eye.y}, ${eye.z}`);
+  }
+  assert.ok(bike.crashed === null && low < -0.95 && most < 0.5, `${bike.crashed}, up ${low}, ${most} off the middle`);
 });
 
 test('among the containers the camera comes closer instead of looking through steel', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
-import { createCones, LOT } from '../src/world.js';
+import { createCones, heightAt, LOT } from '../src/world.js';
 import { createInputState, mapInput } from '../src/input.js';
 
 const DT = 1 / 120;
@@ -481,7 +481,7 @@ test('random input never gives NaN, sinks through the ground or over-travels the
     }, { speed: 15 * random(), at: { x: random() * 80 - 40, z: random() * 100 - 50, y: 4, yaw: random() * 6 } });
     for (let i = 0; i < 360; i++) stepBike(bike, input, DT);
     for (const v of [...bike.pos.toArray(), ...bike.vel.toArray(), ...bike.quat.toArray(), bike.lean, bike.pitch]) assert.ok(Number.isFinite(v));
-    assert.ok(bike.pos.y > 0 && bike.pos.y < 30, `y ${bike.pos.y}`);
+    assert.ok(bike.pos.y > Math.min(0, heightAt(bike.pos.x, bike.pos.z)) && bike.pos.y < 30, `y ${bike.pos.y}`); // some end in the bowl or the void
     for (const w of [bike.wheels.front, bike.wheels.rear]) assert.ok(w.compression >= 0 && w.compression <= SUSPENSION_TRAVEL + 1e-9);
   }
   const { bike } = ride(0.1, () => ({ steer: NaN, throttle: Infinity, weight: undefined }));

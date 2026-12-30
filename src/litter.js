@@ -7,15 +7,18 @@ import { DETAIL, SUN } from './look.js';
 import { rng } from './noise.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
+import { HOLES, PARK, spread } from './park.js';
 import { BARRIERS, CONTAINERS, FEATURES, LOT, STACKS } from './world.js';
 
 const { cos, sin, PI } = Math, HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler2DArrayShadow;\n';
 const WEEDS = 0, LEAVES = 1, STONES = 2;
 const FIELDS = [[0.4, 124], [0.5, 100], [0.24, 80]]; // per kind: metres between places, and how many of them a side
-const covered = FEATURES.map((f) => { // nothing grows through a ramp; each lies along x or z
+const bare = [...HOLES, ...PARK.map((p) => { const b = { x0: LOT, x1: -LOT, z0: LOT, z1: -LOT }; spread(p, (x, z) => { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }); return b; })];
+const none = (x, z, a, b) => `  if (all(lessThan(abs(p - vec2(${x.toFixed(2)}, ${z.toFixed(2)})), vec2(${a.toFixed(2)}, ${b.toFixed(2)})))) vAt.w = 0.;`;
+const covered = [...FEATURES.map((f) => { // nothing grows through a ramp; each lies along x or z
   const u = f.length / 2, x = f.x + f.sin * u, z = f.z + f.cos * u, a = Math.abs(f.sin) * u + Math.abs(f.cos) * f.width / 2, b = Math.abs(f.cos) * u + Math.abs(f.sin) * f.width / 2;
-  return `  if (all(lessThan(abs(p - vec2(${x.toFixed(2)}, ${z.toFixed(2)})), vec2(${a.toFixed(2)}, ${b.toFixed(2)})))) vAt.w = 0.;`;
-}).join('\n');
+  return none(x, z, a, b);
+}), ...bare.map((b) => none((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2 + 1.2, (b.z1 - b.z0) / 2 + 1.2))].join('\n');
 
 // One point per place. vAt: where, and how big, 0 for nothing; vMore: three numbers of its own, and how far it is turned.
 const FIND_VS = `${HEAD}${BLOCKS}${DICE}

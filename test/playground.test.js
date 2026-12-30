@@ -8,6 +8,8 @@ import { addHorizon } from '../src/horizon.js';
 import { addLines } from '../src/lines.js';
 import { SURFACE } from '../src/look.js';
 import { Strips } from '../src/marks.js';
+import { addPark } from '../src/park-look.js';
+import { DECK, HOLES, outline } from '../src/park.js';
 import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
@@ -49,14 +51,27 @@ test('nothing of a ramp stands above its face or beside it', () => {
 test('the lot is whole, level and faces up', () => {
   const ground = read(addGround).triangles.filter((t) => t.points.every((p) => Math.max(Math.abs(p[0]), Math.abs(p[2])) <= LOT + 1e-3));
   assert.ok(ground.every((t) => t.n[1] > 0.9999 && t.points.every((p) => p[1] === 0)));
-  assert.ok(Math.abs(ground.reduce((sum, t) => sum + t.area, 0) - (2 * LOT) ** 2) < 1); // no holes, no overlaps
+  const cut = HOLES.map((h) => Math.abs(outline(h, DECK[h.name]).reduce((sum, [x, z], i, all) => sum + (x * all[(i + 1) % all.length][1] - all[(i + 1) % all.length][0] * z) / 2, 0)));
+  assert.ok(cut.every((area) => area > 340) && Math.abs(ground.reduce((sum, t) => sum + t.area, 0) + cut.reduce((a, b) => a + b) - (2 * LOT) ** 2) < 1); // no holes but the bowl and the void, no overlaps
+});
+
+test('the stunt park is where the tyres feel it, the right way out, and nothing covers its holes', () => {
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const { triangles, at, normal } = read(addPark, quality), ridden = triangles.filter((t) => t.casts && [SURFACE.slab, SURFACE.film].includes(t.surface));
+    assert.ok(ridden.length > 5000);
+    for (const { ids, middle } of ridden) for (const i of ids) {
+      const p = [...at(i)].map((v, k) => v + (middle[k] - v) * 1e-3), c = contact(...p, {}), n = normal(i); // a point right on an edge may count as beside it
+      assert.ok(Math.abs(c.d) < 0.013 && Math.abs(Math.hypot(...n.map((v, k) => v - [c.x, c.y, c.z][k]))) < 0.2, `${p} is ${c.d} off, faces ${n}`);
+    }
+  }
+  for (const { points } of read(addGround).triangles) { const [x, z] = [0, 2].map((k) => (points[0][k] + points[1][k] + points[2][k]) / 3); assert.ok(heightAt(x, z) >= 0, `ground over the hole at ${x}, ${z}`); }
 });
 
 test('paint lies on the ground or a ramp, face up', () => {
   const lines = read(addLines, PROFILES.high, Strips());
   for (const { n, points } of [...lines.of('line'), ...lines.of('scuff'), ...ramps.of('line')]) {
     assert.ok(n[1] > 0.3);
-    for (const p of points) assert.ok(contact(...p, {}).d > 0.0035 || heightAt(p[0], p[2]) > 0, `${p} is under the surface`);
+    for (const p of points) { const c = contact(...p, {}); assert.ok((c.d > 0.0035 && c.d < 0.2) || heightAt(p[0], p[2]) > 0 || c.on, `${p} is under the surface, or over a hole`); }
   }
 });
 
@@ -94,7 +109,7 @@ test('the marks on the ground are old, and cheap', () => {
 });
 
 test('the whole world stays within the budget of each profile', () => {
-  for (const [name, most, casting] of [['fast', 160000, 90000], ['ultra', 420000, 220000]]) {
+  for (const [name, most, casting] of [['fast', 160000, 90000], ['ultra', 480000, 220000]]) {
     const { triangles } = read(addPlayground, PROFILES[name]), casters = triangles.filter((t) => t.casts).length;
     assert.ok(triangles.length < most && casters < casting, `${name}: ${triangles.length} triangles, ${casters} casting`);
     assert.ok(triangles.every((t) => t.points.every((p) => p.every(Number.isFinite))));

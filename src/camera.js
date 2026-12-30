@@ -1,5 +1,5 @@
 // The cameras: where each one stands, how it follows the bike, and the matrix the renderer draws with.
-import { LOT, heightAt, hidden, walls } from './world.js';
+import { LOT, contact, heightAt, hidden, walls } from './world.js';
 import { Vector3, Quaternion, Matrix4, clamp, lerp, smoothstep } from './math.js';
 
 const { sin, cos, PI, min, max, abs, hypot, atan2, exp } = Math;
@@ -41,9 +41,9 @@ function createLens() {
   return {
     position: new Vector3(), quaternion: new Quaternion(), fov: 60, aspect: 1, near: 0.12, far: 900, // fov: vertical, degrees
     viewProj: new Matrix4(), forward: new Vector3(0, 0, -1),
-    lookAt(target) {
+    lookAt(target, up = Y) {
       z.subVectors(this.position, target).normalize();
-      if (x.crossVectors(Y, z).lengthSq() === 0) { z.z += 0.0001; x.crossVectors(Y, z.normalize()); } // straight up or down
+      if (x.crossVectors(up, z).lengthSq() === 0) { z.z += 0.0001; x.crossVectors(up, z.normalize()); } // straight up or down
       this.quaternion.setFromRotationMatrix(m.makeBasis(x.normalize(), y.crossVectors(z, x), z));
     },
     update() {
@@ -56,6 +56,9 @@ function createLens() {
 
 export function createCamera() {
   const camera = createLens(), look = new Vector3(), v = new Vector3(), q = new Quaternion(), headQuat = new Quaternion(), post = new Vector3(), nod = new Quaternion();
+  // On the walls of the stunt park the world tilts for the camera: which way is up there, which way the bike goes, and how much that counts.
+  const up = new Vector3(0, 1, 0), way = new Vector3(), to = new Vector3(), side = new Vector3(), spot = new Vector3(), top = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0, on: null };
+  let wall = 0;
   // Cameras look down -Z and the bike faces +Z; the tilt brings the handlebar into view.
   const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
   const custom = loadCustom();
@@ -75,11 +78,27 @@ export function createCamera() {
     const ahead = 9 + pace * 0.9;
     for (const side of [5, -5, 9, -9]) {
       const x = clamp(pos.x + sin(yaw) * ahead - cos(yaw) * side, 3 - LOT, LOT - 3), z = clamp(pos.z + cos(yaw) * ahead + sin(yaw) * side, 3 - LOT, LOT - 3);
-      let free = hypot(x - pos.x, z - pos.z) > 4;
+      let free = hypot(x - pos.x, z - pos.z) > 4 && heightAt(x, z) > -9; // not down in the void
       walls(x, 0.5, z, 0.6, () => { free = false; });
       post.set(x, heightAt(x, z) + 1.5, z);
       if (free && sight(pos, post.x, post.y, post.z) === 1) return;
     }
+  }
+
+  /** Turns `up` and `way` with the wall the bike rides on, and back again once it has left it. */
+  function tilt({ wheels: { front, rear }, vel, F, crashed }) {
+    const on = !crashed && (front.on || rear.on);
+    to.set(0, 0.3, 0); // a little less than the wall itself
+    if (on) { if (front.on) to.add(front.n); if (rear.on) to.add(rear.n); }
+    to.normalize();
+    const steep = (on && to.y < 0.97) || (up.y < 0.995 && !snap);
+    if (wall === 0 || snap) { up.copy(Y); way.set(sin(yaw), 0, cos(yaw)); if (snap) wall = 0; }
+    if (!steep && wall < 0.01) { wall = 0; return; }
+    wall += ((steep ? 1 : 0) - wall) * k(steep ? 7 : 3);
+    up.lerp(to, k(on ? 9 : 2.5)).normalize();
+    const v = vel.length();
+    to.copy(F).lerp(side.copy(vel).divideScalar(v || 1), smoothstep(v, 3, 9));
+    way.lerp(to, k(8)).addScaledVector(up, -way.dot(up)).normalize();
   }
 
   function update(bike, head, dt) {
@@ -91,7 +110,9 @@ export function createCamera() {
     const follow = bike.crashed ? 1 : bike.speed < 0 && bike.grounded ? 0 : smoothstep(flat, 4, 12), rl = hypot(R.x, R.z) || 1; // the axle gives the heading: the nose has none in a vertical wheelie
     const hx = lerp(R.z / rl, vel.x / (flat || 1), follow), hz = lerp(-R.x / rl, vel.z / (flat || 1), follow);
     crash += ((bike.crashed ? 1 : 0) - crash) * k(1.6);
+    tilt(bike);
     if (bike.crashed && !snap) yaw += 0.4 * crash * dt; // drift round the wreck
+    else if (wall > 0.5) { if (up.y > 0.3) yaw = atan2(way.x, way.z); } // upside down the way over the ground says nothing
     else if (hypot(hx, hz) > 0.2) {
       // A burnout turn takes the camera along. Only a donut that keeps going, or a spin on one wheel, leaves it on its side, and it swings back behind without whipping.
       const rate = abs(bike.rates.turn), turn = atan2(hx, hz) - yaw;
@@ -102,8 +123,8 @@ export function createCamera() {
     }
     // Hard acceleration leaves the camera behind, braking brings it close. Wheelies and stoppies swing it to the side.
     pull += (clamp(bike.accel * 0.085, -0.75, 1.1) - pull) * k(2.6);
-    const tilt = swings && bike.grounded && !bike.crashed && (bike.wheelie || bike.stoppie) ? smoothstep(abs(bike.pitch), 0.2, 1) * (bike.stoppie ? -0.75 : 0.6) : 0;
-    swing += (tilt - swing) * k(1.7);
+    const lean = swings && bike.grounded && !bike.crashed && (bike.wheelie || bike.stoppie) ? smoothstep(abs(bike.pitch), 0.2, 1) * (bike.stoppie ? -0.75 : 0.6) : 0;
+    swing += (lean - swing) * k(1.7);
     air += ((bike.grounded ? 0 : 1) - air) * k(2.4);
     pace += (min(flat, 35) - pace) * k(2);
     focusY += (pos.y - focusY) * k(9);
@@ -127,18 +148,25 @@ export function createCamera() {
         look.copy(target);
         want = clamp(2 * atan2(2.6, camera.position.distanceTo(target)) * (180 / PI), 14, 62);
       } else {
-        let { orbit = 0, dist, up, ahead, live = 0 } = view;
+        let { orbit = 0, dist, up: high, ahead, live = 0 } = view;
         if (name === 'custom') {
           orbit = custom.orbit;
           dist = custom.dist * cos(custom.tilt);
-          up = 0.15 + custom.dist * sin(custom.tilt);
+          high = 0.15 + custom.dist * sin(custom.tilt);
           ahead = 1.5 * max(0, cos(orbit));
         }
         const swung = swing * live, a = yaw + orbit + swung;
         dist += pace * 0.035 + air * 1.1 + crash * 1.3;
-        camera.position.set(target.x - sin(a) * dist - s * pull, focusY + up + pace * 0.008 + air * 0.35 + crash * 0.7 - abs(swung) * 0.35, target.z - cos(a) * dist - c * pull);
+        camera.position.set(target.x - sin(a) * dist - s * pull, focusY + high + pace * 0.008 + air * 0.35 + crash * 0.7 - abs(swung) * 0.35, target.z - cos(a) * dist - c * pull);
         ahead *= (1 - crash) * (1 - abs(swung) * 0.8);
         look.set(target.x + s * ahead, lerp(focusY, target.y, crash) + 0.2, target.z + c * ahead);
+        if (wall) { // the same place, but seen from the wall
+          const near = 0.85 * dist + pull;
+          side.crossVectors(up, way);
+          spot.copy(target).addScaledVector(way, -cos(orbit) * near).addScaledVector(side, -sin(orbit) * near).addScaledVector(up, min(high, 2.6) + pace * 0.008);
+          camera.position.lerp(spot, wall);
+          look.lerp(spot.copy(target).addScaledVector(way, ahead).addScaledVector(up, 0.2), wall);
+        }
       }
       if (name !== 'trackside') { // a container in between brings the camera closer
         const free = sight(target, camera.position.x, camera.position.y, camera.position.z);
@@ -152,8 +180,12 @@ export function createCamera() {
         need = max(need, focusY + (g - focusY) / i - camera.position.y);
       }
       lift += (min(need, 5) - lift) * k(need > lift ? 14 : 3);
-      camera.position.y = max(camera.position.y + lift, heightAt(camera.position.x, camera.position.z) + 0.3);
-      camera.lookAt(look);
+      camera.position.y = max(camera.position.y + lift * (1 - wall), heightAt(camera.position.x, camera.position.z) + 0.3);
+      if (wall) { // not into the wall either
+        contact(camera.position.x, camera.position.y, camera.position.z, ground);
+        if (ground.d < 0.4) camera.position.addScaledVector(spot.set(ground.x, ground.y, ground.z), 0.4 - ground.d);
+      }
+      camera.lookAt(look, name === 'trackside' ? Y : top.copy(Y).lerp(up, wall));
     }
     camera.fov = fov += (want - fov) * k(6);
     camera.update();
