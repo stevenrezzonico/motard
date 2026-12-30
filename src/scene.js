@@ -8,6 +8,7 @@ import { Vector3 } from './math.js';
 import { fitParts, startParts } from './parts.js';
 import { PROFILES } from './quality.js';
 import { createRenderer } from './renderer.js';
+import { stir } from './rings.js';
 import { createSkids, createWetTracks } from './skids.js';
 import { createSmoke } from './smoke.js';
 import { createSparks } from './sparks.js';
@@ -96,6 +97,7 @@ export function createScene(canvas, cones, model) {
       const seen = head.visible;
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
+      stir(bike, dt);
       if (view.update(bike, head, dt)) jumped = true;
       if (head.visible !== seen) jumped = true; // the helmet camera came or went
       draw(bikeAt.copy(bike.pos), dt, !head.visible);

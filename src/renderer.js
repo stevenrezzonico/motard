@@ -10,6 +10,7 @@ import { BLOCK, FRAME_FLOATS, UNIT, VERTEX_SIZE, finish, linear, program, target
 import { createGrade } from './grade.js';
 import { ENV_POWER, EXPOSURE, FOG, SUN, SUN_COLOR, SUN_POWER, surfaceData } from './look.js';
 import { prepared } from './movers.js';
+import { rings } from './rings.js';
 import { earlyShaders, shadowShaders, surfaceShaders } from './shaders.js';
 import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
@@ -85,6 +86,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
   const frame = new Float32Array(FRAME_FLOATS), lastBones = new Float32Array(bones), NOWHERE = new Float32Array(12);
   frame.set([...SUN.toArray(), 0, ...linear(SUN_COLOR).map((v) => v * SUN_POWER), EXPOSURE, ...linear(FOG), ENV_POWER], 48);
   const frameBuffer = block('Frame', frame, gl.DYNAMIC_DRAW), boneBuffer = block('Bones', bones, gl.DYNAMIC_DRAW), lastBoneBuffer = block('LastBones', lastBones, gl.DYNAMIC_DRAW); // every shader names all of them, so all must be there
+  const ringBuffer = block('Rings', rings, gl.DYNAMIC_DRAW);
   block('Surfaces', surfaceData(), gl.STATIC_DRAW);
 
   // ---- textures: each stays on its own unit for good ----
@@ -203,6 +205,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       const send = (buffer, data) => { gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); };
       send(frameBuffer, frame);
       send(boneBuffer, bones);
+      send(ringBuffer, rings);
       if (quality.hdr) { send(lastBoneBuffer, jump ? bones : straighten(lastBones)); lastBones.set(bones); }
 
       const at = BONE.chassis * 12;

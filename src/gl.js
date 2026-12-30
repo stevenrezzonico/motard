@@ -3,7 +3,7 @@ import { SURFACE_COUNT } from './look.js';
 import { BONE_COUNT } from './bones.js';
 
 /** Fixed places, the same in every program: uniform blocks and texture units. A shader names its samplers like this and needs no more. */
-export const BLOCK = { Frame: 0, Surfaces: 1, Bones: 2, LastBones: 3, Shadows: 4 };
+export const BLOCK = { Frame: 0, Surfaces: 1, Bones: 2, LastBones: 3, Shadows: 4, Rings: 5 };
 export const UNIT = {
   uDetail: 0, uArt: 1, uShadow: 2, uEnv: 3, uClouds: 4,
   uEarly: 6, uDepth: 7, // early.js: normal and motion, depth

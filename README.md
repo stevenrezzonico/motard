@@ -54,7 +54,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
-Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
+Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. Wheels, bike and rider all set rings going on the water. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
 
 And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
 
@@ -84,7 +84,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `sound.js` | engine, tyres, wind and impacts |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |
 | `renderer.js`, `gl.js`, `cells.js`, `movers.js`, `shaders.js`, `look.js`, `ground-look.js`, `livery.js` | drawing: surfaces, materials, colours |
-| `sky.js`, `clouds.js`, `fog.js`, `shadows.js`, `early.js`, `ao.js`, `water.js`, `blur.js`, `bloom.js`, `grade.js` | light: sky, sun shadows, ambient occlusion, puddles, light shafts, motion blur, glow, colour |
+| `sky.js`, `clouds.js`, `fog.js`, `shadows.js`, `early.js`, `ao.js`, `water.js`, `rings.js`, `blur.js`, `bloom.js`, `grade.js` | light: sky, sun shadows, ambient occlusion, puddles and the rings on them, light shafts, motion blur, glow, colour |
 | `textures.js`, `noise.js`, `detail/` | the textures, made at the start |
 | `skids.js`, `marks.js`, `tyre-wear.js`, `smoke.js`, `sparks.js` | what tyres and steel leave behind |
 | `litter.js` | weeds, leaves and stones on the lot, in `ultra` |

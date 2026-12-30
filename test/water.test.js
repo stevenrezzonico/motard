@@ -5,6 +5,7 @@ import { HOLLOWS, wetness } from '../src/detail/puddles.js';
 import { DETAIL } from '../src/look.js';
 import { Matrix4 } from '../src/math.js';
 import { rng } from '../src/noise.js';
+import { rings } from '../src/rings.js';
 import { createDetail } from '../src/textures.js';
 import { WATER_GLSL, createMirror } from '../src/water.js';
 import { CONTAINERS, LOT, SPAWN, STRIPS, heightAt } from '../src/world.js';
@@ -102,4 +103,13 @@ test('the mirror looks up from under the ground, at things turned the other way 
   calls.length = 0; frame[33] = -1;
   mirror.draw(frame, null, () => calls.push(['solids']), () => {});
   assert.equal(calls.length, 0);
+});
+
+test('with rings on the water more of the mirrored picture is drawn, for they look further up and down', () => {
+  let part;
+  const gl = new Proxy({ scissor: (...a) => { part = a; } }, { get: (own, name) => own[name] ?? (/^[A-Z]/.test(name) ? name : () => ({})) }), mirror = createMirror(gl, { mirror: 0.5 }), frame = new Float32Array(64), [x, z] = HOLLOWS[0], f = Math.sqrt(3);
+  frame.set([-f / 1.9, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, x * f / 1.9, -1.8 * f, 0, 20 - z]);
+  mirror.resize(800, 400);
+  const high = (steep) => { rings[3] = steep; mirror.draw(frame, null, () => {}, () => {}); rings[3] = 0; return part[3]; };
+  assert.ok(high(0.1) > high(0) + 20, `${high(0.1)} ${high(0)}`);
 });

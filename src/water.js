@@ -3,6 +3,7 @@ import { FIRST_CONE, bones } from './bones.js';
 import { HOLLOWS } from './detail/puddles.js';
 import { BLOCK, UNIT, linear, target } from './gl.js';
 import { DETAIL } from './look.js';
+import { RINGS_GLSL, rings } from './rings.js';
 import { CONTAINER, CONTAINERS, LOT } from './world.js';
 
 const FAR = 45; // metres to where the mirrored picture has faded into plain sky and boxes: a puddle there is a few pixels high
@@ -22,7 +23,7 @@ function border() {
  * and beyond its reach, there is that and the containers as plain boxes: between their walls a puddle would glow as if it lay in the open.
  */
 export const WATER_GLSL = ({ mirror }) => `
-${mirror ? 'uniform mediump sampler2D uMirror;' : ''}
+${mirror ? 'uniform mediump sampler2D uMirror;' : ''}${RINGS_GLSL}
 void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood) {
   if (abs(world.y) > .02 || max(abs(world.x), abs(world.z)) > ${LOT}.) return;
   float down = uEye.y - world.y, across = distance * 2. * uSize.w * length(uUp.xyz), along = across * distance / down, blur = log2(across * along) * .5; // the metres of ground in a pixel
@@ -33,7 +34,9 @@ void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inou
   flood = smoothstep(-soft, soft, level);
   albedo *= 1. - .5 * damp + .5 * damp * (1. - damp) * (1. - damp); // with a thin rim of dust where it dries
   vec2 drift = uEye.w * vec2(.012, .008), ripple = textureLod(uDetail, vec3(world.xz * .13 + drift, ${DETAIL.puddles}), 3.).gb + textureLod(uDetail, vec3(world.zx * .21 - drift, ${DETAIL.puddles}), 3.).gb - 1.;
-  normal = normalize(mix(mix(normal, vec3(0, 1, 0), damp * .5), vec3(ripple.x, 0, ripple.y) * min(.035, .2 * down / distance) + vec3(0, 1, 0), flood));
+  vec2 tilt = flood > 0. ? ringsAt(world.xz, along) : vec2(0);
+  tilt *= min(1., min(.2, .45 * down / distance) / max(length(tilt), 1e-4)); // steeper, and it would mirror the ground
+  normal = normalize(mix(mix(normal, vec3(0, 1, 0), damp * .5), vec3(ripple.x, 0, ripple.y) * min(.035, .2 * down / distance) + vec3(tilt.x, 1, tilt.y), flood));
   rough = mix(mix(rough, .42, damp), .06, flood);
 }
 vec3 boxes(vec3 normal, vec3 sky) {${CONTAINERS.length ? `
@@ -89,7 +92,7 @@ export function createMirror(gl, { mirror }) {
         if (w1 > 0 !== w2 > 0) show(m, x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.3);
       }
     }
-    for (let k = 0; k < 4; k++) part[k] = Math.max(-1, Math.min(1, part[k] + (k < 2 ? -0.15 : 0.15))); // the ripples look a little further
+    for (let k = 0; k < 4; k++) part[k] = Math.max(-1, Math.min(1, part[k] + (k < 2 ? -1 : 1) * (rings[3] && k % 2 ? 0.4 : 0.15))); // the ripples look a little further, and rings a good deal up and down
     return part[0] < part[2] && part[1] < part[3];
   }
   /** Whether water lies where bike and rider can show in it: that is between them and the eye, seen from above. */
