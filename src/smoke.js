@@ -1,4 +1,4 @@
-// Smoke from a spinning or sliding tyre, and dust. Each puff is one picture of a cloud that turns to the camera; where it goes and how much
+// Smoke from a hot tyre that spins or slides, dust, and the mist over water that a wheel runs through. Each puff is one picture of a cloud that turns to the camera; where it goes and how much
 // of the light the others leave it is worked out here, everything else by the graphics card.
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS, UNIT, program, target } from './gl.js';
@@ -13,7 +13,8 @@ import { ENV_GLSL } from './sky.js';
 const { abs, cos, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
 const LIFE = 4.6; // seconds a puff lasts at most: so many are made in that time as there may be, so none has to go early
 const WIND = new Vector3(0.5, 0, 0.12); // m/s
-const SMOKE = 0, THIN = 1, DUST = 2; // kinds, the rows of TINT
+const HEAT = 8, SKID = 4, COOL = 14, WARM = 0.3; // seconds of rubbing at 1 m/s that make a tyre as hot as it gets (at 4 m/s half of that), how much faster a locked one gets there, always rubbed at the same place, the seconds it stays hot, and the share of that heat at which it begins to smoke
+const SMOKE = 0, THIN = 1, DUST = 2, MIST = 3; // kinds, the rows of TINT
 /** The puffs are drawn so many times smaller than the picture: many lie over each other, and smoke has no sharp edges but those of the things before it. */
 const coarse = ({ hdr, smoke }) => (!hdr ? 5 : smoke > 240 ? 2 : 4), float = (v) => v.toFixed(2);
 const TILE = 192, CLOUDS = 4, HEAP = 64; // the baked picture: pixels a side of one cloud, and how many there are; HEAP: voxels a side of what it shows
@@ -87,7 +88,7 @@ out vec2 vUv, vMore;
 out vec4 vBody;
 out mat3 vOne, vOther; out vec3 vRest;
 flat out vec3 vNear;
-const vec3 TINT[3] = vec3[](vec3(.84, .92, 1), vec3(.6, .76, .98), vec3(.62, .52, .4));
+const vec3 TINT[4] = vec3[](vec3(.84, .92, 1), vec3(.6, .76, .98), vec3(.62, .52, .4), vec3(.8, .9, 1));
 float shade(vec3 p) {
   for (int c = 0; c < ${quality.cascades}; c++) {
     vec3 at = sunPlace(p, c);
@@ -216,7 +217,7 @@ export function createSmoke(gl, quality) {
   const rand = rng(3), some = (k) => (rand() - 0.5) * 2 * k, between = (a, b) => a + (b - a) * rand();
   const puffs = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 1, life: 0, floor: 0, small: 0, grow: 0, dense: 0, rise: 0, turn: 0, spin: 0, cloud: 0, kind: 0, r: 0, thick: 0, sun: 0, sky: 0, far: 0, size: 0, x: 0, y: 0, w: 0, h: 0 }));
   const order = [...puffs], data = new Float32Array(COUNT * 12), bikeAt = new Vector3(), contact = new Vector3(), slip = new Vector3(), nothing = new Float32Array(4);
-  const tyres = ['rear', 'front'].map((name) => ({ name, last: new Vector3(), owed: 0, burn: 0 }));
+  const tyres = ['rear', 'front'].map((name) => ({ name, last: new Vector3(), owed: 0, burn: 0, heat: 0 }));
   const cell = (v, size) => max(0, min(size, floor((v * 0.5 + 0.5) * size)));
   let next = 0, live = 0, wheels = null, packed = 0, looked = 0, owed = 0, nearest = 0;
 
@@ -276,6 +277,13 @@ export function createSmoke(gl, quality) {
     s.v.addScaledVector(vel, 0.12); s.v.x += some(0.7); s.v.y += 0.4 * rand(); s.v.z += some(0.7);
     const small = min(0.7, 0.13 + 1.2 * vel.length() / rate); // no gaps between them when it goes fast
     if (locked) look(s, age, THIN, 2.6, small, 0.4, 0.6 * burn, 0.12); else look(s, age, SMOKE, LIFE, small, 0.55, 3.4 * burn, 0.35);
+  }
+  /** Water beaten to mist behind a wheel at v m/s. */
+  function mist({ n, t, deep }, vel, v) {
+    const s = start(contact.x, contact.y, contact.z);
+    if (!s) return;
+    s.v.copy(vel).multiplyScalar(0.3).addScaledVector(t, -0.12 * v * rand()).addScaledVector(n, 0.12 * v * rand()); s.v.x += some(0.08 * v); s.v.z += some(0.08 * v);
+    look(s, 0, MIST, 0.9, 0.12, 0.6, 0.9 * deep, -0.4);
   }
   function dust({ pos, n }, much) {
     for (let i = (4 + 8 * much) / FEW; i > 0; i--) {
@@ -350,23 +358,27 @@ export function createSmoke(gl, quality) {
       if (bike.wheels !== wheels) { // put back to the start or to its last good place: a clean go
         wheels = bike.wheels; packed = 0;
         for (const s of puffs) s.life = 0;
-        for (const tyre of tyres) tyre.burn = 0;
+        for (const tyre of tyres) tyre.burn = tyre.heat = 0;
       }
       for (const s of puffs) if (s.age < s.life) move(s, dt);
       for (const tyre of tyres) {
         const wheel = wheels[tyre.name], { t, n } = wheel, along = vel.dot(t);
-        const burn = wheel.grounded ? wheel.slip * smoothstep(max(abs(wheel.speed), abs(along)), 0.5, 5) * min(1, wheel.N / 5) : 0;
+        const rub = wheel.grounded && !wheel.wet ? wheel.slip * smoothstep(max(abs(wheel.speed), abs(along)), 0.5, 5) * min(1, wheel.N / 5) : 0, locked = along > 1.5 && wheel.speed < along * 0.9;
+        slip.copy(vel).addScaledVector(n, -vel.dot(n)).addScaledVector(t, -wheel.speed);
+        tyre.heat = min(1, tyre.heat * exp(-dt * (1 / COOL + 3 * wheel.wet)) + sqrt(rub * slip.length()) * (locked ? SKID : 1) / HEAT * dt); // water cools it at once
+        const burn = rub * smoothstep(tyre.heat, WARM, 1);
         contact.copy(wheel.pos).addScaledVector(n, -WHEEL_RADIUS);
         if (!tyre.burn) tyre.last.copy(contact);
         if (burn > 0.02) {
-          const rate = RATE * smoothstep(burn, 0, 0.3), locked = along > 1.5 && wheel.speed < along * 0.9;
-          slip.copy(vel).addScaledVector(n, -vel.dot(n)).addScaledVector(t, -wheel.speed);
+          const rate = RATE * smoothstep(burn, 0, 0.3);
           for (tyre.owed += rate * dt; tyre.owed >= 1;) { tyre.owed--; const age = tyre.owed / rate; burnOff(wheel, vel, burn ** 0.8, locked, tyre.last, age / dt, age, rate); }
         }
+        const v = max(abs(wheel.speed), vel.length());
+        if (wheel.deep > 0.1) for (tyre.owed += 60 / FEW * smoothstep(v, 3, 14) * dt; tyre.owed >= 1; tyre.owed--) mist(wheel, vel, v);
         tyre.burn = burn;
         tyre.last.copy(contact);
       }
-      if (sim.packed > packed) for (const { name } of tyres) if (wheels[name].grounded) dust(wheels[name], sim.packed / TUNING.packTime);
+      if (sim.packed > packed) for (const { name } of tyres) if (wheels[name].grounded && !wheels[name].wet) dust(wheels[name], sim.packed / TUNING.packTime);
       packed = sim.packed;
       for (owed += COUNT * 8 * dt; owed >= 1; owed--) { // each of them eight times a second
         const s = puffs[looked = (looked + 1) % COUNT];

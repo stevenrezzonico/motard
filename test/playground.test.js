@@ -6,6 +6,7 @@ import { VERTEX_SIZE } from '../src/gl.js';
 import { addGround } from '../src/ground.js';
 import { addHorizon } from '../src/horizon.js';
 import { addLines } from '../src/lines.js';
+import { addLogs } from '../src/logs.js';
 import { SURFACE } from '../src/look.js';
 import { Strips } from '../src/marks.js';
 import { addPark } from '../src/park-look.js';
@@ -13,7 +14,7 @@ import { DECK, HOLES, outline } from '../src/park.js';
 import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
-import { contact, heightAt, LOT } from '../src/world.js';
+import { contact, heightAt, LOT, LOW } from '../src/world.js';
 
 /** A part of the world as triangles. */
 function read(add, quality = PROFILES.high, g = Builder().casts(false)) {
@@ -101,7 +102,7 @@ test('the estate stands clear of the lot, the right way out', () => {
 });
 
 test('the marks on the ground are old, and cheap', () => {
-  for (const [name, most] of [['fast', 15000], ['ultra', 40000]]) {
+  for (const [name, most] of [['fast', 16500], ['ultra', 40000]]) {
     const { triangles, info } = read(addLines, PROFILES[name], Strips());
     assert.ok(triangles.length < most, `${name}: ${triangles.length} triangles`);
     for (const { ids } of triangles) for (let k = 20; k < 23; k++) assert.ok(info(ids[0], k) < 206, 'paint is brighter than old road paint'); // 0.6 of the light
@@ -109,9 +110,19 @@ test('the marks on the ground are old, and cheap', () => {
 });
 
 test('the whole world stays within the budget of each profile', () => {
-  for (const [name, most, casting] of [['fast', 160000, 90000], ['ultra', 480000, 220000]]) {
+  for (const [name, most, casting] of [['fast', 165000, 90000], ['ultra', 500000, 225000]]) {
     const { triangles } = read(addPlayground, PROFILES[name]), casters = triangles.filter((t) => t.casts).length;
     assert.ok(triangles.length < most && casters < casting, `${name}: ${triangles.length} triangles, ${casters} casting`);
     assert.ok(triangles.every((t) => t.points.every((p) => p.every(Number.isFinite))));
+  }
+});
+
+test('logs, kerbs and tyres are as high and as wide as the tyres feel them', () => {
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const points = read(addLogs, quality).triangles.flatMap((t) => t.points);
+    for (const b of LOW) {
+      const own = points.filter(([, , z]) => Math.abs(z - b.z) < 1), top = Math.max(...own.map((p) => p[1])), wide = Math.max(...own.map((p) => Math.abs(p[0] - b.x)));
+      assert.ok(Math.abs(top - b.h) < 0.012 && Math.min(...own.map((p) => p[1])) > -0.01 && wide > b.halfV - 0.35 && wide < b.halfV + 0.1, `${b.kind} at ${b.z}: ${top} high, ${wide} wide`);
+    }
   }
 });

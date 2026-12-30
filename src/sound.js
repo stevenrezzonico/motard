@@ -13,13 +13,14 @@ export function soundOf(bike, clock, gear = bike.gear) {
   const { rpm, sim, vel, pos, crashed, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
   const cut = sim.shift > 0 || (rpm > 1.02 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
-  const skid = (wheel) => (wheel.grounded && !crashed ? wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
+  const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
+  const wash = (wheel) => wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16); // the water it throws
   const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && contact(pos.x, pos.y, pos.z, under).d < 1.2;
   return {
     engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
     pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
     skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
-    roll: rolling, wind: min(1, (speed / 36) ** 2),
+    roll: rolling, wash: crashed ? 0 : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
     scrape: bike.scrape ? min(1, 0.35 + speed / 12) : flat ? 0.8 * smoothstep(speed, 0.5, 9) : 0,
   };
 }
@@ -62,6 +63,7 @@ function createVoices(ctx, out) {
   for (const { node } of tones) slow.connect(gain(60, node.detune));
   noise.connect(filter('bandpass', 1500, 0.8, gain(0.55, skid)));
   const roll = gain(0, all), hum = filter('lowpass', 200, 0.4, roll), wind = gain(0, all), air = filter('bandpass', 500, 0.5, wind); noise.connect(hum); noise.connect(air);
+  const wash = gain(0, all); noise.connect(filter('bandpass', 1900, 0.35, wash));
   // plastic and steel on the road
   const scrape = gain(0, all), grit = gain(0.6, scrape); slow.connect(gain(0.9, grit.gain));
   for (const [frequency, Q] of [[1750, 5], [2900, 9], [4300, 8]]) noise.connect(filter('bandpass', frequency, Q, grit));
@@ -82,6 +84,7 @@ function createVoices(ctx, out) {
       glide(tone.frequency, 650 + 900 * min(1, s.fire / 92) + 5200 * s.load, t); glide(rushing.gain, 0.25 + 0.9 * s.load, t); glide(drive.gain, 0.55 + 0.75 * s.load, t);
       glide(skid.gain, 0.3 * s.skid, t, 0.05); for (const { tune, node } of tones) glide(node.frequency, s.whine * tune, t, 0.06); glide(howl.frequency, s.whine * 1.6, t, 0.06);
       glide(roll.gain, 0.45 * s.roll, t); glide(hum.frequency, 120 + 420 * s.roll, t);
+      glide(wash.gain, 0.5 * s.wash, t, 0.05);
       glide(wind.gain, 0.4 * s.wind, t, 0.1); glide(air.frequency, 320 + 600 * s.wind, t, 0.1);
       glide(scrape.gain, 1.1 * s.scrape, t, 0.02);
     },

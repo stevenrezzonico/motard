@@ -1,4 +1,4 @@
-// The stunt park: bowl, banked wall, loop, corkscrew, full pipe and the void, as data plus exact contact queries like those of world.js.
+// The stunt park: bowl, pool, banked wall, loop, corkscrew, full pipe and the void, as data plus exact contact queries like those of world.js.
 // No DOM, no rendering. Every piece is a side profile (u forward, y up) of straight and curved parts, pulled sideways along a line or round a circle.
 // `thin` pieces are shells, ridden on the side the profile curves to; the others stand on the ground or line a hole in it.
 import { clamp, hypot } from './math.js';
@@ -65,7 +65,22 @@ const bowl = () => {
 };
 
 /** How far the ground is cut back round each hole: a bowl has a deck of concrete there, the void a kerb. */
-export const DECK = { bowl: 1.2, void: 0.3 };
+export const DECK = { bowl: 1.2, pool: 1.2, void: 0.3 };
+
+/**
+ * The skate pool, shaped like a keyhole: a deep round end, and a shallow one with two corners that the floor slopes up to.
+ * Its wall is one bend all round, of radius R from the floor up to the edge; so the deeper the floor, the steeper the edge.
+ */
+export const POOL = { R: 4.2, x0: -134, x1: -121, deep: 3.3, shallow: 1.7, on: { name: 'pool' } };
+const floor = { depth: 0, slope: 0 };
+/** How deep the floor of the pool lies at x, and how fast that grows with x. The result is used again by the next call. */
+export function poolFloor(x) {
+  const { x0, x1, deep, shallow } = POOL, t = clamp((x - x0) / (x1 - x0), 0, 1);
+  floor.depth = deep + (shallow - deep) * t * t * (3 - 2 * t); floor.slope = (shallow - deep) * 6 * t * (1 - t) / (x1 - x0);
+  return floor;
+}
+/** How far from the edge the wall reaches the floor. */
+export const poolFoot = (depth) => sqrt(POOL.R ** 2 - (POOL.R - depth) ** 2);
 
 const LOOP_AT = { x: -80, z: -20 }, LOOP = { R: 5, lead: 13, up: 40 * DEG, width: 4, slope: 0.16 };
 const CORK = { x: -52, z: 76, R: 5, lead: 44, width: 6 };
@@ -91,7 +106,7 @@ export const POSTS = [[-80.5, -9.2, 7], [-76.6, -9.2, 7], [-76.9, -20.6, 7], [-7
 /** Where one rides in: [x, z, yaw, width of the lane, what is written on it]. */
 export const LANES = [
   [LOOP_AT.x, LOOP_AT.z, 0, LOOP.width, 'LOOP'], [CORK.x, CORK.z, PI / 2 + atan2(TAU * CORK.R, CORK.lead), 4, 'TWIST'],
-  [VOID.x1, -88, -PI / 2, 3, 'VOID'], [VOID.x1, -95, -PI / 2, 5, 'VOID'], [80, -68, PI, 3, 'PIPE'], [80, -96, 0, 3, ''],
+  [VOID.x1, -88, -PI / 2, 3, 'VOID'], [VOID.x1, -95, -PI / 2, 5, 'VOID'], [80, -68, PI, 3, 'PIPE'], [80, -96, 0, 3, ''], [-26, -72.5, 0, 4.4, 'LOGS'], [-110.5, 54, -PI / 2, 5, 'POOL'], [-34, -143, PI / 2, 6, 'BIG AIR'], [-62, -64, PI / 2, 8, 'VERT'],
 ];
 
 /** Calls visit(x, z) for points all over a piece, 1.5 m apart or less, as seen from above. */
@@ -107,12 +122,20 @@ export function spread(p, visit) {
 
 // ---- holes in the ground ----
 const edge = (x0, z0, x1, z1) => { const l = hypot(x1 - x0, z1 - z0), tx = (x1 - x0) / l, tz = (z1 - z0) / l; return { x: x0, z: z0, tx, tz, l, nx: tz, nz: -tx }; }; // the hole lies to the left of the way from the first point to the second
-const bend = (x, z, r, out, yaw, half) => ({ x, z, r, out, yaw, half }); // out 1: the hole lies round the middle; -1: outside the circle
-/** outline: straight and round edges; floor: how deep it is; cliff: its sides are upright walls. */
+const bend = (x, z, r, out, yaw, half, wide = r) => ({ x, z, r, out, yaw, half, wide }); // out 1: the hole lies round the middle; -1: outside the circle. wide: as many points as on a circle of this radius, for a wall that spreads out below
+/** outline: straight and round edges, one after the other; floor: how deep it is; cliff: its sides are upright walls. */
 export const HOLES = [
   { name: 'bowl', floor: -deep, cliff: false, outline: (() => {
     const { x, z, round: r, apart, bulge } = BOWL, half = (PI + turnAt) / 2;
-    return [bend(x, z + apart, r, 1, turnAt / 2, half), bend(x, z - apart, r, 1, PI - turnAt / 2, half), edge(x - r, z - apart, x - r, z + apart), bend(x + bulgeX, z, bulge, -1, -PI / 2, turnAt)];
+    return [bend(x, z + apart, r, 1, turnAt / 2, half), bend(x + bulgeX, z, bulge, -1, -PI / 2, turnAt), bend(x, z - apart, r, 1, PI - turnAt / 2, half), edge(x - r, z - apart, x - r, z + apart)];
+  })() },
+  { name: 'pool', floor: -POOL.deep, cliff: false, outline: (() => { // a circle of 12 m, a neck 15 m wide with a hip of 5 m on either side where the two meet, and corners of 6 m
+    const x = -137, z = 54, r = 12, half = 7.5, hip = 5, end = -112, corner = 6, hx = x + sqrt((r + hip) ** 2 - (half + hip) ** 2), turn = atan2(hx - x, half + hip);
+    return [
+      bend(x, z, r, 1, -PI / 2, PI / 2 + turn), bend(hx, z + half + hip, hip, -1, PI + turn / 2, turn / 2, 9), edge(hx, z + half, end - corner, z + half),
+      bend(end - corner, z + half - corner, corner, 1, PI / 4, PI / 4), edge(end, z + half - corner, end, z - half + corner), bend(end - corner, z - half + corner, corner, 1, PI * 3 / 4, PI / 4),
+      edge(end - corner, z - half, hx, z - half), bend(hx, z - half - hip, hip, -1, -turn / 2, turn / 2, 9),
+    ];
   })() },
   ...VOID.pits.map(([z0, z1]) => ({ name: 'void', floor: -VOID.depth, cliff: true, outline: [[VOID.x0, z0], [VOID.x0, z1], [VOID.x1, z1], [VOID.x1, z0]].map(([x, z], i, all) => edge(x, z, ...all[(i + 1) % 4])) })),
 ];
@@ -126,20 +149,17 @@ for (const h of HOLES) { // the box round it
  * Points on a round part lie `step` metres apart or less, and those on a straight one if it is a cliff.
  */
 export function outline({ outline: edges, cliff }, grow = 0, step = 0.85) {
-  const ring = [], straight = (e, before) => { // without its last point
-    for (let k = 0, n = Math.ceil(e.l / step); k < n; k++) {
-      const turn = before && !k ? before : { nx: 0, nz: 0 }, nx = -e.nx - turn.nx, nz = -e.nz - turn.nz; // a corner moves both ways
-      ring.push([e.x + e.tx * e.l * k / n + nx * grow, e.z + e.tz * e.l * k / n + nz * grow, nx, nz]);
-    }
-  };
-  if (cliff) edges.forEach((e, i) => straight(e, edges.at(i - 1)));
-  else { // the bowl: round one end, back along the bulge, round the other, and along its straight side
-    for (const e of [edges[0], edges[3], edges[1]]) for (let k = +(e !== edges[0]), n = Math.ceil(2 * e.half * e.r / step); k <= n; k++) { // where two parts meet there is one point
+  const ring = []; // of each part all points but the last, which is the first of the next
+  edges.forEach((e, i) => {
+    if (e.r) for (let k = 0, n = Math.ceil(2 * e.half * e.wide / step); k < n; k++) {
       const a = e.yaw + e.half * (2 * k / n - 1) * e.out, nx = e.out * sin(a), nz = e.out * cos(a), r = e.r + e.out * grow;
       ring.push([e.x + sin(a) * r, e.z + cos(a) * r, nx, nz]);
     }
-    ring.pop(); straight(edges[2]);
-  }
+    else for (let k = 0, n = Math.ceil(e.l / step); k < n; k++) {
+      const turn = cliff && !k ? edges.at(i - 1) : { nx: 0, nz: 0 }, nx = -e.nx - turn.nx, nz = -e.nz - turn.nz; // a corner moves both ways
+      ring.push([e.x + e.tx * e.l * k / n + nx * grow, e.z + e.tz * e.l * k / n + nz * grow, nx, nz]);
+    }
+  });
   return ring;
 }
 const rim = { d: -Infinity, x: 0, z: 0 };
@@ -206,12 +226,30 @@ function top(p) {
   return p.y1;
 }
 
+/** The nearest place on the wall or the floor of the pool to a point d metres inside its edge; (ix, iz): the way inwards. */
+function basin(x, y, d, ix, iz, out) {
+  const { R } = POOL, { depth, slope } = poolFloor(x), rise = R - depth, foot = poolFoot(depth), a = foot - d, b = rise - y;
+  out.on = POOL.on;
+  if (a > 0) {
+    if (a * rise > b * foot) { // beyond the end of the bend: the edge itself
+      const gap = hypot(d, y) || 1e-9;
+      out.d = gap; out.x = ix * d / gap; out.y = y / gap; out.z = iz * d / gap;
+      return;
+    }
+    const far = hypot(a, b) || 1e-9, across = a / far, up = b / far, tilt = slope * (up - across * rise / foot); // the bend moves with the floor
+    out.x = across * ix + tilt; out.y = up; out.z = across * iz;
+    const long = hypot(hypot(out.x, up), out.z);
+    out.d = (R - far) / long; out.x /= long; out.y /= long; out.z /= long;
+  } else { const l = hypot(1, slope); out.d = (y + depth) / l; out.x = slope / l; out.y = 1 / l; out.z = 0; }
+}
+
 /** Goes on where `contact` of world.js ends: out holds the nearest surface so far, `best` metres away. Adds out.on, the piece. */
 export function parkContact({ holes, pieces }, x, y, z, out, best) {
   for (const h of holes) {
     if (x < h.x0 || x > h.x1 || z < h.z0 || z > h.z1) continue;
     const { d, x: ix, z: iz } = inside(h, x, z);
     if (d <= 0) continue;
+    if (h.name === 'pool') { basin(x, y, d, ix, iz, out); return out; }
     out.d = y - h.floor; out.x = 0; out.y = 1; out.z = 0; best = abs(out.d); // the ground is gone; what is left of it is its edge
     const gap = hypot(d, y);
     if (y > 0.05 * gap && gap < best) { best = out.d = gap; out.x = ix * d / gap; out.y = y / gap; out.z = iz * d / gap; }
@@ -242,7 +280,12 @@ export function parkContact({ holes, pieces }, x, y, z, out, best) {
 
 /** Top of what stands at (x, z), or the floor of the hole there; h: what world.js found. Shells overhead do not count. */
 export function parkHeight({ holes, pieces }, x, z, h) {
-  for (const hole of holes) if (inside(hole, x, z).d > 0) h = hole.floor;
+  for (const hole of holes) {
+    const { d } = inside(hole, x, z);
+    if (d <= 0) continue;
+    h = hole.floor;
+    if (hole.name === 'pool') { const { depth } = poolFloor(x); h = POOL.R - depth - sqrt(POOL.R ** 2 - max(0, poolFoot(depth) - d) ** 2); }
+  }
   for (const p of pieces) if (!p.thin) { place(p, x, z); h = max(h, top(p)); }
   return h;
 }

@@ -1,4 +1,4 @@
-// Puddles: where water stands on the asphalt, how it changes the surface, and the picture mirrored in it. Looks only: the tyres do not feel them.
+// Puddles: where water stands on the asphalt, how it changes the surface, and the picture mirrored in it. The tyres feel them through wetness() in detail/puddles.js.
 import { FIRST_CONE, bones } from './bones.js';
 import { HOLLOWS } from './detail/puddles.js';
 import { BLOCK, UNIT, linear, target } from './gl.js';

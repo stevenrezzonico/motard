@@ -54,6 +54,11 @@ test('a locked rear wheel draws one even stripe as wide as its tyre, as long at 
   assert.ok(slow > 15 && Math.abs(slow - fast) < 0.4, `${slow} ${fast}`);
 });
 
+test('a wet tyre leaves no rubber', () => {
+  const s = start(); s.roll(0, { x: 103.5, z: -61, yaw: 0 }); s.ride({ frontBrake: 1, throttle: 1 }, 2);
+  assert.ok(s.bike.wheels.rear.slip > 0.5 && s.pieces.size === 0, `${s.pieces.size}`);
+});
+
 test('a drift draws a long arc, wider than a straight skid', () => {
   const s = start(); s.roll(16); s.ride({ rearBrake: 1, steer: 0.4 }, 1.6);
   const list = s.dark();

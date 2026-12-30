@@ -50,6 +50,13 @@ export const FEATURES = [
   ...[[-95, 6, 1.4, 1.5, 9], [-107.5, 9, 2.6, 3, 15]].map(([z, width, height, flat, slope]) => turned(PI / 2, feature('landing', VOID.x0 - 0.5 - flat - slope, z, width, seg(0, 0, slope, height), [flat, height]))),
   feature('pad', -88, 98, 2, seg(0, 0, 0.8, 0.1), [40, 0.1], [0.8, 0]),
   feature('pad', -82, 98, 1.2, seg(0, 0, 0.8, 0.1), [40, 0.1], [0.8, 0]),
+  // far south, the big air: over the hill and down its steep side, off the big kicker, across 16 m of nothing, and up the tall quarter-pipe
+  turned(-PI / 2, feature('hill', 2, -143, 9, arc(24, 38 * DEG), [5, 24 * (1 - cos(38 * DEG))], [16, 0])),
+  turned(PI / 2, feature('kicker', 18, -143, 6, arc(11, 42 * DEG))),
+  turned(-PI / 2, feature('landing', 18 + 11 * sin(42 * DEG) + 16 + 2 + 12, -143, 9, seg(0, 0, 12, 3), [2, 3])),
+  turned(PI / 2, feature('quarterpipe', 76, -143, 12, arc(6, 70 * DEG), [4, 6 * (1 - cos(70 * DEG))], [9, 0])),
+  // and south-west of the start two ramps that face each other, a half-pipe
+  ...[1, -1].map((s) => turned(s > 0 ? 0 : PI, feature('quarterpipe', -52, -64 + 6 * s, 20, arc(4.8, 70 * DEG), [3, 4.8 * (1 - cos(70 * DEG))], [7, 0]))),
 ];
 
 /** Painted circles for cornering and drifting; the two in the north touch, for figures of eight. */
@@ -106,6 +113,12 @@ TRACK.line.forEach((p, i) => { // and walls of them outside the tight corners of
   }
 });
 
+/** Low things to ride over, all lower than half a wheel: h high, halfU deep along their yaw and halfV wide. A row of them leads to the tabletop. */
+export const LOW = [
+  ['kerb', -70, 0.12, 0.3], ['sleepers', -65.5, 0.16, 0.52], ['log', -61, 0.2, 0.06], ['tyres', -56.5, TIRE.width, 0.5], ['log', -52, 0.28, 0.06], ['kerb', -47.5, 0.24, 0.4], ['log', -43, 0.3, 0.06],
+].map(([kind, z, h, deep]) => ({ kind, x: -26, z, yaw: 0, sin: 0, cos: 1, h, halfU: deep / 2, halfV: 2.4 }));
+const WRAP = 0.36, BITE = 0.3; // a tyre wraps round an edge: it starts to climb this many metres before it, and the edge holds it back with this share of what a hard wheel would feel
+
 /** Shipping containers in the north-east: solid boxes `y` above the ground. `yaw` 0 lies along z. */
 export const CONTAINER = { width: 2.44, height: 2.6 };
 const container = (x, z, yaw, length, color, floor = 0) => ({ x, z, yaw, sin: sin(yaw), cos: cos(yaw), length, color, y: floor * CONTAINER.height, halfU: length / 2, halfV: CONTAINER.width / 2, top: (floor + 1) * CONTAINER.height, reach: length / 2 + CONTAINER.width });
@@ -136,21 +149,22 @@ export const SPAWN = { x: 0, z: -66, yaw: 0 };
 const CELL = 4, SIDE = 2 * LOT / CELL, REACH = 0.6, cells = new Array(SIDE * SIDE).fill(null);
 const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity }))];
 const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, z, n: high / TIRE.width }))]; // a post is as thick as a tire
-const ALL = { features: FEATURES, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
+const ALL = { features: FEATURES, low: LOW, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
 const cell = (v) => Math.floor((v + LOT) / CELL), around = (x, z) => (abs(x) < EDGE && abs(z) < EDGE ? cells[cell(x) * SIDE + cell(z)] : ALL);
 function list(kind, item, x, z, halfX, halfZ) {
-  for (let i = max(0, cell(x - halfX)); i <= min(SIDE - 1, cell(x + halfX)); i++) for (let j = max(0, cell(z - halfZ)); j <= min(SIDE - 1, cell(z + halfZ)); j++) (cells[i * SIDE + j] ??= { features: [], blocks: [], stacks: [], park: null })[kind].push(item);
+  for (let i = max(0, cell(x - halfX)); i <= min(SIDE - 1, cell(x + halfX)); i++) for (let j = max(0, cell(z - halfZ)); j <= min(SIDE - 1, cell(z + halfZ)); j++) (cells[i * SIDE + j] ??= { features: [], low: [], blocks: [], stacks: [], park: null })[kind].push(item);
 }
 for (const f of FEATURES) {
   const { x, z, sin: s, cos: c, width, length } = f, u = length / 2 + 1.6, v = width / 2 + REACH + 0.1;
   list('features', f, x + s * length / 2, z + c * length / 2, abs(s) * u + abs(c) * v, abs(c) * u + abs(s) * v);
 }
+for (const b of LOW) list('low', b, b.x, b.z, b.halfV + 1, b.halfV + 1);
 for (const b of BLOCKS) list('blocks', b, b.x, b.z, b.reach + 0.1, b.reach + 0.1);
 for (const t of ROUND) list('stacks', t, t.x, t.z, 1, 1);
 /** Every square the park reaches into. */
 function mark(kind, item, x, z) {
   for (const dx of [-1.6, 1.6]) for (const dz of [-1.6, 1.6]) {
-    const here = cells[cell(x + dx) * SIDE + cell(z + dz)] ??= { features: [], blocks: [], stacks: [], park: null }, { [kind]: items } = here.park ??= { holes: [], pieces: [] };
+    const here = cells[cell(x + dx) * SIDE + cell(z + dz)] ??= { features: [], low: [], blocks: [], stacks: [], park: null }, { [kind]: items } = here.park ??= { holes: [], pieces: [] };
     if (!items.includes(item)) items.push(item);
   }
 }
@@ -173,6 +187,14 @@ export function contact(x, y, z, out) {
   const near = around(x, z);
   if (!near) return out;
   let best = abs(y);
+  for (const b of near.low) {
+    const dx = x - b.x, dz = z - b.z, s = b.sin, c = b.cos, u = dx * s + dz * c, v = dx * c - dz * s;
+    const eu = u - clamp(u, -b.halfU, b.halfU), ev = v - clamp(v, -b.halfV, b.halfV), far = hypot(eu, ev);
+    if (far >= WRAP) continue;
+    const t = 1 - far / WRAP, k = far && BITE * 6 * b.h * t * (1 - t) / (WRAP * far), n = 1 / hypot(1, k * far);
+    out.d = y - b.h * t * t * (3 - 2 * t); best = abs(out.d);
+    out.x = k * (eu * s + ev * c) * n; out.y = n; out.z = k * (eu * c - ev * s) * n;
+  }
   for (const f of near.features) {
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;
     const u = dx * s + dz * c, v = dx * c - dz * s;
@@ -208,6 +230,7 @@ export function contact(x, y, z, out) {
 export function heightAt(x, z) {
   const near = around(x, z);
   let h = 0;
+  if (near) for (const b of near.low) { const dx = x - b.x, dz = z - b.z; if (abs(dx * b.sin + dz * b.cos) <= b.halfU && abs(dx * b.cos - dz * b.sin) <= b.halfV) h = b.h; }
   if (near) for (const f of near.features) {
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;
     if (abs(dx * c - dz * s) <= f.width / 2) h = max(h, profileHeight(f, dx * s + dz * c));

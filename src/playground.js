@@ -5,12 +5,13 @@ import { addBuildings } from './buildings.js';
 import { addContainers } from './containers.js';
 import { addGround } from './ground.js';
 import { addHorizon } from './horizon.js';
+import { addLogs } from './logs.js';
 import { addPark } from './park-look.js';
 import { addRamps } from './ramps.js';
 import { addStands } from './stands.js';
 import { addTrees } from './trees.js';
 
-const PARTS = [addGround, addHorizon, addBuildings, addTrees, addStands, addRamps, addPark, addBarriers, addContainers];
+const PARTS = [addGround, addHorizon, addBuildings, addTrees, addStands, addRamps, addPark, addLogs, addBarriers, addContainers];
 
 /** quality: a row of quality.js; its `fine` says how much small stuff is worth building. from, to: only these parts. */
 export function addPlayground(g, quality, from = 0, to = PARTS.length) {

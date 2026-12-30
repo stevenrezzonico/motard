@@ -71,6 +71,24 @@ test('on the walls and over the pits of the stunt park they fly from where the t
   }
 });
 
+test('a wheel in water throws drops, the faster the more, none of them burning; they fall back in', () => {
+  const drops = (speed, deep) => {
+    const { bike, sparks, calls, ride } = start();
+    ride(1 / 60, speed, 60, false); bike.pos.y = 0.65; bike.F.set(0, 0, 1); bike.U.set(0, 1, 0);
+    for (const [name, z] of [['front', 0.74], ['rear', -0.74]]) { const w = bike.wheels[name]; w.pos.set(0, 0.31, z); w.n.set(0, 1, 0); w.t.set(0, 0, 1); w.speed = speed; w.deep = deep; }
+    const show = () => { sparks.update(bike, 1 / 60); calls.length = 0; sparks.draw(); sparks.late(); return sent(calls); };
+    let list; for (let i = 0; i < 30; i++) list = show();
+    for (const w of Object.values(bike.wheels)) w.deep = 0;
+    for (let i = 0; i < 60; i++) show();
+    assert.deepEqual(show(), []);
+    return list;
+  };
+  const slow = drops(5, 1), fast = drops(16, 1);
+  assert.ok(slow.length > 10 && fast.length > 3 * slow.length && fast.length < 900, `${slow.length} ${fast.length}`);
+  for (const s of fast) assert.ok(s[8] < 0 && s[1] >= 0, `${s}`);
+  assert.equal(drops(16, 0).length, 0);
+});
+
 test('there is room for all of them at full speed: none goes out before its time', () => {
   const { ride, room } = start();
   for (let i = 0; i < 180; i++) { const { length } = sent(ride(1 / 60, 15)); assert.ok(length < room, `${length} of ${room}`); }

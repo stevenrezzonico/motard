@@ -86,3 +86,9 @@ test('silent until the player acts, then every value is a number; mute is rememb
   quiet.setVolume(0); quiet.update(b, cones, [], 1 / 60);
   assert.equal(made[1].out.gain.value, 0, 'set before there is any sound');
 });
+
+test('a wet tyre hisses through the water instead of howling', () => {
+  const slide = (wet) => { const b = bike(); Object.assign(b.wheels.rear, { grounded: true, slip: 1, speed: 14, wet, deep: wet }); b.vel.z = 14; return soundOf(b, 0); };
+  assert.ok(slide(0).skid > 0.9 && slide(0).wash === 0);
+  assert.ok(slide(1).skid === 0 && slide(1).wash > 0.5);
+});

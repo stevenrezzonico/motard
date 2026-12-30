@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FIRST_CONE, bones } from '../src/bones.js';
-import { HOLLOWS } from '../src/detail/puddles.js';
+import { HOLLOWS, wetness } from '../src/detail/puddles.js';
 import { DETAIL } from '../src/look.js';
 import { Matrix4 } from '../src/math.js';
 import { rng } from '../src/noise.js';
@@ -9,11 +9,14 @@ import { createDetail } from '../src/textures.js';
 import { WATER_GLSL, createMirror } from '../src/water.js';
 import { CONTAINERS, LOT, SPAWN, STRIP, heightAt } from '../src/world.js';
 
+const { abs } = Math;
+
 test('puddles cover a few per cent of the lot, and neither the start box nor the wheelie strip', () => {
   const { size, data } = createDetail(), from = DETAIL.puddles * size * size * 4;
   let wet = 0, damp = 0;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const x = (i + 0.5) / size * 2 * LOT - LOT, z = (j + 0.5) / size * 2 * LOT - LOT, level = data[from + (j * size + i) * 4] / 255 * 2.318 - 1.164; // as soak() reads it
+    if (abs(level) < 0.9) assert.ok(abs(wetness(x, z) - level) < 0.03, `the tyres feel ${wetness(x, z)} where ${level} is drawn, at ${x}, ${z}`);
     if (level < -0.6) continue;
     damp++; wet += level > 0;
     assert.ok(Math.hypot(x - SPAWN.x, z - SPAWN.z) > 3, 'in the start box');

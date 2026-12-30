@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike, stepCones, SUSPENSION_TRAVEL, TUNING } from '../src/physics.js';
-import { createCones, heightAt, LOT } from '../src/world.js';
+import { createCones, FEATURES, heightAt, LOT } from '../src/world.js';
 import { createInputState, mapInput } from '../src/input.js';
 
 const DT = 1 / 120;
@@ -515,6 +515,7 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 });
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
+  const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0 }; // some of them run through puddles, which were only looks then
   // Numbers from the version on three.js. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
@@ -535,8 +536,20 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
     if (at) resetBike(bike, at);
     bike.vel.set(Math.sin(at?.yaw ?? 0) * speed, 0, Math.cos(at?.yaw ?? 0) * speed);
     bike.speed = bike.sim.wheelSpeed = speed;
-    for (let i = 0, t = 0; i < seconds * 120; i++, t += DT) stepBike(bike, control(t), DT);
+    for (let i = 0, t = 0; i < seconds * 120; i++, t += DT) stepBike(bike, control(t), DT, DRY);
     assert.equal(bike.crashed, crashed);
     [...bike.pos.toArray(), ...bike.quat.toArray(), bike.speed, bike.rpm].forEach((v, i) => assert.ok(Math.abs(v - end[i]) < 1e-8, `number ${i}: ${v}, not ${end[i]}`));
   }
+});
+
+test('water: the brakes take longer, a lean that holds on the dry goes down, and a pad over a puddle keeps the tyres dry', () => {
+  const WET = { x: 103.5, z: -61, yaw: 0 }, DRY = { x: -50, z: -122, yaw: Math.PI / 2 };
+  const slide = (at, control, seconds, speed) => ride(seconds, control, { speed, at, each: (b) => { b.pos.x = at.x; b.pos.z = at.z; } }).bike; // held over one place, for no puddle is long enough
+  const [dry, wet] = [DRY, WET].map((at) => slide(at, () => ({ rearBrake: 1 }), 1, 16).speed);
+  assert.ok(16 - wet < 0.85 * (16 - dry), `${dry} m/s left on the dry, ${wet} in water`);
+  assert.equal(slide(DRY, () => ({ steer: 1, throttle: 0.2 }), 2, 12).crashed, null);
+  assert.equal(slide(WET, () => ({ steer: 1, throttle: 0.2 }), 2, 12).crashed, 'lowside');
+  assert.equal(slide(WET, () => ({ steer: 0.3, throttle: 0.2 }), 2, 12).crashed, null);
+  const pad = FEATURES.find((f) => f.type === 'pad' && f.width === 3), { bike } = ride(0.5, () => ({}), { speed: 5, at: { x: pad.x, z: pad.z + 10, yaw: 0 }, each: (b) => assert.equal(b.wheels.rear.wet, 0) });
+  assert.equal(bike.crashed, null);
 });

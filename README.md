@@ -28,23 +28,28 @@ The settings change the colours of bike and rider, the number, the name on them,
 
 ## The lot
 
-You start in the middle, with the first ramps, the slalom and a skid pad. Around it:
+You start in the middle, with the first ramps, the slalom and a skid pad. To the right of the start lies a row of logs, kerbs, sleepers and tyres, all lower than half a wheel: ride over them at any speed, with some gas. Seen from the start:
 
-- **East:** a 500 m supermoto track with kerbs and tyre walls.
-- **West:** three jump lines: kickers that grow, two gaps with a landing ramp, a step-up and a big tabletop.
-- **North-west:** the plaza, with a funbox, two quarter-pipes and two narrow pads.
-- **North:** two drift circles that touch, with cone gates.
-- **North-east:** a container yard to ride through.
-- **South:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in.
+- **Left:** a 500 m supermoto track with kerbs and tyre walls.
+- **Right:** three jump lines: kickers that grow, two gaps with a landing ramp, a step-up and a big tabletop.
+- **Ahead, right:** the plaza, with a funbox, two quarter-pipes and two narrow pads.
+- **Ahead:** two drift circles that touch, with cone gates.
+- **Ahead, left:** a container yard to ride through.
+- **Behind you:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in.
+- **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
+- **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
+
+Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
 
 And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
 
-- **Loop** (south-west): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
-- **Corkscrew** (north): once round its own axis over 44 m. Harder than the loop.
-- **Banked wall** (north-west): a half circle, 4.5 m high.
-- **Bowl** (east): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
-- **Full pipe** (south-east): 28 m long. Come in at an angle and it carries you up and round.
-- **The void** (south): two pits, 24 m across and 40 m deep, with a plank between them. Two ramps hang out over the edge; a third stands in front of it. The middle lane needs about 60 km/h, the narrow one about 45.
+- **Loop** (right): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
+- **Corkscrew** (ahead, right): once round its own axis over 44 m. Harder than the loop.
+- **Banked wall** (ahead, right): a half circle, 4.5 m high.
+- **Bowl** (ahead, left): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
+- **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 1.7 m deep at the shallow end, where you ride in, and 3.3 m in the round one, with walls that are almost upright at the edge.
+- **Full pipe** (left): 28 m long. Come in at an angle and it carries you up and round.
+- **The void** (behind you, left): two pits, 24 m across and 40 m deep, with a plank between them. Two ramps hang out over the edge; a third stands in front of it. The middle lane needs about 60 km/h, the narrow one about 45.
 
 Browsers keep a page silent until you press a key or a button; then the engine starts.
 
@@ -56,7 +61,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 |---|---|
 | `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, controls |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-limbs.js` | the Motard 450, its rider and how they move |
-| `playground.js`, `ground.js`, `ramps.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
+| `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `sound.js` | engine, tyres, wind and impacts |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |
 | `renderer.js`, `gl.js`, `cells.js`, `movers.js`, `shaders.js`, `look.js`, `ground-look.js`, `livery.js` | drawing: surfaces, materials, colours |

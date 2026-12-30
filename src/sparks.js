@@ -1,13 +1,13 @@
-// Sparks where the rear fender drags on the ground: bits of steel that burn in the air. Each is drawn as the streak it leaves while the shutter is open.
+// Sparks where the rear fender drags on the ground, bits of steel that burn in the air, and the drops a wheel throws out of a puddle. Each is drawn as the streak it leaves while the shutter is open.
 import { OPEN } from './blur.js';
 import { BLOCKS, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
 import { Vector3 } from './math.js';
 import { rng } from './noise.js';
-import { TAIL } from './physics.js';
+import { TAIL, WHEEL_RADIUS } from './physics.js';
 import { contact } from './world.js';
 
-const { exp, max, min, sin } = Math;
+const { abs, cos, exp, max, min, sin } = Math;
 const COUNT = 1000, FLOATS = 9; // sparks at most, and what the shader gets of each
 const SKIN = 0.005; // metres above a surface where they start and bounce
 const HEAD = '#version 300 es\nprecision highp float;';
@@ -16,7 +16,7 @@ const HEAD = '#version 300 es\nprecision highp float;';
 const VS = `${HEAD}${BLOCKS}
 layout(location = 0) in vec4 aPlace; // position, heat 1 to 0
 layout(location = 1) in vec4 aWay; // velocity, seconds of its life that the shutter saw
-layout(location = 2) in float aThick; // metres
+layout(location = 2) in float aThick; // metres; < 0: a drop of water
 flat out vec3 vLight;
 flat out vec2 vSize; // length of the streak and half the width of its soft edge, pixels
 out vec3 vAt; // pixels along the streak and across it, distance from the eye
@@ -25,10 +25,11 @@ void main() {
   if (min(now.w, min(before.w, last.w)) < .15) { gl_Position = vec4(2, 2, 2, 1); return; }
   float heat = aPlace.w, k = float(gl_VertexID & 1), side = float(gl_VertexID & 2) - 1.;
   vec2 to = now.xy / now.w, from = before.xy / before.w - (to - last.xy / last.w) * (aWay.w / max(uRight.w, 1e-3)), way = (to - from) * uSize.xy * .5;
-  float far = length(way), thick = aThick * uSize.y * .5 / length(uUp.xyz) / now.w, wide = max(thick, 1.2);
+  float far = length(way), thick = abs(aThick) * uSize.y * .5 / length(uUp.xyz) / now.w, wide = max(thick, 1.2);
   way = far > .01 ? way / far : vec2(1, 0);
   // a streak shares out the light of the spark over its length, and one drawn wider than it is over its width
   vLight = vec3(1., .62 * heat, .25 * heat * heat * heat) * (heat * heat * 300. * thick / wide * thick / (thick + max(far, 3.)));
+  if (aThick < 0.) vLight = (uFog.rgb * .5 + uSunColor.rgb * .02) * (thick / wide * min(1., 3. * heat)); // it shows the sky
   vSize = vec2(far, wide);
   vec4 at = mix(before, now, k);
   vAt = vec3(k * far + (k * 2. - 1.) * wide, side * wide, at.w);
@@ -73,8 +74,8 @@ void main() {
 
 export function createSparks(gl, quality) {
   const rand = rng(5), some = (k) => (rand() * 2 - 1) * k, data = new Float32Array(COUNT * FLOATS), tip = new Vector3(), way = new Vector3(), under = Object.assign(new Vector3(), { d: 0 }); // under: the normal of the nearest surface, and how far it is
-  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, free: 0, thick: 0 }));
-  let live = 0, owed = 0, time = 0, glow = 0; // the live ones come first, in `sparks` and in `data`
+  const sparks = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 0, life: 0, burst: 0, free: 0, thick: 0, drop: false }));
+  let live = 0, owed = 0, wetted = 0, time = 0, glow = 0; // the live ones come first, in `sparks` and in `data`
   const spot = new Vector3(), flat = new Vector3(0, 1, 0);
 
   const streaks = program(gl, VS, SHOWN(quality) + FS), light = program(gl, GLOW_VS, SHOWN(quality) + GLOW_FS);
@@ -85,9 +86,9 @@ export function createSparks(gl, quality) {
   [4, 4, 1].forEach((size, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, FLOATS * 4, i * 16); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null);
 
-  function make(life, thick) {
+  function make(life, thick, drop = false) {
     const s = sparks[live < COUNT ? live++ : COUNT - 1];
-    s.age = 0; s.life = life; s.thick = thick; s.burst = Infinity; s.free = 0;
+    s.age = 0; s.life = life; s.thick = thick; s.burst = Infinity; s.free = 0; s.drop = drop;
     return s;
   }
   function fly(s, dt) {
@@ -96,7 +97,7 @@ export function createSparks(gl, quality) {
     s.p.addScaledVector(s.v, dt);
     if ((s.free -= s.v.length() * dt) < 0) { // since the last look it may have come to a surface: ground, ramp or wall
       const gap = contact(s.p.x, s.p.y, s.p.z, under).d - SKIN;
-      if (gap < -0.3) s.life = 0; // inside of something
+      if (gap < (s.drop ? 0 : -0.3)) s.life = 0; // inside of something, or back in the water
       else if (gap < 0) {
         s.p.addScaledVector(under, -gap);
         s.v.multiplyScalar(0.7).addScaledVector(under, -1.6 * min(s.v.dot(under), 0));
@@ -110,6 +111,22 @@ export function createSparks(gl, quality) {
       bit.v.set(s.v.x + some(1.6), s.v.y + some(1.6), s.v.z + some(1.6));
     }
     s.life = 0;
+  }
+
+  /** One drop from the water under a wheel at v m/s: pressed out to both sides, or carried up by the rear tyre and thrown off behind it. */
+  function splash(wheel, { vel, R }, v, rear, dt) {
+    const { pos, n, t } = wheel, s = make(0.3 + 0.4 * rand(), 0.004 + 0.007 * rand() ** 2, true), up = 0.25 + 1.3 * rand(), aside = rand() < 0.5 ? -1 : 1;
+    s.p.copy(pos).addScaledVector(R, some(0.05));
+    if (rear && rand() < 0.55) {
+      s.p.addScaledVector(n, -cos(up) * WHEEL_RADIUS).addScaledVector(t, -sin(up) * WHEEL_RADIUS);
+      s.v.copy(vel).addScaledVector(t, -0.85 * cos(up) * wheel.speed).addScaledVector(n, 0.6 * sin(up) * abs(wheel.speed)).addScaledVector(R, some(0.08 * v));
+    } else {
+      s.p.addScaledVector(n, 0.02 - WHEEL_RADIUS);
+      s.v.copy(vel).multiplyScalar(0.2 + 0.4 * rand()).addScaledVector(R, aside * v * (0.08 + 0.25 * rand())).addScaledVector(n, v * (0.05 + 0.2 * rand()));
+    }
+    const age = rand() * dt;
+    s.p.addScaledVector(vel, -age);
+    fly(s, age);
   }
 
   function draw() {
@@ -160,10 +177,14 @@ export function createSparks(gl, quality) {
           fly(s, age);
         }
       }
+      if (!bike.crashed) for (const [name, wheel] of Object.entries(bike.wheels)) if (wheel.deep) {
+        const speed = max(abs(wheel.speed), vel.length());
+        for (wetted += wheel.deep * min(1, speed / 12) ** 2 * 900 * dt; wetted >= 1; wetted--) splash(wheel, bike, speed, name === 'rear', dt);
+      }
       for (let i = 0; i < live; i++) {
-        const { p, v, age, life, thick } = sparks[i], o = i * FLOATS, heat = max(0, 1 - age / life);
+        const { p, v, age, life, thick, drop } = sparks[i], o = i * FLOATS, heat = max(0, 1 - age / life);
         data[o] = p.x; data[o + 1] = p.y; data[o + 2] = p.z; data[o + 3] = heat;
-        data[o + 4] = v.x; data[o + 5] = v.y; data[o + 6] = v.z; data[o + 7] = min(age, OPEN); data[o + 8] = thick;
+        data[o + 4] = v.x; data[o + 5] = v.y; data[o + 6] = v.z; data[o + 7] = min(age, OPEN); data[o + 8] = drop ? -thick : thick;
       }
     },
     /** Adds their light to the picture: after the motion blur if there is one, because it would smear the streaks once more, with the ground behind them. */

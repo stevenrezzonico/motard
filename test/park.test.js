@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HOLES, LANES, PARK, VOID, along, inside, outline, spread } from '../src/park.js';
 import { createBike, stepBike } from '../src/physics.js';
 import { createStunts, updateStunts } from '../src/stunts.js';
-import { LOT, contact, heightAt, hidden, walls } from '../src/world.js';
+import { FEATURES, LOT, LOW, contact, heightAt, hidden, walls } from '../src/world.js';
 
 const { sin, cos, hypot, abs, min, max, PI } = Math, clamp = (v) => max(-1, min(1, v));
 const REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
@@ -88,4 +88,43 @@ test('over the void: with speed across, without down', () => {
   const under = ride({ ...lane, x: 40, z: -91.5 }, 9, () => ({}), 6);
   assert.ok(under.bike.crashed === 'into the void' && under.bike.pos.y < -5);
   assert.equal(ride({ ...lane, z: -99.7 }, 12, () => ({}), 5).bike.crashed, null); // the plank between the two pits
+});
+
+test('the skate pool: one smooth wall all round, deep in the round end and shallow in the other', () => {
+  const pool = HOLES.find((h) => h.name === 'pool');
+  assert.ok(abs(heightAt(-137, 54) + 3.3) < 1e-9 && abs(heightAt(-117, 54) + 1.7) < 1e-9);
+  for (let x = pool.x0; x < pool.x1; x += 0.7) for (let z = pool.z0; z < pool.z1; z += 0.7) {
+    const { d } = inside(pool, x, z);
+    if (d < 0.02) continue;
+    const y = heightAt(x, z), n = { ...contact(x, y, z, {}) }, c = contact(x + 0.05 * n.x, y + 0.05 * n.y, z + 0.05 * n.z, {});
+    assert.ok(y < 0 && abs(n.d) < 1e-9 && abs(hypot(hypot(n.x, n.y), n.z) - 1) < 1e-9, `${x}, ${z}: ${n.d}`);
+    if (d > 0.1) assert.ok(abs(c.d - 0.05) < 2e-3 && c.on.name === 'pool', `${x}, ${z}: ${c.d}`);
+  }
+  for (const [x, z, ox, oz] of outline(pool)) { // no step at the edge, and upright enough there to throw a bike up
+    const at = (out) => contact(x + ox * out, 0.3, z + oz * out, {}).d;
+    assert.ok(abs(at(1e-6) - 0.3) < 1e-5 && abs(at(-1e-6) - 0.3) < 1e-5 && contact(x - ox * 0.01, -0.02, z - oz * 0.01, {}).y < 0.65, `${x}, ${z}`);
+  }
+});
+
+test('one rides into the pool, up its far wall and back; too slow over the deep edge is over the bars', () => {
+  const { bike, low, named } = ride({ x: -104, z: 54, yaw: -PI / 2 }, 12, () => ({ throttle: 0.15 }), 5);
+  assert.equal(bike.crashed, null);
+  assert.ok(low < 0.4 && named.some((n) => n.startsWith('POOL')), `${low} ${named}`);
+  assert.equal(ride({ x: -157, z: 54, yaw: PI / 2 }, 5, (b) => ({ throttle: max(0, 0.12 + (5 - b.speed) * 0.2) }), 5).bike.crashed, 'over the bars');
+});
+
+test('a bike climbs what is lower than half its wheel, at any speed and slanted, and hard braking stops it there', () => {
+  assert.ok(LOW.every((b) => b.h < 0.31) && LOW.length > 5);
+  for (const b of LOW) for (const v of [2, 5, 10, 18]) for (const turn of [0, 0.6]) {
+    const far = 1.6 + v * 0.1, { bike } = ride({ x: b.x - far * sin(turn), z: b.z - far * cos(turn), yaw: turn }, v, () => ({ throttle: 0.2 }), far / v + 0.6 + 1.5 / v);
+    assert.ok(!bike.crashed && bike.wheels.rear.pos.z > b.z + b.halfU, `${b.kind} ${b.h} m high at ${v} m/s, turned by ${turn}: ${bike.crashed ?? bike.pos.z}`);
+  }
+  const log = LOW.find((b) => b.h === 0.3), { bike } = ride({ x: log.x, z: log.z - 1.8, yaw: 0 }, 4, () => ({ frontBrake: 0.5, rearBrake: 0.5 }), 2);
+  assert.ok(!bike.crashed && bike.pos.z < log.z);
+});
+
+test('the big air: 15 m/s carry over the gap, 11 do not', () => {
+  const kicker = FEATURES.findLast((f) => f.type === 'kicker'), jump = (v) => ride({ x: kicker.x - 12, z: kicker.z, yaw: PI / 2 }, v, () => ({ throttle: 0.2 }), 5).bike;
+  assert.equal(jump(15).crashed, null);
+  assert.ok(jump(15).pos.x > 70 && jump(11).crashed, `${jump(15).pos.x}`);
 });

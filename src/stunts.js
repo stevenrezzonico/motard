@@ -4,7 +4,7 @@ import { heightAt } from './world.js';
 const DEG = 180 / Math.PI, GRACE = 0.2, SHOW_DONE = 2.2;
 const WARN = 0.5, KEEP = 0.1; // a warning shows above WARN and stays until KEEP below it
 const SPIN = { front: 150 / DEG, rear: 30 / DEG, all: 320 / DEG, gap: 0.6 }; // the 360: least turn on each wheel and in all, rad; longest time between them, s
-const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', bowl: 'BOWL', pipe: 'FULL PIPE' }, STEEP = 0.8, ROUND = -0.9; // pieces of park.js; upward part of the wall's normal: less than that counts as a wall, and as upside down
+const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', bowl: 'BOWL', pool: 'POOL', pipe: 'FULL PIPE' }, STEEP = 0.8, ROUND = -0.9; // pieces of park.js; upward part of the wall's normal: less than that counts as a wall, and as upside down
 const seconds = (t) => `${t.toFixed(1)} s`;
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });

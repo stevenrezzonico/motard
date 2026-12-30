@@ -156,7 +156,7 @@ export function createSkids(gl, quality) {
     touch(wheel, R);
     if (!t.touching) { t.touching = true; at.copy(p); return; }
     const far = way.subVectors(p, at).length(), along = way.dot(wheel.t), aside = sqrt(max(0, far * far - along * along));
-    const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * hypot(wheel.speed * dt - along, aside); // metres of rubbing; a wheel with little weight on it leaves little
+    const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * (1 - wheel.wet) * hypot(wheel.speed * dt - along, aside); // metres of rubbing; a wheel with little weight on it leaves little, a wet one nothing
     if (count - t.slot >= COUNT / 2) stop(t); // or others would overwrite its open piece
     if (!t.on) {
       if (slid < 0.05 * dt) { at.copy(p); return; }

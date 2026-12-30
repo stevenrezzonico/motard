@@ -1,12 +1,13 @@
 // The look of the stunt park. Its faces are where park.js has them; decks, coping, ribs, posts and the rock of the void are only looks.
 import { Tr, aim, blend, mix } from './builder.js';
 import { SURFACE, mat } from './look.js';
-import { DECK, HOLES, PARK, POSTS, VOID, along, outline } from './park.js';
+import { DECK, HOLES, PARK, POOL, POSTS, VOID, along, outline, poolFloor, poolFoot } from './park.js';
 import { createClouds } from './textures.js';
+import { contact } from './world.js';
 
 const { sin, cos, abs, min, max, ceil, sqrt, hypot, acos, exp, PI, round } = Math;
 const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
-const CAST = 0xd3cec3, DIRTY = 0x8a8479, RUBBER = 0x4b4742, ZINC = 0xa9adad, YELLOW = 0xe0a81c, BLACK = 0x1b1c1e, TILE = 0x3e7c8c, PLY = 0xc3a67c;
+const CAST = 0xd3cec3, DIRTY = 0x8a8479, RUBBER = 0x4b4742, ZINC = 0xa9adad, YELLOW = 0xe0a81c, BLACK = 0x1b1c1e, TILE = 0x3e7c8c, PLY = 0xc3a67c, PLASTER = 0xeef6f6;
 const PAINT = { loop: 0xb5452a, corkscrew: 0x2f6292, board: 0xd9a01f };
 
 /** How a colour ages from place to place. The same for all that touches, so that no joint shows. */
@@ -119,7 +120,7 @@ export function addPark(g, { fine }) {
   }
 
   // ---- the bowl: rings from its deck over the lip and down to the floor ----
-  const [bowl, ...pits] = HOLES, wall = PARK[0].prims[0], foot = PARK[0].u1, lip = outline(bowl), many = lip.length;
+  const [bowl, pool] = HOLES, wall = PARK[0].prims[0], foot = PARK[0].u1, lip = outline(bowl), many = lip.length;
   const down = [{ grow: DECK.bowl, y: 0, nu: 0, ny: 1, s: wall.l + 1 }, { grow: 0.02, y: 0, nu: 0, ny: 1, s: wall.l + 0.1 }], curve = cutRows(PARK[0], [wall.l - 0.75, wall.l - 0.1]).reverse().map(({ s }) => { const o = along(wall, s); return { grow: o.u - foot, y: o.y, nu: o.nu, ny: o.ny, s }; });
   const inner = outline(bowl, -foot), middle = (z) => [77, min(max(z, bowl.z0 + 14), bowl.z1 - 14)], floor = fine ? 5 : 3;
   const concrete = (x, z, y, s) => (s < wall.l - 0.1 && s > wall.l - 0.75 && s ? blend(TILE, DIRTY, 0.35 * cloud(x + y, z, 60)) : blend(worn(CAST, x, z, 0.9), RUBBER, 0.5 * exp(-(((s - 3) / 1.3) ** 2)) * cloud(x, z, 14)));
@@ -129,9 +130,34 @@ export function addPark(g, { fine }) {
   sheet('slab', floor, many, (i, j) => { const [x, z] = inner[j], [mx, mz] = middle(z), px = mix(x, mx, i / floor), pz = mix(z, mz, i / floor); return [[px, bowl.floor, pz], [0, 1, 0], concrete(px, pz, 0, 0), 0.72 + 0.12 * i / floor]; }, true);
   tube([...lip, lip[0]].map(([x, z]) => [x, 0, z]), 0.055, 'plate', ZINC, fine ? 6 : 4); // coping
 
+  // ---- the skate pool: its deck, a band of tiles below the coping, and plaster ----
+  const rim = outline(pool), round_ = rim.length, bends = fine ? 14 : 5, near_ = {};
+  const plaster = (x, z, y, s) => (s > 0.08 && s < 0.42 ? blend((x * 6.7 | 0) + (z * 6.7 | 0) & 1 ? 0x58a9bd : 0x2c7c98, DIRTY, 0.25 * cloud(x + y, z, 60)) : blend(worn(PLASTER, x, z, 0.3), RUBBER, 0.6 * exp(-(((s - 2.2) / 1.1) ** 2)) * cloud(x, z, 14)));
+  const cut = [0.004, 0.076, 0.084, 0.416, 0.424];
+  /** The place s metres down the wall from a point of its edge, or a share t of the way from the tiles to the floor. */
+  const down_ = ([x, z, ox, oz], i) => {
+    let d = 0, y = 0, s = 0;
+    for (let k = 0; k < 6; k++) { // the depth is that of the place itself
+      const { depth } = poolFloor(x - ox * d), rise = POOL.R - depth, steep = acos(rise / POOL.R), last = cut.at(-1);
+      s = i < cut.length ? cut[i] : mix(last, POOL.R * steep, (i - cut.length + 1) / bends);
+      const a = steep - s / POOL.R;
+      d = poolFoot(depth) - POOL.R * sin(a); y = rise - POOL.R * cos(a);
+    }
+    return [x - ox * d, y, z - oz * d, s];
+  };
+  g.casts(true);
+  sheet('slab', cut.length - 1 + bends, round_, (i, j) => { const [x, y, z, s] = down_(rim[j], i), n = contact(x + rim[j][2] * -1e-6, y, z + rim[j][3] * -1e-6, near_); return [[x, y, z], [n.x, n.y, n.z], plaster(x, z, y, s), 1 + y * 0.1]; }, true);
+  const bed = rim.map((p) => down_(p, cut.length - 1 + bends)), across = fine ? 6 : 2, spine = (x) => min(max(x, -137), -118);
+  sheet('slab', across, round_, (i, j) => { const x = mix(bed[j][0], spine(bed[j][0]), i / across), z = mix(bed[j][2], 54, i / across), { depth, slope } = poolFloor(x), l = hypot(1, slope); return [[x, -depth, z], [slope / l, 1 / l, 0], plaster(x, z, 0, 9), 0.66 + 0.14 * i / across]; }, true);
+  g.casts(false);
+  const decks = [DECK.pool, 0.3, 0.02].map((grow) => outline(pool, grow));
+  sheet('slab', 2, round_, (i, j) => { const [x, z] = decks[i][j]; return [[x, 0, z], [0, 1, 0], worn(i ? 0xcfd2cc : CAST, x, z, 0.8)]; }, true);
+  tube([...rim, rim[0]].map(([x, z]) => [x, -0.02, z]), 0.05, 'concrete', 0xc9ccc4, fine ? 8 : 4); // coping
+  g.set(mat('plate', 0x4a4d4e)).in(aim([-137, 0.004 - POOL.deep, 54], [0, 1, 0]), () => g.lathe([[0.16, 0], [0, 0]], fine ? 16 : 8)); // the drain
+
   // ---- the void: a kerb, the layers of the road, then rock, into the dark ----
   const depths = [0, 0.3, 0.31, 0.8, 0.82, ...steps(2, VOID.depth, fine ? 16 : 6)];
-  for (const pit of pits) {
+  for (const pit of HOLES) if (pit.cliff) {
     const step = fine ? 1 : 2.4, edge = outline(pit, 0, step), n = edge.length, kerb = outline(pit, DECK.void, step);
     g.casts(false);
     for (let k = 0; k < n; k++) sheet('slab', 1, 1, (i, j) => { const [x, z] = (i ? edge : kerb)[(k + j) % n]; return [[x, 0, z], [0, 1, 0], worn(k & 1 ? BLACK : YELLOW, x, z, 0.5), 1]; });
