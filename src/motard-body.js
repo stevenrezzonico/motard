@@ -120,11 +120,11 @@ function upon(sheets, x, y) {
 }
 
 function tail(g) { // tip first. The drawing stops at x -0.176, 14 cm short of where the physics scrapes the tail: the first stations carry it there, drooping
-  const { tip, spine, across, cut, skin, bolts } = PLASTICS[shapeOf('tail')].tail, [x, y] = xf(inv(FIT), [0, TAIL.y, TAIL.z]), st = [[x, y - 0.004, tip], ...spine];
+  const { tip: [rise, wide], spine, across, cut = [], high = [0.1, 0.1], skin, bolts } = PLASTICS[shapeOf('tail')].tail, [x, y] = xf(inv(FIT), [0, TAIL.y, TAIL.z]), st = [[x, y + rise, wide], ...spine];
   // across the tail: side, shoulder crease, centre spine
-  const rows = bothWays(across).map(([a, dy]) => st.map(([x, y, w], i) => [x + (cut[i] || 0) * a * a, y + dy * min(1, max(0.1, i * 0.22 - 0.09)), a * w]));
+  const rows = bothWays(across).map(([a, dy]) => st.map(([x, y, w], i) => [x + (cut[i] || 0) * a * a, y + dy * min(1, max(high[min(i, 1)], i * 0.22 - 0.09)), a * w]));
   const worn = (x, y, z, up) => sstep(TAIL.z + 0.11, TAIL.z, z) * (0.25 + 0.6 * speck(x, y, z)) * (up < -0.3 ? 1 : 0.75);
-  g.casts(true).set(TAIL_PLASTIC).dirt(BARE, worn).skin(rows, { ...skin, nu: g.fine ? skin.nu : round(skin.nu * 0.68), inner: INSIDE }); g.dirt(); // the ground has rubbed its tip raw
+  g.casts(true).set(TAIL_PLASTIC).dirt(BARE, worn).skin(rows, { ...skin, nu: g.fine || skin.nu < st.length ? skin.nu : round(skin.nu * 0.68), inner: INSIDE }); g.dirt(); // the ground has rubbed its tip raw
   if (g.fine) { g.casts(false).set(STEEL); for (const z of [-bolts[2], bolts[2]]) bolt(g, [bolts[0], bolts[1], z], [0, 1, 0.15 * sign(z)], 0.0052); }
 }
 

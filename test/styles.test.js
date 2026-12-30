@@ -100,9 +100,15 @@ each('the wheels reach the end of their travel under the fenders', (style) => {
   assert.ok(front > 0.01 && rear > 0.01, `${style}: ${front} m in front, ${rear} m behind`);
 });
 
-each('the tail ends where the physics scrapes it, in the middle', (style) => {
-  const tip = corners(only(built(style, addBody), ['tail', 'inside'])).reduce((a, b) => (b[2] < a[2] ? b : a));
-  assert.ok(hypot(tip[0], tip[1] - TAIL.y, tip[2] - TAIL.z) < 0.01, `${style}: ${tip}`);
+each('in a scrape the ground touches the tail where the physics says, and nothing looks through it from above', (style) => {
+  const body = built(style, addBody), dy = TAIL.y - HUB_REAR.y, dz = HUB_REAR.z - TAIL.z, up = Math.atan2(dy, dz) + Math.asin(WHEEL_RADIUS / hypot(dy, dz)); // the ground: from the tail along the back of the wheel
+  const above = corners(only(body, ['tail', 'inside'])).filter((p) => p[2] < HUB_REAR.z).map((p) => (p[1] - TAIL.y) * -cos(up) + (p[2] - TAIL.z) * sin(up)), low = min(...above);
+  assert.ok(low > -0.006 && low < 0.006, `${style}: ${low} m`);
+  const tail = only(body, ['tail']);
+  for (let z = TAIL.z + 0.01; z < HUB_REAR.z; z += 0.012) for (let x = -0.08; x < 0.081; x += 0.01) {
+    const ray = [[x, 3, z], [0, -1, 0]];
+    if (hit(tail, ...ray)) assert.ok(['tail', 'bolts', 'seat', 'seams'].includes(hit(body, ...ray)), `${style}: ${hit(body, ...ray)} at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+  }
 });
 
 each('a style draws every piece and is painted within its own picture', (style) => {
