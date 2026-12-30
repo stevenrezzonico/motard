@@ -84,7 +84,7 @@ function plate(g, pts, z0, z1) {
 }
 
 export function addChain(g) {
-  const sides = mat('chain', 'chain'), steel = mat('chain', 0x8b8e91);
+  const sides = mat('chain', 'chain'), steel = mat('chain', 0x8b8e91, 'chain');
   g.in(AXES, () => {
     for (let i = 0; i < LINKS; i++) {
       g.bone(FIRST_LINK + i);

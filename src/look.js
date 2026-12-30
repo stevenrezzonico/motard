@@ -1,5 +1,5 @@
 // How things look, as data: the light, and what each surface is made of. Colours come from the vertices, not from here.
-import { LIVERY } from './livery.js';
+import { LIVERY, PARTS, paintOf } from './livery.js';
 import { Vector3 } from './math.js';
 
 export const SUN = new Vector3(-0.52, 0.45, -0.5).normalize(); // towards the sun
@@ -83,9 +83,13 @@ export function surfaceData() {
 /** The strongest bump any surface gives this layer; textures.js counts bumps that strong into the layer's roughness. */
 export const strongest = (layer) => Math.max(0, ...Object.values(TABLE).filter((s) => s.layer === layer && s.tone).map((s) => s.bump));
 
-/** What Builder.set() takes: a surface and a colour. A colour named in LIVERY is looked up each time, because the player may change it. */
-export const mat = (surface, color = 0xffffff) => {
+const OWNER = Object.fromEntries(PARTS.map((part, i) => [part, i + 1]));
+/** What Builder.set() takes: a surface, a colour and the part of the bike it belongs to. The name of a part is its colour too; where one more colour is given, it is the piece's own until the player paints the part.
+ *  Colours named in LIVERY and those of parts are looked up each time, because the player may change them. Surfaces that take their colour from the art keep it. */
+export const mat = (surface, color = 0xffffff, part = color in OWNER ? color : undefined) => {
   if (!(surface in SURFACE)) throw new Error(`no surface called ${surface}`);
-  if (typeof color === 'string' && !(color in LIVERY)) throw new Error(`no colour called ${color}`);
-  return { surface: SURFACE[surface], get color() { return typeof color === 'string' ? LIVERY[color] : color; } };
+  if (part !== undefined && !(part in OWNER)) throw new Error(`no part called ${part}`);
+  if (typeof color === 'string' && color !== part && !(color in LIVERY)) throw new Error(`no colour called ${color}`);
+  const own = color === part ? undefined : color, dyed = part && !TABLE[surface].art;
+  return { surface: SURFACE[surface], part: OWNER[part] ?? 0, get color() { return dyed ? paintOf(part, own) : LIVERY[color] ?? color; } };
 };

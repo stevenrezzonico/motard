@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { BONE } from '../src/bones.js';
 import { PEG, SEAT } from '../src/fit.js';
-import { bodyUV } from '../src/livery.js';
+import { shroudUV } from '../src/livery.js';
 import { SURFACE } from '../src/look.js';
 import { addBody } from '../src/motard-body.js';
 import { TAIL } from '../src/physics.js';
@@ -32,7 +32,7 @@ test('seat and footpegs are where the rider reaches for them', () => {
 });
 
 test('each side wears its own graphics', () => { // the lettering would read backwards otherwise
-  const middle = (bodyUV(0, 0, true)[1] + bodyUV(0, 9, false)[1]) / 2, painted = verts.filter((v) => v.surface === SURFACE.livery);
+  const middle = (shroudUV(0, 0, true)[1] + shroudUV(0, 9, false)[1]) / 2, painted = verts.filter((v) => v.surface === SURFACE.livery);
   assert.ok(painted.length > 500);
   for (const v of painted) assert.equal(v.v < middle, v.x < 0);
 });

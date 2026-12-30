@@ -169,13 +169,13 @@ const SNAP = 1.5 * 2 ** 32; // added and taken off again it rounds a double to 2
  *  Shapes are authored in whatever space the caller likes; in(matrix, fn) places them. */
 export function Builder() {
   let cap = 1 << 17, ct = 1 << 17, nv = 0, nt = 0; // vertices are written as gl.js wants them, seven words each
-  let F = new Float32Array(cap * 7), W = new Uint32Array(F.buffer), I = new Uint32Array(ct * 3), S = new Uint8Array(ct); // S: does this triangle throw a shadow?
+  let F = new Float32Array(cap * 7), W = new Uint32Array(F.buffer), I = new Uint32Array(ct * 3), S = new Uint16Array(ct); // S: does this triangle throw a shadow, has it holes, and whose is it?
   const grow = (a, n) => { const b = new a.constructor(n); b.set(a); return b; };
   const room = (v, t) => { // for so many vertices and triangles more
     if (nv + v > cap) { while (nv + v > cap) cap *= 2; W = grow(W, cap * 7); F = new Float32Array(W.buffer); }
     if (nt + t > ct) { while (nt + t > ct) ct *= 2; I = grow(I, ct * 3); S = grow(S, ct); }
   };
-  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffff, art = false, bones = 0, ids = 0, casting = 1, shade = 255, tint, holes = 0; // ids: surface and bones packed
+  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffff, art = false, bones = 0, ids = 0, casting = 1, shade = 255, tint, holes = 0, owner = 0, owned = false; // ids: surface and bones packed
   const T = new Float64Array(ID); // M again, quicker to read
   const place = m => { M = m; T.set(m); };
   /* one vertex and one triangle; room() for them first */
@@ -186,7 +186,7 @@ export function Builder() {
     W[o + 4] = art ? clamp(u, 0, 1) * 65535 + .5 | (clamp(v, 0, 1) * 65535 + .5) << 16 : 0;
     W[o + 5] = (tint ? tint(color, F[o], F[o + 1], F[o + 2], y * l / 127) : color) | (typeof shade === 'number' ? shade : clamp(shade(F[o], F[o + 1], F[o + 2]), 0, 1) * 255 + .5) << 24; W[o + 6] = ids | (share ? clamp(share, 0, 1) * 255 + .5 : 0) << 24;
   };
-  const tri = (a, b, c) => { const o = nt * 3; S[nt++] = casting | holes << 1; I[o] = a; I[o + 1] = flip ? c : b; I[o + 2] = flip ? b : c; };
+  const tri = (a, b, c) => { const o = nt * 3; S[nt++] = casting | holes << 1 | owner << 2; I[o] = a; I[o + 1] = flip ? c : b; I[o + 2] = flip ? b : c; };
   const quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
   /* a grid of na by nb cells over ps, (na + 1) * (nb + 1) points in one flat array; returns the smooth normals it gave them */
   const grid = (na, nb, ps, o) => {
@@ -218,7 +218,7 @@ export function Builder() {
     /* how much small stuff is worth building, 0 to 2: `fine` of quality.js, for who draws movers */
     fine: 0,
     /* the surface and colour of what follows: a value made by look.js mat() */
-    set(m) { mat = m; color = swap(m.color); art = USES_UV[m.surface]; holes = +HAS_HOLES[m.surface]; ids = m.surface | bones; return g; },
+    set(m) { mat = m; color = swap(m.color); art = USES_UV[m.surface]; holes = +HAS_HOLES[m.surface]; ids = m.surface | bones; owner = m.part ?? 0; owned ||= owner > 0; return g; },
     /* the bone that carries what follows; with a second one, o.wt blends between the two */
     bone(a = 0, b = a) { bones = a << 8 | b << 16; ids = mat.surface | bones; return g; },
     /* whether what follows throws a shadow: turn it off for small and hidden pieces */
@@ -380,7 +380,7 @@ export function Builder() {
       }, { wrapU: true, flip: true, uv: (u, v) => { const p = ps[loop[round(u * n) % n]]; return uv ? uv(0, 0, p) : [0, 0]; } });
       return s;
     },
-    /** What the renderer takes: interleaved vertices (gl.js VERTEX_SIZE) and indices: `solids` of them for solid surfaces, the first `casters` throwing a shadow; then those with holes, the first `cutCasters` throwing one. Same vertices are merged and empty triangles dropped.
+    /** What the renderer takes: interleaved vertices (gl.js VERTEX_SIZE) and indices: `solids` of them for solid surfaces, the first `casters` throwing a shadow; then those with holes, the first `cutCasters` throwing one. owners: for each triangle the part of the bike it belongs to, see mat() in look.js, if there is any. Same vertices are merged and empty triangles dropped.
      *  Triangles stay in the order they were built: measured on the target chip, sorting them for the vertex cache gains nothing. */
     mesh() {
       let size = 1024, m = 0; while (size < nv * 2) size *= 2;
@@ -396,19 +396,19 @@ export function Builder() {
       }
       for (let i = 0; i < nt * 3; i++) I[i] = now[I[i]];
       nv = m;
-      const N = new Int8Array(W.buffer), indices = new Uint32Array(nt * 3); const ends = []; let n = 0;
+      const N = new Int8Array(W.buffer), indices = new Uint32Array(nt * 3), owners = new Uint8Array(nt); const ends = []; let n = 0;
       for (const want of [1, 0, 3, 2]) {
-        for (let t = 0; t < nt; t++) if (S[t] === want) {
+        for (let t = 0; t < nt; t++) if ((S[t] & 3) === want) {
           const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2], p = a * 7, q = b * 7, r = c * 7, i = a * 28 + 12, j = b * 28 + 12, k = c * 28 + 12;
           const ux = F[q] - F[p], uy = F[q + 1] - F[p + 1], uz = F[q + 2] - F[p + 2], vx = F[r] - F[p], vy = F[r + 1] - F[p + 1], vz = F[r + 2] - F[p + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
           if (x * x + y * y + z * z < 1e-20) continue;
           // the shapes are wound either way: turn every triangle to face the way its normals point
           const out = x * (N[i] + N[j] + N[k]) + y * (N[i + 1] + N[j + 1] + N[k + 1]) + z * (N[i + 2] + N[j + 2] + N[k + 2]) >= 0;
-          indices[n] = a; indices[n + 1] = out ? b : c; indices[n + 2] = out ? c : b; n += 3;
+          owners[n / 3] = S[t] >> 2; indices[n] = a; indices[n + 1] = out ? b : c; indices[n + 2] = out ? c : b; n += 3;
         }
         ends.push(n);
       }
-      return { vertices: W.buffer.slice(0, nv * 28), indices: indices.slice(0, n), casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
+      return { vertices: W.buffer.slice(0, nv * 28), indices: indices.slice(0, n), casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1], ...(owned && { owners: owners.slice(0, n / 3) }) };
     },
   };
   return g;

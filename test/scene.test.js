@@ -142,7 +142,7 @@ test('the camera of the settings goes round the bike outside of the containers a
     const bike = createBike({ x: bx, z: bz }), far = [];
     bike.pos.y = by;
     for (let i = 0; i < 900; i++) {
-      scene.showcase(bike, { position: bike.pos, visible: true }, i * 0.4 / 60, 0.3);
+      scene.showcase(bike, i * 0.4 / 60, 0.3);
       const [ex, ey, ez] = sent[64].slice(32, 35);
       assert.ok(!hidden(ex, ey, ez) && ey > heightAt(ex, ez) + 0.2, `inside something at ${[ex, ey, ez]}`);
       far.push(Math.hypot(ex - bx, ey - by, ez - bz));

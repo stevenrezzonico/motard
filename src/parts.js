@@ -45,7 +45,8 @@ function join(meshes) {
   return { vertices: vertices.buffer, indices, casters: ends[0], solids: ends[1], cutCasters: ends[2] - ends[1] };
 }
 
-const kind = ({ fine, ao }) => `${fine} ${!!ao}`, dress = () => JSON.stringify(LIVERY); // all that the meshes take from the profile, and the movers from the settings
+const kind = ({ fine, ao }) => `${fine} ${!!ao}`, dress = (bare) => JSON.stringify([LIVERY, !!bare]); // all that the meshes take from the profile, and the movers from the settings
+const RIDER = 2; // among the parts of bike.js
 /** What createRenderer() needs for the first picture: { world, movers, detail }, as promises; what is made takes its promise's place. whole: a promise of them all. */
 export function startParts(quality) {
   const order = (name, input) => { input = { quality, livery: LIVERY, ...input }; return ask([name, input], () => JOBS[name](input)); };
@@ -61,10 +62,11 @@ export function startParts(quality) {
   for (const [name, part] of Object.entries(parts)) part.then((made) => { if (parts[name] === part) parts[name] = made; }); // unless newer ones came first
   return Object.assign(parts, { kind: kind(quality), dress: dress(), whole: Promise.all(Object.values(parts)) });
 }
-/** Makes the meshes anew, here and now, if this profile or LIVERY wants others. */
-export function fitParts(parts, model, cones, quality) {
-  const other = parts.kind !== kind(quality);
+/** Makes the meshes anew, here and now, if this profile or LIVERY wants others; returns whether the movers are new. bare: the bike without its rider. */
+export function fitParts(parts, model, cones, quality, bare) {
+  const other = parts.kind !== kind(quality), anew = other || parts.dress !== dress(bare);
   if (other) parts.world = JOBS.world({ quality });
-  if (other || parts.dress !== dress()) parts.movers = shape((g) => model.add(g, quality), (g) => addCones(g, cones));
-  Object.assign(parts, { kind: kind(quality), dress: dress() });
+  if (anew) parts.movers = shape((g) => { if (bare) { model.add(g, quality, 0, RIDER); model.add(g, quality, RIDER + 1); } else model.add(g, quality); }, (g) => addCones(g, cones));
+  Object.assign(parts, { kind: kind(quality), dress: dress(bare) });
+  return anew;
 }

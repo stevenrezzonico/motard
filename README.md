@@ -25,7 +25,11 @@ The rider's body matters as much as the bars: weight back lifts the front at wal
 
 A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean, or too little speed while leaned, and it falls over.
 
-The settings change the colours of bike and rider, the number, the name on them, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. The browser remembers them.
+## Your own bike
+
+Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers.
+
+The settings change the rider's colours, the number, the name on both, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. The browser remembers them.
 
 ## Your own maps
 
@@ -69,7 +73,7 @@ Browsers keep a page silent until you press a key or a button; then the engine s
 
 The game's own lot is a map file too, [`maps/lot.json`](maps/lot.json); `map.js` reads and checks every map.
 
-Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The colours of bike and rider are one table, `LIVERY` in `livery.js`; `settings.js` puts the player's own choice into it.
+Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The parts of the bike and their colours are one table, `BIKE` in `livery.js`, the rider's another, `LIVERY`; `settings.js` puts the player's own choice into them.
 
 | `src/` | |
 |---|---|
@@ -86,7 +90,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `litter.js` | weeds, leaves and stones on the lot, in `ultra` |
 | `parts.js`, `crew.js` | the start: helpers on other cores make the meshes and the textures while the page compiles the shaders |
 | `scene.js`, `camera.js`, `main.js`, `template.html` | the page and the frame loop |
-| `menu.js`, `settings.js` | the pause menu and what the player chose |
+| `menu.js`, `garage.js`, `studio.js`, `settings.js` | the pause menu, its page for the bike and the bike on show there, and what the player chose |
 | `quality.js`, `auto.js` | the graphics profiles, and which one fits this computer |
 
 ```

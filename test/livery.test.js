@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyUV, plateUV, tyreUV, strokes, createArt } from '../src/livery.js';
+import { shroudUV, sideUV, plateUV, tyreUV, strokes, createArt } from '../src/livery.js';
 
 const SIZE = 2048;
 // the far corners of the drawing's own panels, plate and tyres, as pixel boxes in the canvas
 const box = (a, b) => ({ x0: Math.min(a[0], b[0]) * SIZE, y0: Math.min(a[1], b[1]) * SIZE, x1: Math.max(a[0], b[0]) * SIZE, y1: Math.max(a[1], b[1]) * SIZE });
 const BOXES = {
-  right: box(bodyUV(0.044, 0.664, true), bodyUV(1.152, 0.946, true)), left: box(bodyUV(0.044, 0.664, false), bodyUV(1.152, 0.946, false)),
+  right: box(shroudUV(0.545, 0.664, true), shroudUV(1.152, 0.946, true)), left: box(shroudUV(0.545, 0.664, false), shroudUV(1.152, 0.946, false)),
+  sideRight: box(sideUV(0.044, 0.664, true), sideUV(0.65, 0.946, true)), sideLeft: box(sideUV(0.044, 0.664, false), sideUV(0.65, 0.946, false)),
   plate: box(plateUV(-0.106, -0.12), plateUV(0.106, 0.16)), front: box(tyreUV(0, 0, true), tyreUV(1, 1, true)), rear: box(tyreUV(0, 0, false), tyreUV(1, 1, false)),
 };
 
@@ -18,7 +19,7 @@ test('every picture has its own place in the canvas, well clear of the others', 
 
 test('the edges of the bodywork are not cut off, and nothing is stretched', () => {
   const step = 0.001, scale = (f, x, y) => { const p = f(x, y), q = f(x + step, y - step); return [(q[0] - p[0]) * SIZE / step, (q[1] - p[1]) * SIZE / step]; };
-  for (const [f, x, y] of [[(x, y) => bodyUV(x, y, true), 0.043, 0.947], [(x, y) => bodyUV(x, y, false), 1.152, 0.664], [(x, y) => plateUV(-x, y), -0.107, 0.161], [(x, y) => plateUV(-x, y), 0.105, -0.12]]) {
+  for (const [f, x, y] of [[(x, y) => sideUV(x, y, true), 0.043, 0.947], [(x, y) => shroudUV(x, y, false), 1.152, 0.664], [(x, y) => plateUV(-x, y), -0.107, 0.161], [(x, y) => plateUV(-x, y), 0.105, -0.12]]) {
     const [u, v] = scale(f, x, y);
     assert.ok(u > 1000 && Math.abs(u - v) < 1e-6, `${u} by ${v} pixels per metre`);
   }

@@ -32,6 +32,10 @@ test('the page starts, rides, crashes, goes back to the start and opens its menu
   assert.ok(Math.hypot(bike.pos.x, bike.pos.z + 66) < 0.5 && bike.vel.length() < 0.5);
   key('Escape'); run(3);
   assert.ok(els.menu.open);
+  key('Escape', 'keyup'); els.toGarage.on.click[0](); run(20);
+  assert.ok(!els.garage.hidden && els.paused.hidden && window.__game.scene.camera.position.x !== undefined);
+  els.painted.on.click[0](); run(3);
+  assert.ok(els.garage.hidden && !els.paused.hidden);
   assert.deepEqual(errors, []);
 });
 

@@ -1,14 +1,30 @@
 // The Motard 450's paint: bodywork graphics, front number plate and tyres, drawn with strokes and polygons. No fonts, no image files.
 import { wearTyre } from './tyre-wear.js';
 
-/** Black on black, unless the player chose otherwise (settings.js). Everything on the bike and the rider takes its colour, number and name from here; gloss, grain and a few shades of grey keep the shapes apart. */
+/** The colours of the rider, the race number and the name, and what the player changed on the bike: paint, a colour for each part of BIKE that has another than its own. Black on black, unless the player chose otherwise (settings.js). */
 export const LIVERY = {
-  body: 0x0c0d0f, accent: 0x2c2f34, dark: 0x050506, light: 0xf2f1ec, // paint, its graphics, and the numbers
-  tank: 0x141518, frame: 0x17181b, arm: 0x26282b, ano: 0x2a2c30, rim: 0x0d0e10, spring: 0x1c1d20, outer: 0x131417, seat: 0x0d0e0f,
-  engine: 0x6d6f72, cover: 0x34353a, trim: 0x54575b, pipe: 0x3a3c40, chain: 0x3b3d40,
-  suit: 0x191a1d, panel: 0x303338, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x232427, lens: 0x3a78ff, slider: 0x44474c, boot: 0x1b1c1f, // the rider
-  number: '45', name: 'MOTARD',
+  light: 0xf2f1ec, // numbers and letters, on the rider and the bike
+  suit: 0x191a1d, panel: 0x303338, stretch: 0x292b30, piping: 0x4a4d53, armour: 0x111214, helmet: 0x232427, lens: 0x3a78ff, slider: 0x44474c, boot: 0x1b1c1f,
+  number: '45', name: 'MOTARD', paint: {},
 };
+const BODY = 0x0c0d0f, DARK = 0x050506, BLACK = 0x131415, CARBON = 0x141517, CAST = 0x26282b, ANO = 0x2a2c30, TRIM = 0x54575b;
+/** Every part of the bike that takes a colour, as the editor lists them: [what it is called, its own colour or an entry of LIVERY]. Gloss, grain and a few shades of grey keep the shapes apart. */
+export const BIKE = {
+  Plastics: { fender: ['Front fender', BODY], shroud: ['Shrouds', BODY], blade: ['Lower blades', 0x101113], side: ['Side panels', BODY], tail: ['Tail', BODY], guards: ['Fork guards', BODY], plate: ['Number plate', DARK], belly: ['Belly pan', CARBON], inside: ['Insides', BLACK] },
+  Graphics: { stripes: ['Stripes', 0x2c2f34], line: ['Thin line', 'light'], end: ['Shroud ends', DARK], field: ['Number field', DARK], number: ['Number', 'light'], name: ['Name', 'light'] },
+  'Tank and seat': { tank: ['Tank', 0x141518], caps: ['Filler caps', ANO], seat: ['Seat', 0x0d0e0f], seams: ['Seams', BLACK] },
+  Frame: { frame: ['Frame', 0x17181b], subframe: ['Subframe', TRIM], frameGuards: ['Frame guards', BLACK], swingarm: ['Swingarm', CAST], blocks: ['Axle blocks', ANO], sliders: ['Axle sliders', BODY], chainGuide: ['Chain guide', BLACK] },
+  Suspension: { fork: ['Fork tubes', 0x131417], stanchions: ['Inner tubes', 0xc4c6c9], forkCaps: ['Fork caps', ANO], clamps: ['Fork clamps', ANO], forkFeet: ['Fork feet', CAST], spring: ['Spring', 0x1c1d20], shock: ['Shock', ANO] },
+  Wheels: { frontRim: ['Front rim', 0x0d0e10], frontSpokes: ['Front spokes', 0x74777a], frontHub: ['Front hub', TRIM], rearRim: ['Rear rim', 0x0d0e10], rearSpokes: ['Rear spokes', 0x74777a], rearHub: ['Rear hub', TRIM], tyres: ['Tyres', 0x272b33], letters: ['Tyre letters', 0x43464b], discs: ['Brake discs', 0xb9bcbf], carriers: ['Disc centres', ANO], sprocket: ['Sprockets', ANO], chain: ['Chain', 0x3b3d40] },
+  Engine: { cases: ['Cases', 0x6d6f72], covers: ['Covers', 0x34353a], radiators: ['Radiators', 0x222427], louvres: ['Grilles', BLACK], hoses: ['Hoses', 0x111112], intake: ['Throttle', TRIM] },
+  Exhaust: { header: ['Header', 0x7b6f63], shield: ['Heat shield', CARBON], can: ['Silencer', 0x3a3c40], canEnds: ['Silencer ends', CARBON] },
+  Controls: { bar: ['Handlebar', 0x131417], barPad: ['Bar pad', 0x18191a], grips: ['Grips', 0x141415], levers: ['Levers', TRIM], switches: ['Switches', BLACK], calipers: ['Calipers', ANO], pegs: ['Foot pegs', ANO], pedals: ['Pedals', TRIM], bolts: ['Bolts, axles', 0xa3a6a9] },
+};
+const OWN = Object.fromEntries(Object.values(BIKE).flatMap(Object.entries).map(([part, [, color]]) => [part, color]));
+/** Their names. The mesh builder's owners count from 1 in this order. */
+export const PARTS = Object.keys(OWN);
+/** The colour of a part. own: where a piece of it is not the colour of the rest, until the player paints the part. */
+export const paintOf = (part, own = OWN[part]) => LIVERY.paint[part] ?? LIVERY[own] ?? own;
 
 // Each glyph is a few polylines, cap height 1, baseline at 0, about 0.65 wide.
 const GLYPH = {
@@ -35,19 +51,21 @@ const long = (text) => widths(text).reduce((sum, w) => sum + w + 0.35, 0);
 /** How much smaller a text must be to take no more room than the one its place was made for, or `more` times that. */
 export const fit = (text, model, more = 1) => Math.min(1, more * long(model) / long(text));
 
-const SIZE = 2048, K = 1480, PAD = 16; // K: pixels per metre of bodywork
+const SIZE = 2048, K = 1310, PAD = 16; // K: pixels per metre of bodywork
 // Where each picture lies: x, y, width, height in pixels. The paint runs on PAD pixels past every edge, so neighbours stay out of the smaller mip levels.
-const BODY = { x: 0.04, y: 0.955, w: 1.12, h: 0.3 }, PLATE = { z: 0.108, y: 0.165, w: 0.216, h: 0.29 }; // what they cover, in the drawing's metres
-const ROW = BODY.h * K + 2 * PAD, BAND = SIZE / 2 - ROW;
+const SHROUD = { x: 0.54, y: 0.955, w: 0.64, h: 0.3 }, SIDE = { x: 0.03, y: 0.955, w: 0.63, h: 0.3 }, PLATE = { z: 0.108, y: 0.165, w: 0.216, h: 0.29 }; // what they cover, in the drawing's metres
+const ROW = SHROUD.h * K + 2 * PAD, BAND = 548, TREAD = SIZE - 2 * BAND, SECOND = SHROUD.w * K + 3 * PAD;
 const CELL = {
-  right: [PAD, PAD, BODY.w * K, BODY.h * K], left: [PAD, ROW + PAD, BODY.w * K, BODY.h * K], plate: [BODY.w * K + 3 * PAD, PAD, PLATE.w * K, PLATE.h * K],
-  front: [0, 2 * ROW + PAD, SIZE, BAND - 2 * PAD], rear: [0, 2 * ROW + BAND + PAD, SIZE, BAND - 2 * PAD],
+  shroud: [[PAD, PAD], [PAD, ROW + PAD]], side: [[SECOND, PAD], [SECOND, ROW + PAD]], // the right one, the left one
+  plate: [SECOND + SIDE.w * K + 2 * PAD, PAD, PLATE.w * K, PLATE.h * K],
+  front: [0, TREAD + PAD, SIZE, BAND - 2 * PAD], rear: [0, TREAD + BAND + PAD, SIZE, BAND - 2 * PAD],
 };
 const inside = (t) => Math.min(Math.max(t, 0), 1);
 const uv = ([x, y, w, h], a, b) => [(x + inside(a) * w) / SIZE, (y + inside(b) * h) / SIZE];
 
+const panelUV = (cells, of) => (x, y, right) => uv([...cells[right ? 0 : 1], of.w * K, of.h * K], (x - of.x) / of.w, (of.y - y) / of.h);
 /** Shrouds and side panels, from the drawing's x (forward) and y (up). */
-export const bodyUV = (x, y, right) => uv(right ? CELL.right : CELL.left, (x - BODY.x) / BODY.w, (BODY.y - y) / BODY.h);
+export const shroudUV = panelUV(CELL.shroud, SHROUD), sideUV = panelUV(CELL.side, SIDE);
 /** The front plate, from the drawing's z (to the rider's right) and y (up) in the steering's own space. */
 export const plateUV = (z, y) => uv(CELL.plate, (PLATE.z - z) / PLATE.w, (PLATE.y - y) / PLATE.h);
 /** Tyres. turn: 0..1 round the wheel, from forward to up; across: 0..1 along the section, from the bead on the rider's left to the one on the right. */
@@ -69,39 +87,47 @@ export function lettering(c, text, x, y, h, w, skew) {
 }
 
 export const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
-const TYRE = '#272b33', GROOVE = '#19191a', MARK = '#43464b'; // a little blue: the sun is warm
 
 /** The art texture, 2048 x 2048. Colour as seen; alpha is relief height, 0.5 flat, the whole range about 7 mm. Its two tyre bands are half a turn long and repeat in U. */
 export function createArt() {
-  const { name, number } = LIVERY, small = fit(name, 'MOTARD');
+  const { name, number } = LIVERY, small = fit(name, 'MOTARD'), paint = (part) => css(paintOf(part)), MARK = paint('letters');
+  const rubber = paintOf('tyres'), tone = (...more) => css(more.reduce((all, m, i) => all * 256 + Math.min(Math.max((rubber >> (16 - 8 * i) & 255) + m, 0), 255), 0)), TYRE = css(rubber), GROOVE = tone(-14, -18, -25);
   const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), c = canvas.getContext('2d');
-  c.fillStyle = `${css(LIVERY.body)}80`; c.fillRect(0, 0, SIZE, 2 * ROW);
-  c.fillStyle = `${TYRE}80`; c.fillRect(0, 2 * ROW, SIZE, 2 * BAND);
+  c.fillStyle = `${paint('shroud')}80`; c.fillRect(0, 0, SIZE, 2 * ROW);
+  c.fillStyle = `${TYRE}80`; c.fillRect(0, TREAD, SIZE, 2 * BAND);
   c.globalCompositeOperation = 'source-atop'; // from here on paint changes the colour and leaves the height
 
   for (const side of [1, -1]) {
-    const [x, y, w, h] = side > 0 ? CELL.right : CELL.left;
-    const area = (color, ...points) => { c.fillStyle = css(color); c.beginPath(); for (const [px, py] of points) c.lineTo(px, -py); c.fill(); };
-    const text = (t, px, py, size, width, skew) => { c.save(); c.transform(side, 0, 0, 1, px, -py); lettering(c, t, 0, 0, size, width, skew); c.restore(); }; // the left side is seen from behind
-    c.save();
-    c.beginPath(); c.rect(0, y - PAD, w + 2 * PAD, h + 2 * PAD); c.clip();
-    c.transform(K, 0, 0, K, x - BODY.x * K, y + BODY.y * K); // now in the drawing's metres
-    // shroud: accent fold along the lower lip, then two slashes into a dark tail
-    area(LIVERY.accent, [1.2, 0.79], [1.15, 0.789], [1.002, 0.794], [0.832, 0.818], [0.692, 0.84], [0.5, 0.86], [0.5, 0.55], [1.2, 0.55]);
-    area(LIVERY.accent, [0.842, 0.97], [0.79, 0.74], [0.772, 0.74], [0.824, 0.97]);
-    area(LIVERY.dark, [0.812, 0.97], [0.76, 0.74], [0.5, 0.74], [0.5, 0.97]);
-    // side panel: the race number on black, an accent slash and a thin light line behind it
-    area(LIVERY.dark, [0.665, 0.6], [0.665, 0.845], [0.4, 0.845], [0.4, 0.6]);
-    area(LIVERY.accent, [0.3, 0.97], [0.37, 0.6], [0.334, 0.6], [0.262, 0.97]);
-    area(LIVERY.light, [0.2505, 0.97], [0.3225, 0.6], [0.3185, 0.6], [0.2465, 0.97]);
-    c.strokeStyle = css(LIVERY.light); text(number, 0.492, 0.762, 0.076, 0.23, 0.18); text(name, 0.958, 0.812, 0.044 * small, 0.21, side > 0 ? 0.3 : 0.1);
-    c.restore();
+    const area = (part, ...points) => { c.fillStyle = paint(part); c.beginPath(); for (const [px, py] of points) c.lineTo(px, -py); c.fill(); };
+    const text = (part, t, px, py, size, width, skew) => { c.strokeStyle = paint(part); c.save(); c.transform(side, 0, 0, 1, px, -py); lettering(c, t, 0, 0, size, width, skew); c.restore(); }; // the left side is seen from behind
+    /** Runs draw() in the drawing's metres, on one panel's picture alone. */
+    const panel = (cells, of, draw) => {
+      const [x, y] = cells[side > 0 ? 0 : 1];
+      c.save();
+      c.beginPath(); c.rect(x - PAD, y - PAD, of.w * K + 2 * PAD, of.h * K + 2 * PAD); c.clip();
+      c.transform(K, 0, 0, K, x - of.x * K, y + of.y * K);
+      draw();
+      c.restore();
+    };
+    panel(CELL.shroud, SHROUD, () => { // an accent fold along the lower lip, then two slashes into a dark end
+      area('stripes', [1.2, 0.79], [1.15, 0.789], [1.002, 0.794], [0.832, 0.818], [0.692, 0.84], [0.5, 0.86], [0.5, 0.55], [1.2, 0.55]);
+      area('stripes', [0.842, 0.97], [0.79, 0.74], [0.772, 0.74], [0.824, 0.97]);
+      area('end', [0.812, 0.97], [0.76, 0.74], [0.5, 0.74], [0.5, 0.97]);
+      text('name', name, 0.958, 0.812, 0.044 * small, 0.21, side > 0 ? 0.3 : 0.1);
+    });
+    panel(CELL.side, SIDE, () => { // the race number on black, an accent slash and a thin light line behind it
+      area('side', [0, 1], [0.7, 1], [0.7, 0.6], [0, 0.6]);
+      area('field', [0.7, 0.6], [0.7, 0.97], [0.5, 0.97], [0.5, 0.845], [0.4, 0.845], [0.4, 0.6]);
+      area('stripes', [0.3, 0.97], [0.37, 0.6], [0.334, 0.6], [0.262, 0.97]);
+      area('line', [0.2505, 0.97], [0.3225, 0.6], [0.3185, 0.6], [0.2465, 0.97]);
+      text('number', number, 0.492, 0.762, 0.076, 0.23, 0.18);
+    });
   }
 
   const [x, y, , h] = CELL.plate;
-  c.fillStyle = css(LIVERY.dark); c.fillRect(x - PAD, 0, SIZE, h + 2 * PAD);
-  c.fillStyle = css(LIVERY.accent); c.fillRect(x - PAD, y + (PLATE.y + 0.0727) * K, SIZE, (PLATE.h - PLATE.y - 0.0727) * K + PAD);
-  c.strokeStyle = css(LIVERY.light); lettering(c, number, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * fit(number, '45', 1.25) * K, 0.23, 0.12);
+  c.fillStyle = paint('plate'); c.fillRect(x - PAD, 0, SIZE, h + 2 * PAD);
+  c.fillStyle = paint('stripes'); c.fillRect(x - PAD, y + (PLATE.y + 0.0727) * K, SIZE, (PLATE.h - PLATE.y - 0.0727) * K + PAD);
+  c.strokeStyle = paint('number'); lettering(c, number, x + (PLATE.z - 0.0076) * K, y + (PLATE.y + 0.0361) * K, 0.1018 * fit(number, '45', 1.25) * K, 0.23, 0.12);
 
   // Paints a shape in a colour and lifts (or sinks) it to a height.
   const emboss = (color, height, draw) => {
@@ -112,7 +138,7 @@ export function createArt() {
   };
   // the wear: drawn on a quarter turn of the front tyre, then copied to the next quarter and to the rear one, for it is thousands of pieces
   const [, y0, , h0] = CELL.front, [, y1, , h1] = CELL.rear, half = SIZE / 2;
-  wearTyre(c, half, (out) => y0 + (0.5 + out / 2) * h0, emboss, 14);
+  wearTyre(c, half, (out) => y0 + (0.5 + out / 2) * h0, emboss, tone, 14);
   c.globalCompositeOperation = 'source-over';
   for (const [w, x, y, h] of [[half, half, y0, h0], [SIZE, 0, y1, h1]]) { c.clearRect(x, y, w, h); c.drawImage(canvas, 0, y0, w, h0, x, y, w, h); }
   // grooves: how many per side in half a turn, and how far each leans on its way out from the crown

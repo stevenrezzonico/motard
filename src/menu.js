@@ -1,42 +1,48 @@
-// The pause menu and its settings page: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
-import { LIVERY, css } from './livery.js';
+// The pause menu with its settings page, and room for the bike's page of garage.js: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
+import { createGarage } from './garage.js';
+import { LIVERY, PARTS, css } from './livery.js';
 import { MAP, MINE, TROUBLE } from './map.js';
 import { give, take } from './mapfile.js';
-import { PARTS, clean, cleanName, cleanNumber } from './settings.js';
+import { RIDER, clean, cleanName, cleanNumber } from './settings.js';
 import { again, play } from './stored.js';
 
 const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
 const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
 
-/** settings: from load(). change(settings): called after every choice, once LIVERY is due. */
-export function createMenu(settings, change) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings')], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), graphics = $('graphics'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text])), swatches = [];
+/** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike to look at while it is painted. show(on): called when that bike is needed, and when it no longer is. */
+export function createMenu(settings, change, studio, show) {
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage')], doors = [, $('toSettings'), $('toGarage')], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), graphics = $('graphics'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text])), swatches = [];
   let held = '', wait = 0;
 
-  for (const [group, parts] of Object.entries(PARTS)) for (const [label, [key]] of Object.entries(parts)) {
+  for (const [label, [key]] of Object.entries(RIDER)) {
     const row = document.createElement('label'), input = Object.assign(document.createElement('input'), { type: 'color' });
     row.append(label[0].toUpperCase() + label.slice(1), input);
-    $(`${group}Colors`).append(row);
+    $('riderColors').append(row);
     input.addEventListener('input', () => choose(key, parseInt(input.value.slice(1), 16)));
     swatches.push({ key, input });
   }
 
-  const stops = () => [...box.querySelectorAll('button, input, select')].filter((el) => el.offsetParent);
-  function show(page) {
+  const garage = createGarage(box, pages[2], PALETTE, studio, () => settings.colors, (colors) => apply({ ...settings, colors }));
+
+  const stops = () => [...box.querySelectorAll('button, input, select, summary')].filter((el) => el.offsetParent && el.tabIndex !== -1 && !el.closest?.('details:not([open]) > div'));
+  function open(page) {
     pages.forEach((p) => { p.hidden = p !== page; });
     if (!box.open) box.showModal();
-    (page === pages[0] ? $('resume') : swatches[0].input).focus();
+    show(page === pages[2]);
+    [$('resume'), swatches[0].input, garage][pages.indexOf(page)].focus();
   }
-  function back() { if (pages[1].hidden) box.close(); else { show(pages[0]); $('toSettings').focus(); } }
+  function back() { const door = doors[pages.findIndex((p) => !p.hidden)]; if (door) { open(pages[0]); door.focus(); } else box.close(); }
   function fill() {
     name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; volume.value = settings.volume; graphics.value = settings.graphics;
     for (const { key, input } of swatches) input.value = css(LIVERY[key]);
+    garage.fill();
   }
   function apply(next) { settings = next; change(settings); }
   function louder() { apply({ ...settings, volume: +volume.value }); }
   function choose(key, color) { apply({ ...settings, colors: { ...settings.colors, [key]: color } }); }
   /** One step to the side: the next colour of the palette, number or graphics, or a bit louder. */
   function step(el, by) {
+    if (garage.step(el, by)) return;
     const swatch = swatches.find((s) => s.input === el);
     if (swatch) {
       const at = PALETTE.indexOf(LIVERY[swatch.key]);
@@ -68,20 +74,22 @@ export function createMenu(settings, change) {
   $('sameMap').addEventListener('click', again);
   $('firstMap').hidden = !MINE && TROUBLE === null; $('sameMap').hidden = TROUBLE === null;
   $('resume').addEventListener('click', () => box.close());
-  $('toSettings').addEventListener('click', () => show(pages[1]));
-  $('back').addEventListener('click', back);
-  $('defaults').addEventListener('click', () => { apply(clean()); fill(); });
+  for (const i of [1, 2]) doors[i].addEventListener('click', () => open(pages[i]));
+  for (const id of ['back', 'painted']) $(id).addEventListener('click', back);
+  $('defaults').addEventListener('click', () => { apply({ ...clean(), colors: Object.fromEntries(Object.entries(settings.colors).filter(([key]) => PARTS.includes(key))) }); fill(); }); // the bike has a button of its own
+  box.addEventListener('cancel', (e) => { e.preventDefault(); back(); }); // the browser's own Escape, when nothing on the page has the focus
+  box.addEventListener('close', () => show(false));
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && (e.target.type === 'color' || e.target === graphics)) step(e.target, side); else return;
+    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && (e.target.type === 'color' || e.target === graphics)) step(e.target, side); else if (pages[2].hidden || !garage.key(e.code)) return;
     e.preventDefault(); e.stopPropagation(); // or the Escape that closes the menu would also reach the game, which opens it
   });
 
   return {
     get shown() { return box.open; },
-    /** The part of the window's width the page covers while it shows the settings, else 0. */
-    get covers() { return pages[1].hidden ? 0 : box.offsetWidth / innerWidth; },
-    open() { fill(); tell(); show(pages[0]); },
+    /** The part of the window's width the page covers while it shows the settings or the bike's page, else 0. */
+    get covers() { return pages[0].hidden ? box.offsetWidth / innerWidth : 0; },
+    open() { fill(); tell(); open(pages[0]); },
     /** Says under the map buttons why a map cannot be used. */
     map: tell,
     /** Names the profile the picture is drawn with where it is not the one chosen: "Auto (High)". Nothing: it is about to change, which stops the page for a moment. */
@@ -91,9 +99,11 @@ export function createMenu(settings, change) {
       for (const o of graphics.options) o.text = names[o.value] + (other && o.value === chosen ? ` (${names[profile]})` : '');
     },
     /** The gamepad's share, once per frame. */
-    update({ nav, ok, reset, pause }, dt) {
+    update(controls, dt) {
+      const { nav, ok, reset, pause } = controls;
       if (pause) return box.close();
       if (reset) return back();
+      if (!pages[2].hidden) garage.update(controls, dt);
       const el = document.activeElement, way = `${nav.x},${nav.y}`;
       if (ok) { if (el.type === 'color' || el === graphics) step(el, 1); else if (el.type !== 'text') el.click(); }
       if (way !== held) { held = way; wait = FIRST_REPEAT; } else if ((wait -= dt) > 0) return; else wait = REPEAT;

@@ -51,13 +51,23 @@
   #error button { padding: 8px 20px; font: inherit; }
   #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
   #menu::backdrop { background: rgba(10, 12, 14, .25); }
-  #menu:has(#settings:not([hidden]))::backdrop { background: none; }
+  #menu:has(#paused[hidden])::backdrop { background: none; }
+  #menu:has(#garage:not([hidden]))::backdrop { cursor: grab; }
   body:has(#menu[open]) .hud { visibility: hidden; }
   #menu h2 { font-size: 32px; font-weight: 600; margin-bottom: 14px; }
   #menu h3 { font-size: 14px; font-weight: 400; color: var(--dim); margin: 12px 0 2px; }
   #menu label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; font-size: 18px; }
-  #bikeColors, #riderColors { display: grid; grid: repeat(3, auto) / auto-flow 1fr; column-gap: 16px; } /* down one column, then the other, as the arrow keys go */
-  #menu #settings div label { gap: 6px; font-size: 16px; white-space: nowrap; }
+  #riderColors, #parts div { display: grid; grid: repeat(3, auto) / auto-flow 1fr; column-gap: 16px; } /* down one column, then the other, as the arrow keys go */
+  #menu #parts div { grid: auto / 1fr 1fr; padding: 0 0 8px; }
+  #parts div label:first-child { grid-column: 1 / 3; }
+  #parts summary { padding: 5px 0; font-size: 18px; cursor: pointer; border-top: 1px solid var(--line); }
+  #parts label.on { color: var(--hot); }
+  #menu #paintbox { position: sticky; bottom: -18px; padding: 2px 0 10px; background: #14171b; border-top: 1px solid var(--line); }
+  #paintbox[hidden] { display: none; }
+  #palette { display: flex; justify-content: space-between; }
+  #menu #palette button { flex: none; width: 22px; height: 22px; margin: 4px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; }
+  #menu #paintbox #ownPart { height: 32px; font-size: 16px; }
+  #menu #settings div label, #menu #parts label { gap: 6px; font-size: 16px; white-space: nowrap; }
   #menu input, #menu select { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; }
   #menu input[type=text] { width: 170px; height: 30px; margin: 2px 0; padding: 0 10px; text-transform: uppercase; }
   #menu input[type=color] { flex: none; width: 40px; height: 26px; padding: 2px; cursor: pointer; }
@@ -116,14 +126,13 @@
   <section id="paused">
     <h2>Paused</h2>
     <button type="button" id="resume">Resume</button>
+    <button type="button" id="toGarage">Bike</button>
     <button type="button" id="toSettings">Settings</button>
   </section>
   <section id="settings" hidden>
     <h2>Settings</h2>
     <label>Name<input type="text" id="name" maxlength="12" autocomplete="off" spellcheck="false"></label>
     <label>Number<input type="text" id="number" maxlength="3" inputmode="numeric" autocomplete="off"></label>
-    <h3>Bike</h3>
-    <div id="bikeColors"></div>
     <h3>Rider</h3>
     <div id="riderColors"></div>
     <h3>Camera</h3>
@@ -140,6 +149,18 @@
     <button type="button" id="defaults">Reset to defaults</button>
     <button type="button" id="back">Done</button>
     <p>Left and right change a colour, the volume, the graphics or, on the gamepad, the number. Click a colour to mix your own. The name needs a keyboard, loading a map a mouse or a keyboard.</p>
+  </section>
+  <section id="garage" hidden>
+    <h2>Bike</h2>
+    <div id="parts"></div>
+    <div id="paintbox" hidden>
+      <h3 id="partName" role="status"></h3>
+      <div id="palette"></div>
+      <button type="button" id="ownPart">Reset this part</button>
+    </div>
+    <button type="button" id="ownBike">Reset the bike</button>
+    <button type="button" id="painted">Done</button>
+    <p>Click a part on the bike, or choose it here. Left and right change its colour; click the colour to mix your own. Drag beside this page to turn the bike and use the wheel to zoom; on the gamepad the right stick and the triggers, on the keyboard J L I K and U O.</p>
   </section>
 </dialog>
 <div class="hud" id="error"></div>

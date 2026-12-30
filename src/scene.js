@@ -23,7 +23,7 @@ function failed(gl) {
 /** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
   const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
-  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true, room = 1;
+  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true, room = 1, bare = false;
 
   function resize() {
     renderer.resize(ratio);
@@ -39,7 +39,7 @@ export function createScene(canvas, cones, model) {
     canvas.before(next); // it needs a place on the page to have a size; the old one covers it
     canvas = next;
     quality = { ...PROFILES[name], ...more };
-    if (parts) fitParts(parts, model, cones, quality);
+    if (parts) fitParts(parts, model, cones, quality, bare);
     else {
       parts = startParts(quality);
       canvas.style.visibility = 'hidden'; // it is black until something is drawn
@@ -60,6 +60,7 @@ export function createScene(canvas, cones, model) {
     old.canvas.remove(); free(old.renderer?.gl);
     lost = null; jumped = true;
   }
+  function repaint() { if (fitParts(parts, model, cones, quality, bare)) renderer.repaint(parts.movers, createArt()); }
   addEventListener('resize', () => { resize(); if (!lost && faulty()) lost = { hidden: false }; }); // a larger window can be too much for a card
 
   return {
@@ -71,7 +72,11 @@ export function createScene(canvas, cones, model) {
     /** The bike was put elsewhere. */
     snapCamera: view.snap,
     /** After LIVERY changed. */
-    repaint() { fitParts(parts, model, cones, quality); renderer.repaint(parts.movers, createArt()); },
+    repaint,
+    /** The bike without its rider, or with. */
+    bare(on) { bare = on; repaint(); },
+    /** The mesh of all that moves, as Builder made it. */
+    get movers() { return parts.movers; },
     /** Lowers the resolution one step, fullResolution() takes that back; returns false at the lower limit. */
     lowerResolution() {
       if (ratio <= 0.7) return false;
@@ -95,16 +100,18 @@ export function createScene(canvas, cones, model) {
       if (head.visible !== seen) jumped = true; // the helmet camera came or went
       draw(bikeAt.copy(bike.pos), dt, !head.visible);
     },
-    /** Shows the bike from all sides, for the settings. angle: rad; covers: the part of the width on the left that something else needs. */
-    showcase(bike, head, angle, covers) {
-      const far = 3.4, fov = 40, s = Math.sin(angle), c = Math.cos(angle), aside = Math.min(covers, 0.5) * far * Math.tan(fov * Math.PI / 360) * camera.aspect, { x, y, z } = bike.pos;
-      bikeAt.copy(bike.pos);
-      const across = s * far - c * aside, along = c * far + s * aside;
-      room = Math.min(room + 0.01, view.sight(bike.pos, x + across, y + 0.55, z + along)); // closer and from higher up where a container stands in the way
-      const eye = [x + across * room, y + 0.55 + 1.3 * (1 - room), z + along * room];
-      eye[1] = Math.max(eye[1], heightAt(eye[0], eye[2]) + 0.3);
-      this.shot(eye, [x - c * aside * room, y + 0.12, z + s * aside * room], fov);
+    /** Shows a bike at `at` from a point `far` from the middle of the picture. turn: rad, from the world's z towards its x; up: rad; covers: the part of the width on the left that something else needs. */
+    stand(at, middle, turn, up, far, fov, covers) {
+      const [mx, my, mz] = middle, s = Math.sin(turn), c = Math.cos(turn), aside = Math.min(covers, 0.5) * far * Math.tan(fov * Math.PI / 360) * camera.aspect, flat = far * Math.cos(up), rise = far * Math.sin(up);
+      bikeAt.copy(at);
+      const across = s * flat - c * aside, along = c * flat + s * aside;
+      room = Math.min(room + 0.01, view.sight(at, mx + across, my + rise, mz + along)); // closer and from higher up where a container stands in the way
+      const eye = [mx + across * room, my + rise + 1.3 * (1 - room), mz + along * room];
+      eye[1] = Math.max(eye[1], heightAt(eye[0], eye[2]) + 0.25);
+      this.shot(eye, [mx - c * aside * room, my, mz + s * aside * room], fov);
     },
+    /** The bike with its rider wherever it is, from all sides, for the settings. */
+    showcase(bike, angle, covers) { const { x, y, z } = bike.pos; this.stand(bike.pos, [x, y + 0.12, z], angle, 0.13, 3.4, 40, covers); },
     /** One sharp picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {
       camera.position.set(...eye);

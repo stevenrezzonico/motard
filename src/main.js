@@ -13,6 +13,7 @@ import { take } from './mapfile.js';
 import { giveUp, play, works } from './stored.js';
 import { createBikeModel } from './bike.js';
 import { createSound } from './sound.js';
+import { createStudio } from './studio.js';
 
 const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
 const HEAVY = 1.5e6; // for scene.weight: the game's own map has 0.5 million, and one of 3 million takes more than twice as long to draw
@@ -93,19 +94,22 @@ function start() {
   wear(settings);
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const label = createLabel(), sound = createSound();
-  let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
+  const label = createLabel(), sound = createSound(), studio = createStudio(scene, model);
+  let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
     save(chosen); scene.setSwing(chosen.swing); setVolume(chosen.volume);
     if (!dressed && chosen.graphics === lastGraphics) return; // nothing to see; what waits below still comes
     lastGraphics = chosen.graphics;
     menu.drawing(other ? '' : graphics.running);
+    if (waiting && studio.on) return; // it will show this colour too
     clearTimeout(repaint);
-    repaint = setTimeout(() => { // takes about 0.1 s, other graphics 0.6 s: once for a drag across the colour picker, not for every step of it
+    waiting = true;
+    repaint = setTimeout(() => { // takes about 0.15 s, other graphics 0.6 s: once for a drag across the colour picker, not for every step of it. The bike alone is quicker, and follows
+      waiting = false;
       if (!other || !graphics.choose(chosenGraphics = chosen.graphics)) scene.repaint();
-    }, other ? 200 : 60);
-  });
+    }, other ? 200 : studio.on ? 0 : 60);
+  }, studio, (on) => studio.show(on, bike));
 
   scene.setSwing(settings.swing);
   sound.setVolume(volume);
@@ -162,7 +166,8 @@ function start() {
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
       browsed = true;
-      if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
+      if (studio.on) return studio.draw(dt, menu.covers);
+      if (menu.covers) return scene.showcase(bike, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);
     scene.render(bike, model.head, menu.shown ? 0 : dt);
     works();

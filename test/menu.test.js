@@ -2,19 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../src/input.js';
 import { createMenu } from '../src/menu.js';
-import { clean, wear } from '../src/settings.js';
+import { BIKE, css, paintOf } from '../src/livery.js';
+import { RIDER, clean, wear } from '../src/settings.js';
 
+const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {}, turn() {}, zoom() {} }, none = () => {};
 /** Just enough of a page for the menu: its elements by id, and what listens to the window. */
 function page() {
   const game = {}, elements = {};
-  const element = () => ({ on: {}, options: [], hidden: true, addEventListener(type, f) { this.on[type] = f; }, append() {}, focus() { document.activeElement = this; }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
+  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { this.on[type] = f; }, append() {}, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
   Object.assign(globalThis, { document: { getElementById: (id) => (elements[id] ??= element()), createElement: element }, addEventListener: (type, f) => { game[type] = f; } });
   return { game, elements };
 }
 
 test('the Escape that closes the menu does not open it again', () => {
   const { game, elements } = page();
-  const menu = createMenu(clean(), () => {}), input = createInput(() => menu.shown);
+  const menu = createMenu(clean(), none, studio, none), input = createInput(() => menu.shown);
   const press = () => { // the menu hears a key before the game does, as its element lies in the page
     let stopped = false;
     const e = { key: 'Escape', code: 'Escape', target: {}, preventDefault() {}, stopPropagation() { stopped = true; } };
@@ -29,7 +31,7 @@ test('the Escape that closes the menu does not open it again', () => {
 
 test('the volume slider moves with mouse, keys and gamepad, and tells the game each time', () => {
   const { elements } = page(), told = [];
-  const menu = createMenu(clean({ volume: 50 }), (chosen) => told.push(chosen.volume)), slider = elements.volume;
+  const menu = createMenu(clean({ volume: 50 }), (chosen) => told.push(chosen.volume), studio, none), slider = elements.volume;
   Object.assign(slider, { type: 'range', stepUp(n) { this.value = Math.min(100, +this.value + 5 * n); } });
   menu.open();
   assert.equal(slider.value, 50);
@@ -43,7 +45,7 @@ test('the volume slider moves with mouse, keys and gamepad, and tells the game e
 
 test('the whole menu by gamepad: move, choose, change to the side, back, close', () => {
   const { elements } = page(); let now;
-  const menu = createMenu(clean({ number: 999 }), (chosen) => { now = chosen; wear(chosen); }), REST = { nav: { x: 0, y: 0 } }, el = (id) => document.getElementById(id), at = () => Object.keys(elements).find((id) => elements[id] === document.activeElement);
+  const menu = createMenu(clean({ number: 999 }), (chosen) => { now = chosen; wear(chosen); }, studio, none), REST = { nav: { x: 0, y: 0 } }, el = (id) => document.getElementById(id), at = () => Object.keys(elements).find((id) => elements[id] === document.activeElement);
   const press = (controls) => { menu.update({ ...REST, ...controls }, 1 / 60); menu.update(REST, 1 / 60); };
   const list = ['resume', 'toSettings', 'number', 'graphics', 'back'].map((id) => Object.assign(el(id), { offsetParent: {} }));
   el('menu').querySelectorAll = () => list;
@@ -67,5 +69,29 @@ test('the whole menu by gamepad: move, choose, change to the side, back, close',
   press({ reset: true }); assert.ok(menu.shown && !el('paused').hidden);
   press({ reset: true }); assert.ok(!menu.shown, 'B on the first page closes it');
   menu.open(); press({ pause: true }); assert.ok(!menu.shown);
+  wear(clean());
+});
+
+test("the bike's page paints one part, a whole group and what was clicked on the bike, and puts it all back", () => {
+  const { elements } = page(), made = {}, { createElement } = document; let now = clean({ colors: { suit: 5, tank: 7 } }), shown = false;
+  document.createElement = (tag) => { const el = createElement(); (made[tag] ??= []).push(el); el.closest = () => null; el.offsetParent = {}; return el; };
+  document.getElementById('menu').offsetWidth = 390; elements.menu.setPointerCapture = none; Object.assign(globalThis, { innerWidth: 1000, innerHeight: 500 });
+  wear(now);
+  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, { ...studio, pick: () => 'cases' }, (on) => { shown = on; });
+  const input = (part) => made.input[Object.keys(RIDER).length + Object.values(BIKE).flatMap((parts) => [null, ...Object.keys(parts)]).indexOf(part)]; // each group starts with the row for all of it
+  menu.open(); elements.toGarage.on.click();
+  assert.ok(shown && !elements.garage.hidden && document.activeElement === made.summary[0]);
+  input('fork').focus(); menu.update({ nav: { x: 1, y: 0 } }, 1 / 60); menu.update({ nav: { x: 0, y: 0 } }, 1 / 60);
+  assert.deepEqual([now.colors, elements.partName.textContent, input('fork').value], [{ suit: 5, tank: 7, fork: paintOf('fork') }, 'Fork tubes', css(paintOf('fork'))]);
+  input(null).value = '#ff0000'; input(null).on.input(); // the first group
+  for (const part of Object.keys(BIKE.Plastics)) assert.equal(now.colors[part], 0xff0000);
+  const at = { target: elements.menu, clientX: 700, clientY: 200, preventDefault: none };
+  elements.menu.on.pointerdown(at); elements.menu.on.pointerup(at);
+  assert.deepEqual([elements.partName.textContent, document.activeElement === input('cases')], ['Cases', true]);
+  made.button[4].on.click(); assert.equal(now.colors.cases, 0xd4141c);
+  elements.ownPart.on.click(); assert.ok(!('cases' in now.colors) && now.colors.tank === 7);
+  elements.defaults.on.click(); assert.deepEqual([now.colors.suit, now.colors.tank], [undefined, 7], "the settings' own button leaves the bike alone");
+  elements.ownBike.on.click(); assert.deepEqual(now.colors, {});
+  elements.painted.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
 });

@@ -3,7 +3,7 @@
 import { TAU, rad, mix, sstep, add, sub, mul, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { DRAWN, FIT, SPEC } from './fit.js';
-import { bodyUV } from './livery.js';
+import { shroudUV, sideUV } from './livery.js';
 import { mat } from './look.js';
 import { BARE, DUST, around, block, bolt, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
@@ -13,9 +13,14 @@ const { HEAD, PIVOT, SPROCKET } = DRAWN, CRANK = [0.835, 0.405], CLUTCH = [0.735
 const STEER = mm(Tr(...HEAD), Rz(rad(SPEC.rake))), CYLINDER = mm(Tr(...CRANK), Rz(rad(-4))); // the steering axis and the cylinder run up their y
 const BORE = SPEC.bore / 2000, WALL = BORE + 0.017, FOOT = 0.074, DECK = SPEC.stroke / 2000 + 0.130, CAMS = DECK + 0.088; // half widths, then heights above the crank
 
-const BODY = mat('paint', 'body'), GRAPHICS = mat('livery'), FRAME = mat('paint', 'frame'), CARBON = mat('anod', 0x141517), BLADE = mat('paint', 0x101113), TANK = mat('paint', 'tank');
-const BLACK = mat('plastic', 0x131415), SEAT = mat('rubber', 'seat'), HOSE = mat('rubber', 0x111112), ANO = mat('anod', 'ano'), DARK = mat('anod', 0x1d1e21);
-const CAST = mat('cast', 'engine'), COVER = mat('cast', 'cover'), TRIM = mat('bright', 'trim'), STEEL = mat('bright', 0xa3a6a9), CAN = mat('metal', 'pipe'), BRASS = mat('bright', 0x7d6a45), CORE = mat('metal', 0x222427), SEAM = mat('metal', 0x4a4641), BARE_METAL = mat('metal', 0x8b8d8f);
+// Named after the parts of livery.js BIKE they belong to; a second colour is a piece's own until the player paints the part.
+const FRAME = mat('paint', 'frame'), SUBFRAME = mat('bright', 'subframe'), RUB = mat('plastic', 'frameGuards'), STEEL = mat('bright', 'bolts');
+const SHROUD = mat('livery', 0xffffff, 'shroud'), SIDE = mat('livery', 0xffffff, 'side'), BLADE = mat('paint', 'blade'), TAIL_PLASTIC = mat('paint', 'tail'), BELLY = mat('anod', 'belly'), INSIDE = mat('plastic', 'inside');
+const TANK = mat('paint', 'tank'), CAPS = mat('anod', 'caps'), BREATHER = mat('plastic', 0x131415, 'caps'), SEAT = mat('rubber', 'seat'), SEAMS = mat('plastic', 'seams');
+const CAST = mat('cast', 'cases'), STARTER = mat('anod', 0x1d1e21, 'cases'), COVER = mat('cast', 'covers'), GUARD = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
+const CORE = mat('metal', 'radiators'), RADIATOR = mat('bright', 0x54575b, 'radiators'), GRILLE = mat('plastic', 'louvres'), THROTTLE = mat('bright', 'intake'), SENSOR = mat('plastic', 0x131415, 'intake'), INJECTOR = mat('bright', 0x7d6a45, 'intake');
+const SEAM = mat('metal', 0x4a4641, 'header'), SHIELD = mat('anod', 'shield'), CAN = mat('metal', 'can'), CAN_END = mat('anod', 'canEnds'), BAND = mat('bright', 0x54575b, 'canEnds'), OUTLET = mat('anod', 0x1d1e21, 'canEnds');
+const PEG = mat('anod', 'pegs'), PEG_MOUNT = mat('cast', 0x6d6f72, 'pegs'), PEG_END = mat('metal', 0x8b8d8f, 'pegs'), PEDAL = mat('bright', 'pedals'), TOE = mat('anod', 0x2a2c30, 'pedals'), CYLINDER_REAR = mat('anod', 0x1d1e21, 'pedals');
 
 const rect = (a, b, r, seg = 3) => rpoly([[-a, -b], [a, -b], [a, b], [-a, b]], r, seg);
 
@@ -44,11 +49,11 @@ function frame(g) {
     g.both(() => { weld(g, ring([0.642, 0.296, 0.094], [-1, 0.4, 0.2], 0.0119)); weld(g, ring([0.600, 0.520, 0.1105], [0.1, 1, 0], 0.0150)); });
   }
   // guards where the boots rub
-  g.set(BLACK).both(() => g.skin([[[0.676, 0.560, 0.122], [0.640, 0.566, 0.135], [0.602, 0.552, 0.127]], [[0.664, 0.470, 0.124], [0.618, 0.470, 0.139], [0.566, 0.466, 0.127]], [[0.662, 0.372, 0.122], [0.612, 0.368, 0.136], [0.556, 0.372, 0.124]]], { nu: 8, nv: 8, t: 0.002 }));
+  g.set(RUB).both(() => g.skin([[[0.676, 0.560, 0.122], [0.640, 0.566, 0.135], [0.602, 0.552, 0.127]], [[0.664, 0.470, 0.124], [0.618, 0.470, 0.139], [0.566, 0.466, 0.127]], [[0.662, 0.372, 0.122], [0.612, 0.368, 0.136], [0.556, 0.372, 0.124]]], { nu: 8, nv: 8, t: 0.002 }));
 }
 
 function subframe(g) {
-  g.casts(false).set(TRIM).both(() => {
+  g.casts(false).set(SUBFRAME).both(() => {
     g.tube([[0.742, 0.795, 0.082], [0.560, 0.830, 0.082], [0.360, 0.852, 0.080], [0.130, 0.892, 0.066]], 0.0095, { n: 3, seg: 8 });
     g.tube([[0.628, 0.600, 0.106], [0.560, 0.652, 0.1065], [0.480, 0.715, 0.1035], [0.330, 0.846, 0.082]], 0.0085, { n: 3, seg: 8, caps: false });
     bolt(g, [0.742, 0.795, 0.094], [0, 0, 1], 0.005, true); bolt(g, [0.628, 0.600, 0.110], [0, 0, 1], 0.005, true);
@@ -64,7 +69,7 @@ function seat(g) { // x, top height, half width, thickness
   };
   g.casts(true).set(SEAT).surf(34, 24, at, { wrapV: true, solid: true });
   if (!g.fine) return;
-  g.casts(false).set(BLACK); // seams: a cord along both edges, and two across, where the cover changes
+  g.casts(false).set(SEAMS); // seams: a cord along both edges, and two across, where the cover changes
   const cord = (n, f) => g.tube(Array.from({ length: n + 1 }, (_, i) => f(i / n)), 0.0014, { n: 1, seg: 4, caps: false });
   for (const v of [0.085, 0.415]) cord(40, (t) => at(mix(0.04, 0.985, t), v));
   for (const u of [0.36, 0.80]) cord(20, (t) => at(u, mix(0.02, 0.48, t)));
@@ -82,8 +87,8 @@ function tank(g) {
   g.in(mm(Tr(0.942, 0.998, 0), Rz(rad(3)), Rx(-PI / 2)), () => {
     g.lathe([[0.043, -0.010], [0.043, 0.002], [0.038, 0.006], [0.030, 0.006]], 20);
     const ribs = []; around(18, (a) => { for (const [t, r] of [[-0.30, 0.0351], [-0.13, 0.0379], [0.13, 0.0379], [0.30, 0.0351]]) ribs.push([r * cos(a + t / 18 * TAU), r * sin(a + t / 18 * TAU)]); });
-    g.set(ANO).in(Tr(0, 0, 0.016), () => g.ext(ribs, 0.020)); g.lathe([[0.030, 0.0255], [0.029, 0.0295], [0.012, 0.0305], [0.011, 0.0285], [0, 0.0285]], 16);
-    g.set(BLACK).tube([[0, 0, 0.028], [0, 0, 0.040]], 0.006, { seg: 8 });
+    g.set(CAPS).in(Tr(0, 0, 0.016), () => g.ext(ribs, 0.020)); g.lathe([[0.030, 0.0255], [0.029, 0.0295], [0.012, 0.0305], [0.011, 0.0285], [0, 0.0285]], 16);
+    g.set(BREATHER).tube([[0, 0, 0.028], [0, 0, 0.040]], 0.006, { seg: 8 });
   });
   g.set(HOSE).tube([[0.942, 1.034, 0], [0.946, 1.062, 0.006], [0.975, 1.078, 0.012], [1.004, 1.072, 0.010], [1.020, 1.054, 0.002]], 0.0030, { n: 4, seg: 6, caps: false });
   g.set(STEEL).both(() => bolt(g, [1.000, 0.936, 0.066], [0.3, 0.1, 1], 0.005));
@@ -91,25 +96,25 @@ function tank(g) {
 
 function panels(g) {
   g.both((side) => {
-    const uv = (u, v, p) => bodyUV(p[0], p[1], side > 0);
-    g.casts(true).set(GRAPHICS).skin([ // radiator shroud; its upper front corner stays clear of the fork at full lock
+    const uv = (at) => (u, v, p) => at(p[0], p[1], side > 0);
+    g.casts(true).set(SHROUD).skin([ // radiator shroud; its upper front corner stays clear of the fork at full lock
       [[0.986, 0.934, 0.100], [0.915, 0.946, 0.102], [0.800, 0.922, 0.092], [0.680, 0.896, 0.086], [0.566, 0.880, 0.088]],
       [[1.078, 0.874, 0.153], [0.955, 0.892, 0.152], [0.812, 0.886, 0.124], [0.682, 0.872, 0.105], [0.560, 0.864, 0.100]],
       [[1.152, 0.786, 0.186], [1.002, 0.792, 0.194], [0.832, 0.816, 0.158], [0.692, 0.838, 0.127], [0.548, 0.852, 0.112]],
       [[1.130, 0.764, 0.172], [0.990, 0.770, 0.180], [0.830, 0.799, 0.147], [0.694, 0.826, 0.118], [0.556, 0.844, 0.106]],
-    ], { nu: 32, t: 0.0028, hard: 0.07, div: 2, uv, inner: BLACK });
-    g.skin([ // side panel with the race number
+    ], { nu: 32, t: 0.0028, hard: 0.07, div: 2, uv: uv(shroudUV), inner: INSIDE });
+    g.set(SIDE).skin([ // side panel with the race number
       [[0.640, 0.866, 0.084], [0.500, 0.872, 0.096], [0.350, 0.882, 0.100], [0.200, 0.902, 0.091], [0.050, 0.930, 0.072]],
       [[0.650, 0.826, 0.103], [0.500, 0.840, 0.117], [0.350, 0.859, 0.117], [0.200, 0.886, 0.102], [0.044, 0.922, 0.079]],
       [[0.640, 0.744, 0.111], [0.505, 0.770, 0.123], [0.360, 0.808, 0.121], [0.210, 0.856, 0.105], [0.052, 0.910, 0.081]],
       [[0.606, 0.664, 0.104], [0.510, 0.712, 0.115], [0.370, 0.772, 0.113], [0.222, 0.834, 0.099], [0.062, 0.900, 0.077]],
-    ], { nu: 28, t: 0.0026, hard: 0.07, div: 2, uv, inner: BLACK });
+    ], { nu: 28, t: 0.0026, hard: 0.07, div: 2, uv: uv(sideUV), inner: INSIDE });
     g.set(BLADE).skin([ // lower blade, set in behind a slot that vents the radiator
       [[1.108, 0.744, 0.170], [0.984, 0.750, 0.174], [0.862, 0.778, 0.152], [0.764, 0.804, 0.130]],
       [[1.090, 0.694, 0.178], [0.970, 0.712, 0.178], [0.858, 0.752, 0.154], [0.760, 0.790, 0.131]],
       [[1.044, 0.620, 0.160], [0.952, 0.664, 0.164], [0.850, 0.722, 0.146], [0.756, 0.778, 0.127]],
       [[1.012, 0.574, 0.130], [0.934, 0.634, 0.142], [0.844, 0.706, 0.134], [0.754, 0.770, 0.121]],
-    ], { nu: 20, t: 0.0028, hard: 0.08, div: 1, inner: BLACK });
+    ], { nu: 20, t: 0.0028, hard: 0.08, div: 1, inner: INSIDE });
     g.casts(false).set(STEEL);
     for (const p of [[0.950, 0.915, 0.126], [0.985, 0.664, 0.164], [0.585, 0.800, 0.113], [0.250, 0.868, 0.112]]) bolt(g, p, [0, 0.12, 1], 0.0052, true);
   });
@@ -121,19 +126,19 @@ function tail(g) { // tip first. The drawing stops at x -0.176, 14 cm short of w
   // across the tail: side, shoulder crease, centre spine
   const rows = [[1, -0.034], [0.94, -0.006], [0.60, 0.008], [0, 0.013], [-0.60, 0.008], [-0.94, -0.006], [-1, -0.034]].map(([a, dy]) => st.map(([x, y, w], i) => [x + ([0.034, 0.010][i] || 0) * a * a, y + dy * min(1, max(0.1, i * 0.22 - 0.09)), a * w]));
   const worn = (x, y, z, up) => sstep(TAIL.z + 0.11, TAIL.z, z) * (0.25 + 0.6 * speck(x, y, z)) * (up < -0.3 ? 1 : 0.75);
-  g.casts(true).set(BODY).dirt(BARE, worn).skin(rows, { nu: g.fine ? 44 : 30, t: 0.0026, hard: 0.10, div: 1, inner: BLACK }); g.dirt(); // the ground has rubbed its tip raw
+  g.casts(true).set(TAIL_PLASTIC).dirt(BARE, worn).skin(rows, { nu: g.fine ? 44 : 30, t: 0.0026, hard: 0.10, div: 1, inner: INSIDE }); g.dirt(); // the ground has rubbed its tip raw
   if (g.fine) { g.casts(false).set(STEEL); for (const z of [-0.041, 0.041]) bolt(g, [0, 0.9500, z], [0, 1, 0.15 * sign(z)], 0.0052); }
 }
 
 function belly(g) {
   const st = [[1.000, 0.424, 0.040], [0.990, 0.362, 0.070], [0.960, 0.292, 0.094], [0.890, 0.248, 0.106], [0.780, 0.238, 0.110], [0.680, 0.246, 0.106], [0.640, 0.258, 0.098]];
   const rows = [1, 0.97, 0.78, 0.4, 0, -0.4, -0.78, -0.97, -1].map((a) => st.map(([x, y, w], j) => { const e = abs(a) > 0.9 ? (abs(a) > 0.98 ? 0.046 : 0.016) : 0, f = j < 2 ? 0 : 1; return [x - e * (1 - f) * 0.9, y + e * f, a * w]; }));
-  g.casts(false).set(CARBON).dirt(DUST, dusty(0.6)).skin(rows, { nu: 18, nv: 20, t: 0.0026, k: 0.08 }); g.dirt();
+  g.casts(false).set(BELLY).dirt(DUST, dusty(0.6)).skin(rows, { nu: 18, nv: 20, t: 0.0026, k: 0.08 }); g.dirt();
 }
 
 function airbox(g) {
   const st = [[0.585, 0.800, 0.060, 0.090], [0.560, 0.800, 0.078, 0.150], [0.440, 0.800, 0.086, 0.150], [0.320, 0.825, 0.080, 0.090], [0.280, 0.840, 0.064, 0.050]];
-  g.casts(false).set(BLACK).surf(8, 16, (u, v) => { const [x, y, w, h] = curve(st, u), a = v * TAU, c = cos(a), s = sin(a), k = u > 0 && u < 1 ? 1 : 0.001; return [x, y + sign(s) * pow(abs(s), 0.4) * h / 2 * k, sign(c) * pow(abs(c), 0.4) * w * k]; }, { wrapV: true, solid: true });
+  g.casts(false).set(INSIDE).surf(8, 16, (u, v) => { const [x, y, w, h] = curve(st, u), a = v * TAU, c = cos(a), s = sin(a), k = u > 0 && u < 1 ? 1 : 0.001; return [x, y + sign(s) * pow(abs(s), 0.4) * h / 2 * k, sign(c) * pow(abs(c), 0.4) * w * k]; }, { wrapV: true, solid: true });
   // inner mudguard behind the shock
   g.skin([[[0.520, 0.745, -0.042], [0.496, 0.660, -0.040], [0.470, 0.580, -0.038]], [[0.512, 0.745, 0], [0.486, 0.660, 0], [0.460, 0.574, 0]], [[0.520, 0.745, 0.042], [0.496, 0.660, 0.040], [0.470, 0.580, 0.038]]], { nu: 4, nv: 4 });
 }
@@ -142,15 +147,15 @@ function cooling(g) {
   g.both((side) => g.in(mm(Tr(1.030, 0.724, 0.099), Rz(rad(14))), () => {
     g.casts(true).set(CORE); block(g, g.fine ? 0.018 : 0.024, 0.204, 0.088);
     if (g.fine) { g.casts(false); for (let i = 0; i < 24; i++) g.in(Tr(0, -0.098 + i * 0.00852, 0), () => block(g, 0.024, 0.0022, 0.088)); for (let i = 0; i < 22; i++) g.in(Tr(0, 0, -0.042 + i * 0.004), () => block(g, 0.022, 0.204, 0.0006)); } // flat tubes, and fins between them
-    g.casts(false).set(TRIM);
+    g.casts(false).set(RADIATOR);
     for (const y of [-0.112, 0.112]) g.in(Tr(0, y, 0), () => g.ext(rect(0.018, 0.013, 0.009, 2), 0.094, 0.003));
     for (const z of [-0.046, 0.046]) g.in(Tr(0, 0, z), () => block(g, 0.028, 0.212, 0.006));
-    g.set(BLACK);
+    g.set(GRILLE);
     for (let i = 0; i < 8; i++) g.in(mm(Tr(0.026, -0.086 + i * 0.0245, 0.001), Rz(rad(-34))), () => block(g, 0.024, 0.0028, 0.098));
     for (const z of [-0.047, 0.049]) g.in(Tr(0.026, 0, z), () => block(g, 0.012, 0.208, 0.004));
     if (side > 0) { // filler cap
-      g.set(TRIM).tube([[0, 0.122, -0.024], [0, 0.134, -0.024]], 0.015, { seg: 12, caps: false });
-      g.set(ANO).in(mm(Tr(0, 0.138, -0.024), Rx(-PI / 2)), () => g.lathe([[0.015, -0.004], [0.018, -0.004], [0.018, 0.003], [0.011, 0.006], [0, 0.006]], 10));
+      g.set(RADIATOR).tube([[0, 0.122, -0.024], [0, 0.134, -0.024]], 0.015, { seg: 12, caps: false });
+      g.set(CAPS).in(mm(Tr(0, 0.138, -0.024), Rx(-PI / 2)), () => g.lathe([[0.015, -0.004], [0.018, -0.004], [0.018, 0.003], [0.011, 0.006], [0, 0.006]], 10));
     }
   }));
   for (const [r, ...way] of [
@@ -183,7 +188,7 @@ function crankcase(g) {
 
   // ignition side: sprocket guard, cover, clutch slave cylinder
   const arc = (r) => Array.from({ length: 10 }, (_, i) => { const a = rad(62 - i / 9 * 150); return [SPROCKET[0] + r * cos(a), SPROCKET[1] + r * sin(a)]; }), left = [[cx, cy, 0.066], [0.790, 0.452, 0.026], [0.792, 0.356, 0.026]];
-  g.set(BLACK).in(Tr(0, 0, -0.092), () => g.ext([...arc(0.055), ...arc(0.046).reverse()], 0.030)); g.in(Tr(0, 0, -0.1075), () => g.ext([...arc(0.055), ...arc(0.0193).reverse()], 0.003));
+  g.set(GUARD).in(Tr(0, 0, -0.092), () => g.ext([...arc(0.055), ...arc(0.046).reverse()], 0.030)); g.in(Tr(0, 0, -0.1075), () => g.ext([...arc(0.055), ...arc(0.0193).reverse()], 0.003));
   g.set(COVER).in(Tr(0, 0, -0.0815), () => g.ext(hull(left, 32), 0.022, 0.004));
   g.in(mm(Tr(cx, cy, -0.092), Rx(PI)), () => g.lathe([[0.060, -0.002], [0.060, 0.004], [0.055, 0.012], [0.046, 0.016], [0.044, 0.013], [0.022, 0.013], [0.020, 0.016], [0.012, 0.017], [0, 0.017]], 28));
   g.set(STEEL); for (const p of alongHull(left, 8, -0.006)) bolt(g, [...p, -0.0915], [0, 0, -1], 0.0042);
@@ -202,9 +207,9 @@ function crankcase(g) {
   g.set(STEEL); for (const x of [0.788, 0.824]) bolt(g, [x, 0.334, 0.097], [0, 0, 1], 0.004); around(3, (a) => bolt(g, [0.884 + 0.026 * cos(a + 0.5), 0.356 + 0.026 * sin(a + 0.5), 0.100], [0, 0, 1], 0.0038));
   if (g.fine) { // ribs on the case, oil filler, and the loom from the ignition up to the frame
     g.set(CAST); for (let i = 0; i < 5; i++) g.in(mm(Tr(0.905 - i * 0.004, 0.470 - i * 0.034, 0), Rz(rad(38 - i * 17))), () => block(g, 0.016, 0.004, 0.118));
-    g.set(ANO).in(Tr(0.777, 0.452, 0.094), () => { g.lathe([[0.0135, 0], [0.0135, 0.006], [0.0115, 0.008], [0, 0.008]], 12); g.in(Tr(0, 0, 0.0095), () => block(g, 0.022, 0.0045, 0.006)); });
+    g.set(CAPS).in(Tr(0.777, 0.452, 0.094), () => { g.lathe([[0.0135, 0], [0.0135, 0.006], [0.0115, 0.008], [0, 0.008]], 12); g.in(Tr(0, 0, 0.0095), () => block(g, 0.022, 0.0045, 0.006)); });
     const loom = [[0.792, 0.452, -0.090], [0.782, 0.486, -0.098], [0.752, 0.524, -0.094], [0.728, 0.590, -0.092], [0.716, 0.680, -0.094], [0.700, 0.760, -0.086]];
-    g.dirt().set(HOSE).tube(loom, 0.0042, { n: 4, seg: 6, caps: false }); g.set(BLACK); for (const t of [0.35, 0.6, 0.85]) tie(g, curve(loom, t), sub(curve(loom, t + 0.02), curve(loom, t)), 0.0042);
+    g.dirt().set(HOSE).tube(loom, 0.0042, { n: 4, seg: 6, caps: false }); g.set(TIE); for (const t of [0.35, 0.6, 0.85]) tie(g, curve(loom, t), sub(curve(loom, t + 0.02), curve(loom, t)), 0.0042);
   }
   g.dirt();
 }
@@ -226,21 +231,21 @@ function cylinder(g) {
     g.casts(true).set(COVER); g.vext(rect(WALL - 0.001, WALL + 0.004, 0.018), CAMS + 0.001, CAMS + 0.010, 0.002);
     const bulge = (x, from) => Array.from({ length: 10 }, (_, i) => { const a = rad(from + i / 9 * 128); return [x + 0.0235 * 1.05 * cos(a), 0.0235 * 1.02 * sin(a)]; });
     g.sweep([[0, CAMS + 0.012, -WALL + 0.002], [0, CAMS + 0.012, WALL - 0.002]], () => [...bulge(0.031, 0), ...bulge(-0.031, 52), [-0.0545, -0.008], [0.0545, -0.008]], { up: [0, 1, 0] });
-    g.casts(false).set(BLACK).in(mm(Tr(0, CAMS + 0.018, 0), Rx(-PI / 2)), () => g.lathe([[0.014, 0], [0.014, 0.016], [0.019, 0.018], [0.019, 0.030], [0.015, 0.034], [0, 0.034]], 14)); g.in(Tr(-0.022, CAMS + 0.044, 0), () => block(g, 0.030, 0.014, 0.020));
+    g.casts(false).set(TIE).in(mm(Tr(0, CAMS + 0.018, 0), Rx(-PI / 2)), () => g.lathe([[0.014, 0], [0.014, 0.016], [0.019, 0.018], [0.019, 0.030], [0.015, 0.034], [0, 0.034]], 14)); g.in(Tr(-0.022, CAMS + 0.044, 0), () => block(g, 0.030, 0.014, 0.020));
   });
 }
 
 function intake(g) {
   const from = xf(CYLINDER, [-WALL - 0.012, DECK + 0.064, 0]), d = norm([-1, 0.42, 0]), at = (k) => add(from, mul(d, k));
-  g.casts(false).set(DARK).in(Tr(0.748, 0.530, 0), () => g.lathe([[0, -0.066], [0.018, -0.066], [0.021, -0.062], [0.021, 0.040], [0.024, 0.042], [0.024, 0.054], [0.016, 0.058], [0, 0.058]], 14)); // starter motor
+  g.casts(false).set(STARTER).in(Tr(0.748, 0.530, 0), () => g.lathe([[0, -0.066], [0.018, -0.066], [0.021, -0.062], [0.021, 0.040], [0.024, 0.042], [0.024, 0.054], [0.016, 0.058], [0, 0.058]], 14)); // starter motor
   g.set(STEEL); bolt(g, [0.748, 0.551, 0.010], [0, 1, 0], 0.004, true); g.both(() => bolt(g, [0.732, 0.544, 0.054], [0, 0, 1], 0.003));
   g.set(HOSE).in(aim(at(-0.004), d), () => g.lathe([[0.026, 0], [0.030, 0.002], [0.030, 0.026], [0.026, 0.028]], 16));
-  g.set(TRIM).in(aim(at(0.022), d), () => g.lathe([[0.026, 0], [0.026, 0.052], [0.030, 0.054], [0.030, 0.060], [0.024, 0.060]], 16));
+  g.set(THROTTLE).in(aim(at(0.022), d), () => g.lathe([[0.026, 0], [0.026, 0.052], [0.030, 0.054], [0.030, 0.060], [0.024, 0.060]], 16));
   g.in(Tr(...at(0.050)), () => {
     g.tube([[0, 0, -0.044], [0, 0, 0.040]], 0.009, { seg: 10, caps: false }); g.in(Tr(0, 0, 0.044), () => g.lathe([[0.006, -0.004], [0.022, -0.004], [0.022, -0.001], [0.019, 0.001], [0.022, 0.003], [0.022, 0.006], [0.006, 0.006]], 14));
-    g.set(BLACK).in(Tr(0, 0, -0.046), () => block(g, 0.040, 0.034, 0.018));
+    g.set(SENSOR).in(Tr(0, 0, -0.046), () => block(g, 0.040, 0.034, 0.018));
   });
-  const j = at(0.030); g.set(BRASS).tube([[j[0], j[1] - 0.020, 0], [j[0] - 0.012, j[1] - 0.060, 0]], 0.008, { seg: 8 });
+  const j = at(0.030); g.set(INJECTOR).tube([[j[0], j[1] - 0.020, 0], [j[0] - 0.012, j[1] - 0.060, 0]], 0.008, { seg: 8 });
   g.set(HOSE).tube([at(0.080), add(at(0.105), [0, 0.006, -0.012]), [0.640, 0.760, -0.034], [0.580, 0.790, -0.036]], [0.030, 0.031, 0.034, 0.038], { n: 3, seg: 14, caps: false });
 }
 
@@ -250,7 +255,7 @@ function heat(run) {
   return mat('bright', bare.reduce((color, base, i) => {
     let c = mix([0.30, 0.46, 0.86][i], [0.62, 0.36, 0.62][i], sstep(0.02, 0.16, s)); c = mix(c, [1.05, 0.78, 0.42][i], sstep(0.12, 0.34, s)); c = mix(c, base, sstep(0.34, 0.85, s)) * (0.6 + 0.4 * base) * mix(0.32, 0.085, sstep(0.2, 0.8, s));
     return color * 256 + round((1.055 * pow(c, 1 / 2.4) - 0.055) * 255);
-  }, 0));
+  }, 0), 'header');
 }
 /** A titanium pipe along `path`, one colour per ring of faces; section(t) gives its outline. */
 function titanium(g, path, section) {
@@ -281,36 +286,36 @@ function exhaust(g) {
     g.set(SEAM); for (const t of [0.2, 0.62, 0.8]) weld(g, ring(curve(way, t), sub(curve(way, t + 0.01), curve(way, t - 0.01)), curve(radius, t) - 0.0010), 0.0021);
   }
   // heat shield where the header passes the rider's shin; its lower edge stands 3 mm further out than drawn, clear of the pipe
-  g.set(CARBON).skin([[[0.905, 0.582, 0.114], [0.840, 0.586, 0.1155], [0.768, 0.600, 0.1045]], [[0.905, 0.562, 0.1255], [0.840, 0.570, 0.1265], [0.766, 0.586, 0.1150]], [[0.905, 0.534, 0.1160], [0.838, 0.540, 0.1180], [0.762, 0.558, 0.1075]]], { nu: 8, nv: 8, t: 0.0015 });
+  g.set(SHIELD).skin([[[0.905, 0.582, 0.114], [0.840, 0.586, 0.1155], [0.768, 0.600, 0.1045]], [[0.905, 0.562, 0.1255], [0.840, 0.570, 0.1265], [0.766, 0.586, 0.1150]], [[0.905, 0.534, 0.1160], [0.838, 0.540, 0.1180], [0.762, 0.558, 0.1075]]], { nu: 8, nv: 8, t: 0.0015 });
 
   // silencer: a six-sided can
   const six = (s) => rpoly([[-0.044, -0.056], [0.026, -0.060], [0.054, -0.016], [0.054, 0.020], [0.030, 0.058], [-0.044, 0.054]].map(([x, y]) => [x * s, y * s]), 0.014 * s, 3);
   g.casts(true); titanium(g, along(6, (t) => at(t * 0.062)), (t) => six(1).map(([x, y]) => { const a = atan2(y, x), k = sstep(0.1, 1, t); return [mix(0.0250 * cos(a), x, k), mix(0.0250 * sin(a), y, k)]; }));
   g.set(CAN).sweep([at(0.058), at(0.268)], (t) => six(mix(0.96, 1.03, t)), { up, caps: false });
-  g.set(CARBON).sweep([at(0.268), at(0.288), at(0.312), at(0.332)], (t) => six(mix(1.03, 0.62, pow(t, 1.5))), { n: 3, up });
+  g.set(CAN_END).sweep([at(0.268), at(0.288), at(0.312), at(0.332)], (t) => six(mix(1.03, 0.62, pow(t, 1.5))), { n: 3, up });
   g.casts(false).sweep([at(0.090), at(0.150)], () => six(1.03).map(([x, y]) => [max(x, 0.012), y * 0.86]), { up });
-  g.set(TRIM).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262), at(0.270)], () => six(1.06), { up }); g.sweep([at(0.160), at(0.180)], () => six(1.035), { up });
+  g.set(BAND).sweep([at(0.056), at(0.066)], () => six(1), { up }); g.sweep([at(0.262), at(0.270)], () => six(1.06), { up }); g.sweep([at(0.160), at(0.180)], () => six(1.035), { up });
   if (g.fine) { // rivets round both ends of the can
     const a = norm(cross(up, d)), b = cross(d, a), edge = [[-0.044, -0.056], [0.026, -0.060], [0.054, -0.016], [0.054, 0.020], [0.030, 0.058], [-0.044, 0.054]];
     g.set(STEEL); for (const [k, s] of [[0.061, 1], [0.266, 1.06]]) edge.forEach((p, i) => { const q = edge[(i + 1) % 6], l = hypot(q[0] - p[0], q[1] - p[1]), n = add(mul(a, (q[1] - p[1]) / l), mul(b, (p[0] - q[0]) / l)); for (const t of l > 0.05 ? [0.3, 0.7] : [0.5]) g.in(aim(add(at(k), add(mul(a, mix(p[0], q[0], t) * s), mul(b, mix(p[1], q[1], t) * s))), n), () => g.lathe([[0.0032, 0], [0.0026, 0.0012], [0, 0.0016]], 6)); });
   }
   const [x, y, z] = at(0.170); g.tube([[x, y + 0.048, z - 0.038], [x + 0.002, y + 0.070, 0.080], [x + 0.004, y + 0.094, 0.070]], 0.006, { n: 4, seg: 6 }); // hanger
-  g.set(CAN).in(aim(at(0.326), d), () => { g.lathe([[0.018, 0.004], [0.0215, 0.004], [0.0215, 0.020], [0.0185, 0.020], [0.0185, -0.020]], 18); g.set(DARK).lathe([[0.0185, -0.020], [0, -0.020]], 18); });
+  g.set(CAN).in(aim(at(0.326), d), () => { g.lathe([[0.018, 0.004], [0.0215, 0.004], [0.0215, 0.020], [0.0185, 0.020], [0.0185, -0.020]], 18); g.set(OUTLET).lathe([[0.0185, -0.020], [0, -0.020]], 18); });
 }
 
 function footControls(g) {
   g.casts(false).dirt(DUST, dusty(0.6, 0)).both(() => {
-    g.set(CAST).in(Tr(0.634, 0.352, 0.128), () => g.box(0.046, 0.032, 0.026, 0.003, 0.004)); g.set(STEEL).tube([[0.634, 0.330, 0.142], [0.634, 0.374, 0.142]], 0.0055, { seg: 8 });
+    g.set(PEG_MOUNT).in(Tr(0.634, 0.352, 0.128), () => g.box(0.046, 0.032, 0.026, 0.003, 0.004)); g.set(STEEL).tube([[0.634, 0.330, 0.142], [0.634, 0.374, 0.142]], 0.0055, { seg: 8 });
     const slot = (x) => [[x - 0.0065, -0.040], [x + 0.0065, -0.040], [x + 0.0065, 0.020], [x - 0.0065, 0.020]];
-    g.casts(true).set(ANO).in(mm(Tr(0.634, 0.357, 0.190), Rx(-PI / 2)), () => g.ext(rpoly([[-0.026, 0.050], [0.026, 0.050], [0.026, -0.034], [0.012, -0.050], [-0.012, -0.050], [-0.026, -0.034]], 0.007, 2), 0.012, 0.001, [slot(-0.0105), slot(0.0105)]));
-    if (g.fine) g.set(BARE_METAL).casts(false).in(Tr(0.634, 0.3535, 0.2385), () => g.box(0.034, 0.0095, 0.006, 0.0012, 0.004)); // its end, scraped bright in the bends
+    g.casts(true).set(PEG).in(mm(Tr(0.634, 0.357, 0.190), Rx(-PI / 2)), () => g.ext(rpoly([[-0.026, 0.050], [0.026, 0.050], [0.026, -0.034], [0.012, -0.050], [-0.012, -0.050], [-0.026, -0.034]], 0.007, 2), 0.012, 0.001, [slot(-0.0105), slot(0.0105)]));
+    if (g.fine) g.set(PEG_END).casts(false).in(Tr(0.634, 0.3535, 0.2385), () => g.box(0.034, 0.0095, 0.006, 0.0012, 0.004)); // its end, scraped bright in the bends
     g.casts(false).set(STEEL); for (let i = 0; i < 9; i++) for (const x of [-0.0225, 0, 0.0225]) g.in(mm(Tr(0.634 + x, 0.363, 0.150 + i * 0.0098), Rx(-PI / 2)), () => g.lathe([[0.0032, 0], [0, 0.008]], 4)); // teeth
   });
   // brake pedal with its pushrod, then the gear lever
-  g.set(TRIM).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
-  g.set(ANO).in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => g.box(0.034, 0.012, 0.036, 0.002, 0.002)); g.set(DARK).tube([[0.612, 0.330, 0.112], [0.588, 0.392, 0.120]], 0.009, { seg: 10 });
-  g.set(TRIM).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.070], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
-  g.set(ANO).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
+  g.set(PEDAL).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
+  g.set(TOE).in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => g.box(0.034, 0.012, 0.036, 0.002, 0.002)); g.set(CYLINDER_REAR).tube([[0.612, 0.330, 0.112], [0.588, 0.392, 0.120]], 0.009, { seg: 10 });
+  g.set(PEDAL).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.070], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
+  g.set(TOE).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
   g.dirt();
 }
 

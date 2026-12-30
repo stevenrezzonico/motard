@@ -34,10 +34,10 @@ test('the meshes take nothing from a profile but what fitParts() looks at', () =
 });
 
 test('colours chosen together with another profile are in the meshes, and nothing is made twice', () => {
-  const parts = {}, fit = (profile) => { const { world, movers } = parts; fitParts(parts, createBikeModel(), createCones(), PROFILES[profile]); return [parts.world !== world, parts.movers !== movers]; }, { body } = LIVERY;
+  const parts = {}, fit = (profile) => { const { world, movers } = parts; fitParts(parts, createBikeModel(), createCones(), PROFILES[profile]); return [parts.world !== world, parts.movers !== movers]; }, { paint } = LIVERY;
   assert.deepEqual(fit('normal'), [true, true]);
   assert.deepEqual(fit('high'), [false, false]);
-  LIVERY.body = 0x123456;
+  LIVERY.paint = { tank: 0x123456 };
   assert.deepEqual(fit('normal'), [false, true]);
-  LIVERY.body = body;
+  LIVERY.paint = paint;
 });
