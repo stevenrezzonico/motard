@@ -75,7 +75,7 @@ test('bike and rider are left out of the puddles only where no water can show th
 });
 
 test('every container stands in the list that far puddles mirror, and no puddle near them lies across the line where it ends', () => {
-  const glsl = WATER_GLSL({ mirror: 0 }), line = +/min\(from\.x, from\.z\) < ([\d.]+?)\.\)/.exec(glsl)[1];
+  const glsl = WATER_GLSL({ mirror: 0 }), line = +/min\(from\.x, from\.z\) < (-?[\d.]+)\)/.exec(glsl)[1];
   for (const name of ['PLACE', 'SIZE', 'PAINT']) assert.ok(glsl.includes(`${name}[${CONTAINERS.length}]`), name);
   assert.equal(glsl.match(/vec4\(/g).length, CONTAINERS.length);
   for (const [x, z, r] of HOLLOWS) {

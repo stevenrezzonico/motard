@@ -9,16 +9,17 @@ const { hypot, max, min, round } = Math;
 /** Collects strips as vertices and triangles, the way gl.js wants them. Builder can do that too, but it also looks for equal vertices, and that alone would take longer than all of this. */
 export function Strips() {
   let W = new Uint32Array(7 << 15), F = new Float32Array(W.buffer), I = new Uint32Array(3 << 15), n = 0, t = 0, M = ID; // seven words a vertex
+  const beyond = ([x, z]) => max(Math.abs(x), Math.abs(z)) > LOT - 0.7; // where the fence stands
   /** The runs of a strip that have ground under them, or null if all of it has. */
   function runs(points) {
     const at = points.map(([x, z]) => [M[0] * x + M[8] * z + M[12], M[2] * x + M[10] * z + M[14]]), near = HOLES.filter((h) => [[0, h.x0, h.x1], [1, h.z0, h.z1]].every(([k, a, b]) => at.some((p) => p[k] > a - 2) && at.some((p) => p[k] < b + 2)));
-    if (!near.length) return null;
+    if (!near.length && !at.some(beyond)) return null;
     const all = [[]];
     points.forEach((p, i) => {
       const q = points[i + 1] ?? p, [a, b] = [at[i], at[i + 1] ?? at[i]], n = Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 0.2) || 1;
       for (let k = 0; k < n; k++) {
         const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-        if (near.some((h) => inside(h, x, z).d > -DECK[h.name] - 0.06)) { if (all.at(-1).length) all.push([]); } else all.at(-1).push(p.map((v, j) => v + (q[j] - v) * t));
+        if (beyond([x, z]) || near.some((h) => inside(h, x, z).d > -DECK[h.name] - 0.06)) { if (all.at(-1).length) all.push([]); } else all.at(-1).push(p.map((v, j) => v + (q[j] - v) * t));
       }
     });
     return all.filter((run) => run.length > 1);

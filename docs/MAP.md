@@ -250,7 +250,7 @@ There are groups in `objects` and in `paint`, up to 4 inside each other.
 | holes: bowls, pools and pits | 12 |
 | tracks | 4 |
 
-Holes may not touch each other. Nothing solid may stand within 2 m of the start, and it may not lie in a hole.
+Holes may not touch each other, and nothing may stand over one but a `board`; paint, tracks, grids, strips, circles and lanes stop at its edge. Nothing solid may stand within 2 m of the start, and it may not lie in a hole.
 
 ## Later versions
 

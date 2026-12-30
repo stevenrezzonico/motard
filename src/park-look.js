@@ -88,8 +88,9 @@ export function addPark(g, { fine }) {
       face(p, 'slab', steps(-w, w, n), (s, v, x, y, z) => { const c = worn(CAST, x + y, z, 0.8); return s > long - lip ? blend(c, LINE, 0.8) : blend(c, RUBBER, 0.5 * exp(-(((s - 2.6) / 1.5) ** 2)) * cloud(x, z, 12)); }, () => 1, ss);
       const [low, high] = [0, p.y1], back = { part: ss.at(-1).part, s: ss.at(-1).s, all: long };
       sheet('concrete', 3, n, (i, j) => { const [q, m] = at(p, back, mix(-w, w, j / n)), l = hypot(m[0], m[2]); q[1] = mix(high, low, i / 3); return [q, [-m[0] / l, 0, -m[2] / l], worn(CAST, q[0] + q[2], q[1], 1), 0.9 - 0.4 * (i === 3)]; }); // its back is a wall
-      if (!p.r) { // the ends one rides past
-        for (const e of [-1, 1]) sheet('concrete', ss.length - 1, 1, (i, j) => { const q = at(p, ss[i], e * w)[0]; if (j) q[1] = 0; return [q, [p.cos * e, 0, -p.sin * e], worn(CAST, q[0], q[1] + 7, 1), 0.85]; });
+      for (const e of p.r && p.width > 2 * PI * p.r ? [] : [-1, 1]) { // the ends one rides past
+        const turn = p.yaw + (p.r ? e * w / p.r : 0), way = [cos(turn) * e, 0, -sin(turn) * e];
+        sheet('concrete', ss.length - 1, 1, (i, j) => { const q = at(p, ss[i], e * w)[0]; if (j) q[1] = 0; return [q, way, worn(CAST, q[0], q[1] + 7, 1), 0.85]; });
       }
       g.casts(false); tube(steps(-w, w, p.r ? n : 1).map((v) => at(p, back, v, -0.045)[0]), 0.05, 'plate', ZINC); g.casts(true);
     } else if (p.name === 'wall') { // the ramp is smooth; the wall it leans on was cast in panels, and has a line every 2 m to show how high one got

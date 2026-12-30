@@ -31,7 +31,7 @@ test('what is wrong is refused, and the message says where', () => {
       [{ type: 'group', repeat: { count: 500 }, items: [{ type: 'stack', at: [0, 0], repeat: { count: 500 } }] }, /too much: a map may have 2000/], [[1, 2, 3, 4, 5].reduce((o) => ({ type: 'group', items: [o] }), { type: 'stack', at: [0, 0] }), /too deep/], [{ type: 'group', items: [{ type: 'stack', at: [0, 0] }, { type: 'log', at: [0, 0], height: 1 }] }, /^objects\[0\]\.items\[1\]\.height: must be/],
       [{ type: 'track', points: [[0, 0], [1, 0], [9, 9], [0, 9]] }, /less than 4 m/], [{ type: 'circles', at: [0, 0], radii: [9, 9] }, /the second must be/],
     ].map(([o, what]) => [map({ objects: [o] }), what]),
-    [map({ objects: [{ type: 'pit', at: [0, 0], size: [20, 20] }, { type: 'bowl', at: [20, 0] }] }), /^objects\[1\]: runs into objects\[0\]/], [map({ objects: [{ type: 'pit', at: [0, 0], size: [90, 90] }, { type: 'pit', at: [0, 0], size: [9, 9] }] }), /runs into/],
+    [map({ objects: [{ type: 'pit', at: [0, 0], size: [20, 20] }, { type: 'bowl', at: [20, 0] }] }), /^objects\[1\]: runs into objects\[0\]/], [map({ objects: [{ type: 'cone', at: [2, 0] }, { type: 'pit', at: [0, 0], size: [20, 20] }] }), /^objects\[0\]: stands over the hole of objects\[1\]/], [map({ objects: [{ type: 'pit', at: [0, 0], size: [90, 90] }, { type: 'pit', at: [0, 0], size: [9, 9] }] }), /runs into/],
     [map({ paint: [{ type: 'word', at: [0, 0], text: 'é' }] }), /^paint\[0\]\.text/], [map({ paint: [{ type: 'line', from: [0, 0], to: [0, 0] }] }), /shorter than/], [map({ paint: [{ type: 'crosses', at: [0, 0], count: [60, 60] }] }), /3000 things in paint/],
   ];
   for (const [file, what] of wrong) {

@@ -105,8 +105,10 @@ export function contact(x, y, z, out) {
     const dx = x - b.x, dz = z - b.z, s = b.sin, c = b.cos, u = dx * s + dz * c, v = dx * c - dz * s;
     const eu = u - clamp(u, -b.halfU, b.halfU), ev = v - clamp(v, -b.halfV, b.halfV), far = hypot(eu, ev);
     if (far >= WRAP) continue;
-    const t = 1 - far / WRAP, k = far && BITE * 6 * b.h * t * (1 - t) / (WRAP * far), n = 1 / hypot(1, k * far);
-    out.d = y - b.h * t * t * (3 - 2 * t); best = abs(out.d);
+    const t = 1 - far / WRAP, d = y - b.h * t * t * (3 - 2 * t);
+    if (d > out.d) continue; // a higher one covers it
+    const k = far && BITE * 6 * b.h * t * (1 - t) / (WRAP * far), n = 1 / hypot(1, k * far);
+    out.d = d; best = abs(d);
     out.x = k * (eu * s + ev * c) * n; out.y = n; out.z = k * (eu * c - ev * s) * n;
   }
   for (const f of near.features) {
@@ -144,7 +146,7 @@ export function contact(x, y, z, out) {
 export function heightAt(x, z) {
   const near = around(x, z);
   let h = 0;
-  if (near) for (const b of near.low) { const dx = x - b.x, dz = z - b.z; if (abs(dx * b.sin + dz * b.cos) <= b.halfU && abs(dx * b.cos - dz * b.sin) <= b.halfV) h = b.h; }
+  if (near) for (const b of near.low) { const dx = x - b.x, dz = z - b.z; if (abs(dx * b.sin + dz * b.cos) <= b.halfU && abs(dx * b.cos - dz * b.sin) <= b.halfV) h = max(h, b.h); }
   if (near) for (const f of near.features) {
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;
     if (abs(dx * c - dz * s) <= f.width / 2) h = max(h, profileHeight(f, dx * s + dz * c));

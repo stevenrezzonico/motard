@@ -6,7 +6,14 @@ import { DETAIL } from './look.js';
 import { CONTAINER, CONTAINERS, LOT } from './world.js';
 
 const FAR = 45; // metres to where the mirrored picture has faded into plain sky and boxes: a puddle there is a few pixels high
-const list = (type, rows) => `${type}[](${rows.map((row) => `${type}(${row.map((v) => v.toFixed(3))})`)})`;
+const list = (type, rows) => `${type}[](${rows.map((row) => `${type}(${row.map((v) => v.toFixed(3))})`)})`; // every number of a map goes through toFixed: GLSL knows no 1e-7, and 3 is no float
+
+/** Where x or z is less than this, a puddle mirrors no container. No puddle near one lies across that line, or it would show. */
+function border() {
+  let line = Math.min(...CONTAINERS.flatMap(({ x, z }) => [x, z])) - 16;
+  for (let across; (across = HOLLOWS.find(([x, z, r]) => Math.min(x, z) - r <= line && Math.min(x, z) + r >= line && CONTAINERS.some((c) => Math.hypot(c.x - x, c.z - z) < r + 25)));) line = Math.min(across[0], across[1]) - across[2] - 0.1;
+  return line;
+}
 
 /**
  * void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood): the ground at `world` as the water leaves it.
@@ -29,9 +36,9 @@ void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inou
   normal = normalize(mix(mix(normal, vec3(0, 1, 0), damp * .5), vec3(ripple.x, 0, ripple.y) * min(.035, .2 * down / distance) + vec3(0, 1, 0), flood));
   rough = mix(mix(rough, .42, damp), .06, flood);
 }
-vec3 boxes(vec3 normal, vec3 sky) {
+vec3 boxes(vec3 normal, vec3 sky) {${CONTAINERS.length ? `
   vec3 ray = rayOf(gl_FragCoord.xy * uSize.zw), from = uEye.xyz + ray / gl_FragCoord.w, way = reflect(ray, normal) + 1e-5; // never quite along a wall: 1 / 0
-  if (min(from.x, from.z) < ${Math.min(...CONTAINERS.flatMap(({ x, z }) => [x, z])) - 16}.) return sky;
+  if (min(from.x, from.z) < ${border().toFixed(1)}) return sky;
   const vec4 PLACE[${CONTAINERS.length}] = ${list('vec4', CONTAINERS.map((c) => [c.x, c.z, c.sin, c.cos]))}; // the length runs along sine and cosine
   const vec2 SIZE[${CONTAINERS.length}] = ${list('vec2', CONTAINERS.map((c) => [c.halfU, c.y + CONTAINER.height / 2]))}; // half the length, height of the middle
   const vec3 PAINT[${CONTAINERS.length}] = ${list('vec3', CONTAINERS.map((c) => linear(c.color)))};
@@ -49,7 +56,7 @@ vec3 boxes(vec3 normal, vec3 sky) {
   if (near == 1e3) return sky;
   vec3 at = from + way * near + face * .1;
   int part = stillAt(at);
-  return paint * (envDiffuse(face) * uFog.w + uSunColor.rgb * (max(dot(face, uSun.xyz), 0.) / 3.14159 * shadowTap(sunPlace(at, part), part, vec2(0))));
+  return paint * (envDiffuse(face) * uFog.w + uSunColor.rgb * (max(dot(face, uSun.xyz), 0.) / 3.14159 * shadowTap(sunPlace(at, part), part, vec2(0))));` : ' return sky;'}
 }
 vec3 reflection(vec3 normal, vec3 sky) {
   sky /= uFog.w; // still water shows the sky as bright as it is

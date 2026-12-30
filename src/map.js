@@ -138,7 +138,7 @@ function dots(o, back, ahead, half) {
 const COVERS = {
   ramp: (o) => dots(o, 0, o.length, o.width / 2), barrier: (o) => dots(o, -1.5, 1.5, 0.3), container: (o) => (o.floor ? [] : dots(o, o.size === 'long' ? -6.1 : -3.05, o.size === 'long' ? 6.1 : 3.05, 1.22)), stack: (o) => [[o.x, o.z]],
 };
-const FLAT = {
+const FLAT = { // one rides over these; those before the cone are only painted, and may lead over a hole
   track: ({ line, width }) => line.flatMap((p) => [-1, 1].map((s) => [p.x - p.tz * s * (width / 2 + 1), p.z + p.tx * s * (width / 2 + 1)])), grid: (o) => dots(o, -29, 1, o.width / 2), strip: (o) => dots(o, 0, o.length + 6 + o.box, o.width / 2),
   circles: ({ x, z, radii: [, r] }) => [[x - r, z], [x + r, z], [x, z - r], [x, z + r]], lane: (o) => dots(o, 0, 0.1, o.width / 2), cone: (o) => [[o.x, o.z]],
 };
@@ -205,7 +205,7 @@ export function readMap(file) {
   Object.assign(map, { materials: { ...OWN, ...top.materials }, shapes: top.shapes, objects: [], paint: [], left: 0 });
   for (const what of ['objects', 'paint']) { map.left = MOST[what]; lay(top[what], what, what, map); }
 
-  const { at: [sx, sz], yaw } = top.start, out = { name: top.name, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [];
+  const { at: [sx, sz], yaw } = top.start, out = { name: top.name, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [];
   for (const o of map.objects) {
     const { type, x, z, where } = o;
     let cover = [], solid = true;
@@ -234,6 +234,7 @@ export function readMap(file) {
       if (type === 'cone') out.cones.push([x, z]);
       solid = Object.hasOwn(COVERS, type); cover = (solid ? COVERS : FLAT)[type](o);
     }
+    if (type !== 'board' && !['track', 'grid', 'strip', 'circles', 'lane'].includes(type)) covers.push([where, cover]);
     for (const [px, pz] of cover) {
       if (max(abs(px), abs(pz)) > FREE) bad(where, `reaches out to ${px.toFixed(1)}, ${pz.toFixed(1)}; everything has to stay within ${FREE} m of the middle`);
       if (solid && hypot(px - sx, pz - sz) < 2) bad('start.at', `${where} is in the way`);
@@ -242,6 +243,7 @@ export function readMap(file) {
   if (out.cones.length > MOST.cones) bad('objects', `has ${out.cones.length} cones with those of the circles; ${MOST.cones} are the most`);
   for (const [kind, all] of [['tracks', map.objects.filter((o) => o.type === 'track')], ['containers', map.objects.filter((o) => o.type === 'container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`);
   rings.forEach(([a, ring], i) => rings.slice(0, i).forEach(([b, other]) => { if (meet(ring, other)) bad(a, `runs into ${b}`); }));
+  for (const [where, cover] of covers) out.holes.forEach((h, i) => { if (rings[i][0] !== where && cover.some(([px, pz]) => inside(h, px, pz).d > 0.05)) bad(where, `stands over the hole of ${rings[i][0]}`); });
 
   for (const o of map.paint) { // lines and curves onto the lot, too
     const at = frame(o), onto = ([x, z]) => at(z, x);
@@ -261,4 +263,5 @@ export const writeMap = (map) => `{\n${Object.entries(map).map(([key, v]) => {
   return `  ${JSON.stringify(key)}: ${ROWS.includes(key) ? `${many ? '[' : '{'}\n${rows.map((row) => `    ${row}`).join(',\n')}\n  ${many ? ']' : '}'}` : tight(v)}`;
 }).join(',\n')}\n}\n`;
 
-export const MAP = readMap(lot);
+/** The map this page plays. `motardMap`: the text of another one. */
+export const MAP = readMap(globalThis.motardMap ?? lot);
