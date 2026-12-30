@@ -1,0 +1,34 @@
+{
+  "format": "motard-map",
+  "version": 1,
+  "name": "Small park",
+  "author": "Motard",
+  "note": "An example: copy it, change it, load it.",
+  "start": { "at": [0, -75], "yaw": 0 },
+  "materials": {
+    "green ply": { "surface": "film", "color": "#3c5a46" }
+  },
+  "shapes": {
+    "table": [{ "bend": 10, "angle": 30 }, { "flat": 7 }, { "down": 7 }],
+    "berm": [{ "bend": 5, "angle": 70 }]
+  },
+  "fence": [{ "side": "north", "from": -40, "to": 40 }],
+  "objects": [
+    { "type": "ramp", "shape": "table", "at": [0, -35], "width": 6, "look": { "deck": "green ply", "number": "1", "ruler": true }, "note": "ride over it, or jump to the other side" },
+    { "type": "bank", "shape": "berm", "at": [20, 40], "radius": 21, "angle": 180, "note": "in on the left, out on the right" },
+    { "type": "lane", "at": [40, 5], "yaw": 189, "width": 4, "text": "LOOP" },
+    { "type": "loop", "at": [40, 5], "yaw": 180, "note": "40 km/h or more" },
+    { "type": "log", "at": [44, -45], "repeat": { "count": 3, "step": [0, -7] } },
+    { "type": "bowl", "at": [-50, 20], "yaw": 20 },
+    { "type": "cone", "at": [-20, -70], "repeat": { "count": 7, "step": [0, 9] } },
+    { "type": "group", "at": [-45, -45], "yaw": 30, "note": "a wall that ends in tyres", "items": [{ "type": "barrier", "at": [0, 0], "paint": ["red", "white"], "repeat": { "count": 6, "step": [0, 3.05] } }, { "type": "stack", "at": [0, 18] }] },
+    { "type": "container", "at": [68, 0], "color": ["blue", "sand"], "text": "SMALL PARK", "repeat": { "count": 2, "step": [0, -14] } }
+  ],
+  "paint": [
+    { "type": "box", "at": [0, -75], "size": [3, 5] },
+    { "type": "arrow", "at": [0, -66] },
+    { "type": "word", "text": "GO", "at": [0, -63], "size": 2, "color": "orange" },
+    { "type": "curve", "points": [[0, -10], [0, 40], [6, 53], [20, 59], [34, 53], [40, 40], [42, 22]], "width": 0.2, "color": "yellow" }
+  ],
+  "puddles": [[-22, -20, 7]]
+}

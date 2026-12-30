@@ -66,6 +66,8 @@ export function createScene(canvas, cones, model) {
     get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
     /** A promise, kept when all is there for the first picture. */
     get whole() { return whole; },
+    /** Triangles of all that stands still, once `whole` is kept. Those of the paint count five times: they lie over others and are mixed with them. */
+    get weight() { return parts.world.indices.length / 3 + 5 * effects[0].triangles; },
     /** The bike was put elsewhere. */
     snapCamera: view.snap,
     /** After LIVERY changed. */

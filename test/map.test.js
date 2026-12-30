@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { OBJECTS, PAINT, readMap, writeMap } from '../src/map.js';
 
 const text = readFileSync(new URL('../maps/lot.json', import.meta.url), 'utf8').replace(/\r/g, ''), page = readFileSync(new URL('../docs/MAP.md', import.meta.url), 'utf8').replace(/\r/g, '');
 const map = (more = {}) => ({ format: 'motard-map', version: 1, name: 'Test', start: { at: [0, -66] }, ...more }), read = (...objects) => readMap(map({ objects })), near = (a, b) => Math.abs(a - b) < 1e-9;
 
 test('the map of the game is a file like any other, written the way the game writes them', () => {
-  assert.equal(writeMap(JSON.parse(text)), text);
+  for (const name of readdirSync(new URL('../maps/', import.meta.url))) { const file = readFileSync(new URL(`../maps/${name}`, import.meta.url), 'utf8').replace(/\r/g, ''); readMap(file); assert.equal(writeMap(JSON.parse(file)), file, name); }
   const { ramps, holes, objects } = readMap(text);
   assert.deepEqual([ramps.length, holes.length, objects.filter((o) => o.type === 'container').length], [31, 4, 24]);
 });
@@ -28,11 +28,11 @@ test('what is wrong is refused, and the message says where', () => {
       [{ type: 'bank', at: [0, 0], shape: [{ bend: 5, angle: 60 }] }, /either a width, or a radius/], [{ type: 'bank', at: [0, 0], width: 9, shape: [{ bend: 5, angle: 100 }] }, /only a board can hang over/], [{ type: 'board', at: [0, 0], width: 9, shape: [{ bend: 5, angle: -30 }] }, /m high somewhere/],
       [{ type: 'pool', at: [0, 0], deep: 2, shallow: 3 }, /not be more than deep/], [{ type: 'bowl', at: [0, 0], radius: 10, length: 40 }, /too long for its radius/], [{ type: 'cone', at: [157, 158.5] }, /within 158 m/], [{ ...ramp, at: [0, 156] }, /within 158 m/], [{ type: 'pool', at: [0, -66] }, /^start\.at: lies in objects\[0\]/], [{ type: 'barrier', at: [1, -66] }, /^start\.at: objects\[0\] is in the way/],
       [{ type: 'cone', at: [0, 0], repeat: { count: 45 } }, /has 45 cones/], [{ type: 'container', at: [0, 0], repeat: { count: 49 } }, /has 49 containers/], [{ type: 'stack', at: [0, 0], repeat: { count: 501 } }, /repeat\.count: must be/], [{ type: 'container', at: [0, 0], text: 'ä' }, /text: must be a text/], [{ type: 'container', at: [0, 0], color: 'pink' }, /color: must be a colour/],
-      [{ type: 'group', repeat: { count: 500 }, items: [{ type: 'stack', at: [0, 0], repeat: { count: 500 } }] }, /too much: a map may have 2000/], [[1, 2, 3, 4, 5].reduce((o) => ({ type: 'group', items: [o] }), { type: 'stack', at: [0, 0] }), /too deep/], [{ type: 'group', items: [{ type: 'stack', at: [0, 0] }, { type: 'log', at: [0, 0], height: 1 }] }, /^objects\[0\]\.items\[1\]\.height: must be/],
+      [{ type: 'group', repeat: { count: 500 }, items: [{ type: 'stack', at: [0, 0], repeat: { count: 500 } }] }, /too much: a map may have 1000/], [[1, 2, 3, 4, 5].reduce((o) => ({ type: 'group', items: [o] }), { type: 'stack', at: [0, 0] }), /too deep/], [{ type: 'group', items: [{ type: 'stack', at: [0, 0] }, { type: 'log', at: [0, 0], height: 1 }] }, /^objects\[0\]\.items\[1\]\.height: must be/],
       [{ type: 'track', points: [[0, 0], [1, 0], [9, 9], [0, 9]] }, /less than 4 m/], [{ type: 'circles', at: [0, 0], radii: [9, 9] }, /the second must be/],
     ].map(([o, what]) => [map({ objects: [o] }), what]),
     [map({ objects: [{ type: 'pit', at: [0, 0], size: [20, 20] }, { type: 'bowl', at: [20, 0] }] }), /^objects\[1\]: runs into objects\[0\]/], [map({ objects: [{ type: 'cone', at: [2, 0] }, { type: 'pit', at: [0, 0], size: [20, 20] }] }), /^objects\[0\]: stands over the hole of objects\[1\]/], [map({ objects: [{ type: 'pit', at: [0, 0], size: [90, 90] }, { type: 'pit', at: [0, 0], size: [9, 9] }] }), /runs into/],
-    [map({ paint: [{ type: 'word', at: [0, 0], text: 'é' }] }), /^paint\[0\]\.text/], [map({ paint: [{ type: 'line', from: [0, 0], to: [0, 0] }] }), /shorter than/], [map({ paint: [{ type: 'crosses', at: [0, 0], count: [60, 60] }] }), /3000 things in paint/],
+    [map({ paint: [{ type: 'word', at: [0, 0], text: 'é' }] }), /^paint\[0\]\.text/], [map({ paint: [{ type: 'word', at: [0, 0], text: 'TWENTY LETTERS OF IT', repeat: { count: 76 } }] }), /^paint\[0\]: is too much.*point of a curve/], [map({ objects: [{ type: 'pit', at: [0, 0], size: [30, 30] }, { type: 'circles', at: [0, 0], radii: [6, 14], gates: 4 }] }), /^objects\[1\]: stands over the hole/], [map({ objects: [{ type: 'tyres', at: [0, 0], repeat: { count: 101 } }] }), /^objects: has 101 low things; 100/], [map({ objects: [{ type: 'lane', at: [0, 0], width: 3, repeat: { count: 51 } }] }), /^objects: has 51 marked places; 50/], [map({ paint: [{ type: 'line', from: [0, 0], to: [0, 0] }] }), /shorter than/], [map({ paint: [{ type: 'crosses', at: [0, 0], count: [60, 60] }] }), /1500 things in paint/],
   ];
   for (const [file, what] of wrong) {
     let said = 'nothing'; try { readMap(typeof file === 'string' ? file : JSON.stringify(file)); } catch (e) { said = e.message; }

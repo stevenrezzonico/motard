@@ -5,8 +5,8 @@ const { sin, cos, PI, max, abs } = Math;
 
 if (!isMainThread) {
   globalThis.motardMap = workerData.map;
-  const at = (name) => import(`../src/${name}.js`), W = await at('world'), { Builder } = await at('builder'), { addPlayground } = await at('playground'), { addCones } = await at('cones'), { PROFILES } = await at('quality'), { Strips } = await at('marks'), { addLines } = await at('lines'), { atTheFeet } = await at('litter'), { WATER_GLSL } = await at('water'), { rng } = await at('noise'), { createBike, stepBike } = await at('physics'), { CONTAINERS } = W;
-  const wrong = [], look = (name, { vertices, indices }) => {
+  const at = (name) => import(`../src/${name}.js`), W = await at('world'), P = await at('park'), { Builder } = await at('builder'), { addPlayground } = await at('playground'), { addCones } = await at('cones'), { PROFILES } = await at('quality'), { Strips } = await at('marks'), { addLines } = await at('lines'), { atTheFeet } = await at('litter'), { WATER_GLSL } = await at('water'), { rng } = await at('noise'), { createBike, stepBike } = await at('physics'), { CONTAINERS } = W;
+  const { TROUBLE } = await at('map'), wrong = TROUBLE === null ? [] : [TROUBLE], look = (name, { vertices, indices }) => {
     const F = new Float32Array(vertices), n = F.length / 7; let far = 0;
     for (let i = 0; i < n; i++) { far = max(far, abs(F[i * 7]), abs(F[i * 7 + 2])); if (!(abs(F[i * 7]) < 1e5 && abs(F[i * 7 + 1]) < 1e3 && abs(F[i * 7 + 2]) < 1e5)) { wrong.push(`${name}: a point at ${F.slice(i * 7, i * 7 + 3)}`); break; } }
     if (indices.some((i) => i >= n)) wrong.push(`${name}: a triangle without its points`);
@@ -18,6 +18,7 @@ if (!isMainThread) {
   }
   const own = Builder(), ground = Builder(); addPlayground(ground, PROFILES.high, 0, 1); addPlayground(own, PROFILES.high, 5, 7); look('the park', own.mesh()); const cones = Builder(); addCones(cones, W.createCones()); look('cones', cones.mesh());
   let area = 0; { const { vertices, indices } = ground.mesh(), F = new Float32Array(vertices), p = (i) => [F[i * 7], F[i * 7 + 2]]; for (let i = 0; i < indices.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => p(indices[i + k])); area += abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; } }
+  if (W.STACKS.some((s) => P.HOLES.some((h) => P.inside(h, s.x, s.z).d > 0))) wrong.push('tyres over a hole');
   if (atTheFeet().some((v) => !Number.isFinite(v))) wrong.push('weeds nowhere');
   for (const mirror of [0, 0.5]) { const text = WATER_GLSL({ mirror }); if (/NaN|undefined|Infinity|\[0\]/.test(text) || /PLACE/.test(text) !== (CONTAINERS.length > 0)) wrong.push('the shader of the water'); }
 
@@ -53,6 +54,9 @@ if (!isMainThread) {
     const map = JSON.parse(readFileSync(new URL('everything.json', import.meta.url), 'utf8')), all = JSON.stringify(map);
     for (const type of [...Object.keys(OBJECTS), ...Object.keys(PAINT)]) assert.ok(all.includes(`"type":"${type}"`), type);
     assert.deepEqual((await world(map.objects, { x: 0, z: 0, yaw: 0 }, ['fast', 'high', 'ultra'], map)).wrong, []);
+  });
+  test('a track leaves out the tyres that would hang over a pit', { concurrency: true }, async () => {
+    assert.deepEqual((await world([{ type: 'pit', at: [0, 0], size: [30, 30] }, { type: 'track', points: [[-10, -40], [-10, 10], [0, 12], [10, 10], [10, -40], [0, -50]] }])).wrong, []);
   });
   const kinds = Object.keys(OBJECTS);
   for (let k = 0; k < 4; k++) test(`each thing alone on the lot, and the same when it is turned and moved, part ${k + 1}`, { concurrency: true }, async () => {

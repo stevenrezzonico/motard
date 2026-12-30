@@ -8,12 +8,12 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), id
 ids.add('error');
 const answers = { getParameter: 8, getProgramParameter: true, getActiveUniform: { name: 'uDetail' }, isContextLost: false, getError: 0, checkFramebufferStatus: 'FRAMEBUFFER_COMPLETE', getInternalformatParameter: [4] };
 const pretend = (own) => new Proxy(own, { get: (o, n) => (n in o ? o[n] : /^[A-Z]/.test(n) ? n : () => (n === 'getExtension' ? pretend({}) : answers[n] ?? {})) });
-function page() {
+function page(stored = {}, change = () => {}) {
   const heard = {}, frames = [], els = {}, errors = [];
   const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
   const window = { console: { ...console, error: (e) => errors.push(e) }, setTimeout, clearTimeout, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 700, screen: { width: 1200, height: 700 }, performance, navigator: { getGamepads: () => [] },
-    document: { hidden: false, getElementById: (id) => (ids.has(id) ? els[id] ??= el() : null), createElement: el, addEventListener() {} }, addEventListener: (t, f) => { (heard[t] ??= []).push(f); }, requestAnimationFrame: (f) => frames.push(f), localStorage: { getItem: () => null, setItem() {} } };
-  window.window = window;
+    document: { hidden: false, getElementById: (id) => (ids.has(id) ? els[id] ??= el() : null), createElement: el, addEventListener() {} }, addEventListener: (t, f) => { (heard[t] ??= []).push(f); }, requestAnimationFrame: (f) => frames.push(f), localStorage: { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; }, removeItem(key) { delete stored[key]; } }, location: { reload() { window.reloads++; } }, reloads: 0 };
+  window.window = window; change(window);
   runInContext(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')), createContext(window));
   let time = performance.now();
   return { window, els, errors, ready: async () => { for (let i = 0; i < 300 && !window.__game && !errors.length; i++) await new Promise((r) => setTimeout(r, 20)); assert.deepEqual(errors, []); }, key: (code, type = 'keydown') => heard[type].forEach((f) => f({ code, preventDefault() {} })), run: (n) => { while (n--) for (const f of frames.splice(0)) f(time += 1000 / 60); } };
@@ -46,6 +46,28 @@ test('a D-pad still held from the menu does not move the camera; pressed again i
   up(false); up(true);
   assert.match(els.camera.children[0].textContent, /^Custom/);
   assert.deepEqual(errors, []);
+});
+
+test("the player's map is built and named; one that cannot be used is not, and the page says why", async () => {
+  const text = readFileSync(new URL('../maps/small-park.json', import.meta.url), 'utf8'), KEY = 'motard-map', TRIED = 'motard-map-tried';
+  let stored = { [KEY]: text }, { window, els, ready, run } = page(stored);
+  assert.ok(stored[TRIED], 'in doubt until the first picture');
+  await ready(); run(3);
+  assert.deepEqual([window.__game.bike.pos.z, els.camera.children[0].textContent, els.camera.children[1].textContent, TRIED in stored], [-75, 'Small park', 'by Motard', false]);
+  stored = { [KEY]: text.replace('"width": 6', '"width": 600') }; ({ window, els, ready, run } = page(stored));
+  await ready(); run(3);
+  assert.ok(window.__game.bike.pos.z === -66 && /could not be used/.test(els.camera.children[0].textContent) && /objects\[0\]\.width/.test(els.camera.children[1].textContent), els.camera.children[1].textContent);
+  stored = { [KEY]: text }; ({ window } = page(stored, (w) => { w.document.createElement = () => { throw new Error('too much'); }; }));
+  for (let i = 0; i < 300 && !window.reloads; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([window.reloads, stored[TRIED], stored[KEY] === text], [1, 'too much', true], 'a start that fails goes back to the original map');
+});
+
+test('the built page saves its map to the letter', async () => {
+  const saved = []; // build.mjs shortens the code, and must leave this text alone
+  const { els, ready, run } = page({}, (w) => { w.Blob = class { constructor(parts) { saved.push(...parts); } }; w.URL = { createObjectURL: () => 'blob:', revokeObjectURL() {} }; const { createElement } = w.document; w.document.createElement = (tag) => Object.assign(createElement(tag), { click() {} }); w.setTimeout = (f, ms) => { const t = setTimeout(f, ms); t.unref?.(); return t; }; });
+  await ready(); run(2);
+  els.saveMap.on.click[0]();
+  assert.equal(saved.at(-1), readFileSync(new URL('../maps/lot.json', import.meta.url), 'utf8').replace(/\r/g, ''));
 });
 
 test('an error closes the menu, which would hide what it says', async () => {

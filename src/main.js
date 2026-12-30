@@ -8,10 +8,14 @@ import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
 import { createMenu } from './menu.js';
 import { load, save, wear } from './settings.js';
+import { MAP, MINE, TROUBLE } from './map.js';
+import { take } from './mapfile.js';
+import { giveUp, play, works } from './stored.js';
 import { createBikeModel } from './bike.js';
 import { createSound } from './sound.js';
 
 const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
+const HEAVY = 1.5e6; // for scene.weight: the game's own map has 0.5 million, and one of 3 million takes more than twice as long to draw
 const BALANCE = [52, 68]; // degrees, the marked part of the pitch gauge
 const SOUND = { on: '', muted: 'Muted (M or View)', blocked: 'Press a key or click for sound' };
 
@@ -48,18 +52,18 @@ function createHud() {
   };
 }
 
-/** Names the camera for a moment after it changes. */
-function createCameraLabel() {
+/** Names the camera for a moment after it changes, and the map when the game starts. */
+function createLabel() {
   const box = $('camera'), [title, hint] = box.children;
   let left = 0;
-  return (name, dt) => {
-    if (name) {
-      title.textContent = `${name[0].toUpperCase()}${name.slice(1)} camera`;
-      hint.textContent = name === 'custom' ? 'D-pad moves it, RB + up/down zooms (keys: I J K L, U O)' : '';
-      left = name === 'custom' ? 5 : 1.8;
-    }
-    left -= dt;
-    box.classList.toggle('on', left > 0);
+  const say = (text, more = '', seconds = 1.8) => { title.textContent = text; hint.textContent = more; left = seconds; };
+  return {
+    say,
+    camera(name, dt) {
+      if (name === 'custom') say('Custom camera', 'D-pad moves it, RB + up/down zooms (keys: I J K L, U O)', 5); else if (name) say(`${name[0].toUpperCase()}${name.slice(1)} camera`);
+      left -= dt;
+      box.classList.toggle('on', left > 0);
+    },
   };
 }
 
@@ -89,7 +93,7 @@ function start() {
   wear(settings);
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const showCamera = createCameraLabel(), sound = createSound();
+  const label = createLabel(), sound = createSound();
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
@@ -109,6 +113,14 @@ function start() {
   const graphics = createGraphics(scene, { choice: settings.graphics, card: cardName(), area: Math.max(innerWidth * innerHeight, screen.width * screen.height), density: devicePixelRatio || 1 }, menu.drawing);
   const still = () => bike.vel.length() < 0.3 && bike.sim.wheelSpeed < 0.5 && !bike.wheelie && !bike.stoppie;
 
+  if (MINE) scene.whole.then(() => { const heavy = scene.weight > HEAVY; label.say(MAP.name, heavy ? 'A heavy map. If the game runs badly, choose Fast graphics in the settings.' : MAP.author && `by ${MAP.author}`, heavy ? 10 : 5); }); else if (TROUBLE !== null) label.say('Your map could not be used', `This is the original one. ${TROUBLE}`, 15);
+  addEventListener('dragover', (e) => e.preventDefault()); // or the browser opens the file in place of the game
+  addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer?.files[0];
+    if (file) take(file).then((why) => { if (menu.shown) menu.map(why); else if (why) label.say('This map cannot be used', why, 15); });
+  });
+
   function setVolume(percent) {
     if (percent === volume) return;
     sound.setVolume(volume = percent);
@@ -127,7 +139,7 @@ function start() {
     const controls = { ...input(dt), ...game.drive?.(bike) };
     if (controls.reset) reset(respawn.next());
     browsed &&= !!(controls.view.x || controls.view.y || controls.view.zoom);
-    showCamera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(browsed ? { x: 0, y: 0, zoom: 0 } : controls.view, dt), dt);
+    label.camera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(browsed ? { x: 0, y: 0, zoom: 0 } : controls.view, dt), dt);
     stepBike(bike, controls, dt);
     stepCones(cones, bike, dt);
     respawn.update(bike, dt);
@@ -153,6 +165,7 @@ function start() {
       if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);
     scene.render(bike, model.head, menu.shown ? 0 : dt);
+    works();
   }
 
   /** For scripts and tests: game.drive = (bike) => ({ throttle: 1 }) overrides the controls; pause and step by hand. */
@@ -165,10 +178,12 @@ function start() {
 
 function fail(error) {
   console.error(error);
+  if (giveUp(error.message)) return;
   $('menu').close(); // it would cover the message
   const box = $('error');
   box.style.display = 'grid';
-  box.textContent = `The game could not start: ${error.message}. Turn on hardware acceleration in the browser settings, or try another browser.`;
+  box.textContent = `The game could not start: ${error.message}. Restart the browser, turn on hardware acceleration in its settings, or try another one.`;
+  if (MINE) box.append(Object.assign(document.createElement('button'), { textContent: 'Play the original map', onclick: () => play(null) }));
 }
 
 if (globalThis.document) up.then(start).catch(fail); // the helpers of crew.js have no page

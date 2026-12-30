@@ -1,6 +1,6 @@
 # Motard maps, version 1
 
-A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own map is such a file too: [`maps/lot.json`](../maps/lot.json). `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
+A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own map is such a file too: [`maps/lot.json`](../maps/lot.json). [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
 
 ## A small map
 
@@ -242,15 +242,17 @@ There are groups in `objects` and in `paint`, up to 4 inside each other.
 | What | At most |
 |---|---|
 | the file | 1 MB |
-| objects, counting each copy | 2000 |
-| paint, counting each copy and each cross | 3000 |
-| ramps and pieces to ride on (a bowl counts as 4) | 200 |
+| objects, counting each copy | 1000 |
+| paint, counting each copy, cross, letter and point of a curve | 1500 |
+| ramps and pieces to ride on (a bowl counts as 4) | 100 |
 | containers | 48 |
 | cones, with those of the circles | 44 |
 | holes: bowls, pools and pits | 12 |
-| tracks | 4 |
+| tracks | 2 |
+| grids, strips, circles and lanes | 50 |
+| logs, kerbs, sleepers and rows of tyres | 100 |
 
-Holes may not touch each other, and nothing may stand over one but a `board`; paint, tracks, grids, strips, circles and lanes stop at its edge. Nothing solid may stand within 2 m of the start, and it may not lie in a hole.
+A map that takes long to draw is played with a warning: 85 full pipes of 100 m do, for example. Holes may not touch each other, and nothing may stand over one but a `board`; paint, tracks, grids, strips, circles and lanes stop at its edge. Nothing solid may stand within 2 m of the start, and it may not lie in a hole.
 
 ## Later versions
 

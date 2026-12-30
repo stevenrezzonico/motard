@@ -48,6 +48,7 @@
   #help td:nth-child(2) { color: var(--ink); }
   #help.off { opacity: 0; }
   #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
+  #error button { padding: 8px 20px; font: inherit; }
   #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
   #menu::backdrop { background: rgba(10, 12, 14, .25); }
   #menu:has(#settings:not([hidden]))::backdrop { background: none; }
@@ -65,10 +66,13 @@
   #menu input[type=range] { width: 170px; border: 0; accent-color: var(--hot); cursor: pointer; }
   #menu input[type=checkbox] { flex: none; width: 24px; height: 24px; accent-color: var(--hot); cursor: pointer; }
   #menu button { display: block; width: 100%; height: 42px; margin-top: 10px; padding: 0 16px; font: inherit; font-size: 20px; text-align: left; color: inherit; background: rgba(255, 255, 255, .08); border: 0; border-radius: 4px; cursor: pointer; }
+  #menu button[hidden] { display: none; }
   #menu button:hover { background: rgba(255, 255, 255, .16); }
   #menu :focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
   #menu p { margin-top: 16px; font-size: 14px; line-height: 1.5; color: var(--dim); }
-  #menu #graphicsNote { margin-top: 4px; }
+  #menu #graphicsNote, #menu #mapNote { margin-top: 4px; overflow-wrap: anywhere; }
+  #menu .row { display: flex; gap: 8px; }
+  #menu .row button { height: 32px; margin-top: 2px; padding: 0; font-size: 16px; text-align: center; }
   @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
   @media (max-width: 540px) { #cluster { gap: 8px; } #body { left: auto; right: 26px; bottom: 100%; margin: 0 0 12px; } } /* an upright phone has no room beside the pitch gauge */
 </style>
@@ -129,9 +133,13 @@
     <h3>Picture</h3>
     <label>Graphics<select id="graphics"><option value="auto">Auto</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
     <p id="graphicsNote" role="status"></p>
+    <h3>Map</h3>
+    <div class="row"><button type="button" id="loadMap">Load</button><button type="button" id="saveMap">Save</button><button type="button" id="firstMap">Original</button><button type="button" id="sameMap">Try again</button></div>
+    <input type="file" id="mapFile" accept=".json" hidden>
+    <p id="mapNote" role="status"></p>
     <button type="button" id="defaults">Reset to defaults</button>
     <button type="button" id="back">Done</button>
-    <p>Left and right change a colour, the volume, the graphics or, on the gamepad, the number. Click a colour to mix your own. The name needs a keyboard.</p>
+    <p>Left and right change a colour, the volume, the graphics or, on the gamepad, the number. Click a colour to mix your own. The name needs a keyboard, loading a map a mouse or a keyboard.</p>
   </section>
 </dialog>
 <div class="hud" id="error"></div>

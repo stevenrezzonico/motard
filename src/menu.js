@@ -1,6 +1,9 @@
 // The pause menu and its settings page: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
 import { LIVERY, css } from './livery.js';
+import { MAP, MINE, TROUBLE } from './map.js';
+import { give, take } from './mapfile.js';
 import { PARTS, clean, cleanName, cleanNumber } from './settings.js';
+import { again, play } from './stored.js';
 
 const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
 const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
@@ -57,6 +60,13 @@ export function createMenu(settings, change) {
   swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
   volume.addEventListener('input', louder);
   graphics.addEventListener('change', () => apply({ ...settings, graphics: graphics.value }));
+  const file = $('mapFile'), tell = (why) => { $('mapNote').textContent = why || (MINE || TROUBLE === null ? `Now: ${MAP.name}. A new map starts the game again.` : `Your map could not be used: ${TROUBLE}`); };
+  file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]).then(tell); file.value = ''; }); // emptied, or the same file could not be chosen again once it is mended
+  $('loadMap').addEventListener('click', () => file.click());
+  $('saveMap').addEventListener('click', give);
+  $('firstMap').addEventListener('click', () => { if (!play(null)) tell('This browser does not let the page forget a map.'); });
+  $('sameMap').addEventListener('click', again);
+  $('firstMap').hidden = !MINE && TROUBLE === null; $('sameMap').hidden = TROUBLE === null;
   $('resume').addEventListener('click', () => box.close());
   $('toSettings').addEventListener('click', () => show(pages[1]));
   $('back').addEventListener('click', back);
@@ -71,7 +81,9 @@ export function createMenu(settings, change) {
     get shown() { return box.open; },
     /** The part of the window's width the page covers while it shows the settings, else 0. */
     get covers() { return pages[1].hidden ? 0 : box.offsetWidth / innerWidth; },
-    open() { fill(); show(pages[0]); },
+    open() { fill(); tell(); show(pages[0]); },
+    /** Says under the map buttons why a map cannot be used. */
+    map: tell,
     /** Names the profile the picture is drawn with where it is not the one chosen: "Auto (High)". Nothing: it is about to change, which stops the page for a moment. */
     drawing(profile) {
       const chosen = settings.graphics, other = profile && profile !== chosen;

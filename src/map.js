@@ -3,11 +3,12 @@
 import lot from '../maps/lot.json' with { type: 'json' };
 import { hypot } from './math.js';
 import { BUILD, DECK, along, frame, inside, outline, profile, ramp, spread, waist } from './pieces.js';
+import { own, refused } from './stored.js';
 
 const { PI, abs, ceil, cos, max, min, sin, tan } = Math, DEG = PI / 180;
 export const LOT = 160; // half size of the square lot
 const FREE = LOT - 2; // nothing stands nearer to the fence
-const MOST = { objects: 2000, paint: 3000, pieces: 200, tracks: 4, cones: 44, containers: 48, holes: 12, deep: 4 }; // pieces: what is ridden on, ramps too; cones: as many as bones.js has room for; containers: as many as a puddle can mirror; deep: groups inside groups
+export const MOST = { bytes: 1e6, objects: 1000, paint: 1500, pieces: 100, tracks: 2, 'marked places': 50, 'low things': 100, cones: 44, containers: 48, holes: 12, deep: 4 }; // twice as much of everything at once is too much for a common graphics card: the browser takes it away from the page. pieces: what is ridden on, ramps too; cones: as many as bones.js has room for; containers: as many as a puddle can mirror; deep: groups inside groups
 
 // ---- checks: each takes a value, where it stands in the file, and the map so far, and gives the value back as the game wants it ----
 const bad = (where, what) => { throw new Error(`${where}: ${what}`); };
@@ -118,7 +119,7 @@ function lay(raw, what, where, map, home = { x: 0, z: 0, yaw: 0 }, deep = 0) {
     const allowed = type === 'group' ? GROUP : { ...(what === 'paint' && table[type].from || table[type].points ? ANYWHERE : HERE), ...table[type] }, { count, step, turn } = item.repeat === undefined ? ONCE : fields(REPEAT, item.repeat, `${here}.repeat`, map);
     for (let copy = 0; copy < count; copy++) {
       const { at, ...own } = fields(allowed, item, here, { ...map, copy });
-      if ((map.left -= type === 'crosses' ? own.count[0] * own.count[1] : 1) < 0) bad(here, `is too much: a map may have ${MOST[what]} things in ${what}, counting each copy`);
+      if ((map.left -= type === 'crosses' ? own.count[0] * own.count[1] : what === 'paint' ? (own.text ?? own.points)?.length ?? 1 : 1) < 0) bad(here, `is too much: a map may have ${MOST[what]} things in ${what}, counting each copy${what === 'paint' ? ', cross, letter and point of a curve' : ''}`);
       const [x, z] = place(at[1] + copy * step[1], at[0] + copy * step[0]), o = { ...own, x, z, yaw: home.yaw + own.yaw + copy * turn, where: here };
       if (type !== 'group') { map[what].push(o); continue; }
       if (deep === MOST.deep) bad(here, `is too deep: ${MOST.deep} groups inside each other are the most`);
@@ -197,7 +198,7 @@ function lap(points) {
 export function readMap(file) {
   let raw = file;
   if (typeof file === 'string') {
-    if (file.length > 1e6) bad('the map', 'is larger than 1 MB');
+    if (file.length > MOST.bytes) bad('the map', 'is larger than 1 MB');
     try { raw = JSON.parse(file); } catch (e) { throw new Error(`This is no map file: ${e.message}`); }
   }
   const map = { materials: { ...OWN }, shapes: {}, copy: 0 }, top = fields(TOP, raw, '', map);
@@ -205,7 +206,7 @@ export function readMap(file) {
   Object.assign(map, { materials: { ...OWN, ...top.materials }, shapes: top.shapes, objects: [], paint: [], left: 0 });
   for (const what of ['objects', 'paint']) { map.left = MOST[what]; lay(top[what], what, what, map); }
 
-  const { at: [sx, sz], yaw } = top.start, out = { name: top.name, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [];
+  const { at: [sx, sz], yaw } = top.start, out = { name: top.name, author: top.author, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [];
   for (const o of map.objects) {
     const { type, x, z, where } = o;
     let cover = [], solid = true;
@@ -228,8 +229,10 @@ export function readMap(file) {
       if (type === 'circles') {
         const { radii: [a, b], cones, gates } = o, on = (r, i, n) => out.cones.push([x + r * sin(o.yaw + i * PI / (n / 2)), z + r * cos(o.yaw + i * PI / (n / 2))]);
         if (b - a < (gates ? 7 : 3)) bad(`${where}.radii`, `the second must be ${gates ? 7 : 3} m more than the first`);
+        const before = out.cones.length;
         for (let i = 0; i < cones; i++) on((a + b) / 2, i, cones);
         for (let i = 0; i < gates; i++) { on(a + 2.5, i, gates); on(b - 2.5, i, gates); }
+        covers.push([where, out.cones.slice(before)]);
       }
       if (type === 'cone') out.cones.push([x, z]);
       solid = Object.hasOwn(COVERS, type); cover = (solid ? COVERS : FLAT)[type](o);
@@ -241,7 +244,8 @@ export function readMap(file) {
     }
   }
   if (out.cones.length > MOST.cones) bad('objects', `has ${out.cones.length} cones with those of the circles; ${MOST.cones} are the most`);
-  for (const [kind, all] of [['tracks', map.objects.filter((o) => o.type === 'track')], ['containers', map.objects.filter((o) => o.type === 'container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`);
+  const of = (...types) => map.objects.filter((o) => types.includes(o.type));
+  for (const [kind, all] of [['tracks', of('track')], ['marked places', of('grid', 'strip', 'circles', 'lane')], ['low things', of('log', 'kerb', 'sleepers', 'tyres')], ['containers', of('container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`);
   rings.forEach(([a, ring], i) => rings.slice(0, i).forEach(([b, other]) => { if (meet(ring, other)) bad(a, `runs into ${b}`); }));
   for (const [where, cover] of covers) out.holes.forEach((h, i) => { if (rings[i][0] !== where && cover.some(([px, pz]) => inside(h, px, pz).d > 0.05)) bad(where, `stands over the hole of ${rings[i][0]}`); });
 
@@ -258,10 +262,17 @@ export function readMap(file) {
 const tight = (v) => (Array.isArray(v) ? `[${v.map(tight).join(', ')}]` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, w]) => `${JSON.stringify(k)}: ${tight(w)}`).join(', ')} }` : JSON.stringify(v));
 const ROWS = ['materials', 'shapes', 'objects', 'paint']; // these get a line for each thing in them
 /** The data of a map file as text. */
-export const writeMap = (map) => `{\n${Object.entries(map).map(([key, v]) => {
-  const many = Array.isArray(v), rows = many ? v.map(tight) : Object.entries(v).map(([k, w]) => `${JSON.stringify(k)}: ${tight(w)}`);
-  return `  ${JSON.stringify(key)}: ${ROWS.includes(key) ? `${many ? '[' : '{'}\n${rows.map((row) => `    ${row}`).join(',\n')}\n  ${many ? ']' : '}'}` : tight(v)}`;
-}).join(',\n')}\n}\n`;
+export const writeMap = (map) => {
+  const line = (n) => '\n'.padEnd(n + 1), list = (open, rows, close, n) => open + rows.map((row) => line(n + 2) + row).join() + line(n) + close; // padEnd: build.mjs takes the blanks at the start of every line written out in the code
+  return `${list('{', Object.entries(map).map(([key, v]) => {
+    const many = Array.isArray(v), rows = many ? v.map(tight) : Object.entries(v).map(([k, w]) => `${JSON.stringify(k)}: ${tight(w)}`);
+    return `${JSON.stringify(key)}: ${ROWS.includes(key) ? list(many ? '[' : '{', rows, many ? ']' : '}', 2) : tight(v)}`;
+  }), '}', 0)}\n`;
+};
 
-/** The map this page plays. `motardMap`: the text of another one. */
-export const MAP = readMap(globalThis.motardMap ?? lot);
+let mine = null, trouble = refused;
+try { if (own !== null) mine = readMap(own); } catch (error) { trouble = error.message; } // kept by an older or a newer game
+/** The map this page plays; whether it is the player's; and why theirs is not played, or null. */
+export const MAP = mine ?? readMap(lot), MINE = mine !== null, TROUBLE = trouble;
+/** The text of the map in play, as a file holds it. */
+export const source = () => (mine ? own : writeMap(lot));

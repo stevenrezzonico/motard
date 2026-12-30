@@ -38,7 +38,7 @@ for (const { line, width } of TRACKS) line.forEach((p, i) => { // and walls of t
   const q = line[(i + 1) % line.length], out = Math.sign(p.bend) * (width / 2 + 3);
   for (let t = 0; t < 1; t += 0.02) {
     const last = STACKS.at(-1) ?? { x: LOT, z: LOT }, [px, pz, tx, tz] = ['x', 'z', 'tx', 'tz'].map((k) => p[k] + (q[k] - p[k]) * t), s = { x: px - tz * out, z: pz + tx * out, n: 3, wall: true };
-    if (max(abs(s.x), abs(s.z)) < LOT - 1.2 && hypot(s.x - last.x, s.z - last.z) > 2 * TIRE.radius + 0.01 && line.every((o) => hypot(o.x - s.x, o.z - s.z) > width / 2 + 2)) STACKS.push(s);
+    if (max(abs(s.x), abs(s.z)) < LOT - 1.2 && hypot(s.x - last.x, s.z - last.z) > 2 * TIRE.radius + 0.01 && line.every((o) => hypot(o.x - s.x, o.z - s.z) > width / 2 + 2) && !HOLES.some((h) => inside(h, s.x, s.z).d > -0.4)) STACKS.push(s);
   }
 });
 

@@ -192,7 +192,7 @@ export function createLines(gl, quality) {
   gl.enableVertexAttribArray(4);
   gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, VERTEX_SIZE, 24);
   gl.bindVertexArray(null);
-  return { update() {}, draw() {
+  return { triangles: indices.length / 3, update() {}, draw() {
     marks.use();
     gl.bindVertexArray(vao);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
