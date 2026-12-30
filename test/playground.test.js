@@ -113,7 +113,7 @@ test('the marks on the ground are old, and cheap', () => {
 });
 
 test('the whole world stays within the budget of each profile', () => {
-  for (const [name, most, casting] of [['fast', 165000, 90000], ['ultra', 500000, 225000]]) {
+  for (const [name, most, casting] of [['fast', 166500, 90000], ['ultra', 500000, 225000]]) {
     const { triangles } = read(addPlayground, PROFILES[name]), casters = triangles.filter((t) => t.casts).length;
     assert.ok(triangles.length < most && casters < casting, `${name}: ${triangles.length} triangles, ${casters} casting`);
     assert.ok(triangles.every((t) => t.points.every((p) => p.every(Number.isFinite))));
@@ -153,4 +153,12 @@ test('tyre marks lie above the floor of the pipe and of the narrow plank', () =>
     if (Math.abs(d) < 0.02) { floors++; assert.ok(d < LIFT, `${d} m above the ground at ${x}, ${z}`); }
   }
   assert.ok(floors > 50, `${floors}`);
+});
+
+test('the stunt park is drawn where it is ridden, also in the middle of each triangle', () => {
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const { triangles } = read(addPark, quality), ridden = triangles.filter((t) => t.casts && [SURFACE.slab, SURFACE.film].includes(t.surface));
+    assert.ok(ridden.length > 2000);
+    for (const { middle } of ridden) { const { d } = contact(...middle, {}); assert.ok(Math.abs(d) < 0.03, `${d} m off at ${middle}`); }
+  }
 });

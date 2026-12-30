@@ -198,7 +198,6 @@ export function createRider() {
     orient(headUp, headFwd);
     head.position.copy(chest).addScaledVector(up, 0.05 + 0.05 * max(0, -nod)).addScaledVector(by, 0.12).addScaledVector(bz, 0.038);
     head.quaternion.setFromRotationMatrix(m4.makeBasis(bx, by, bz)).premultiply(bike.quat);
-    if (!head.visible) { bx.set(0, 0, 0); by.set(0, 0, 0); bz.set(0, 0, 0); }
     place(BONE.head, head.position);
     head.position.applyMatrix4(chassis);
 

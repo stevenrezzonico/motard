@@ -53,7 +53,7 @@ function remember(name, profile, most) { try { localStorage.setItem(STORE, JSON.
  */
 export function createGraphics(scene, { choice, card, area, density }, shown) {
   const known = recall(card);
-  let best = known.profile ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0, steps = 0, since = 0, { most } = known, tried = !!most, rose = false; // steps: of the resolution, down; since: seconds since the last change of it
+  let best = known.profile ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0, steps = 0, since = 0, { most } = known, tried = !!most, rose = false, fell = false; // fell: the card gave the picture up while it was in use; steps: of the resolution, down; since: seconds since the last change of it
 
   /** This profile, or the next lower one that works here. */
   function use(profile) {
@@ -67,11 +67,11 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
     shown(running);
   }
   function keep() { if (choice === 'auto') remember(card, best = running, most); }
-  function revive(real) {
+  function revive(real) { // once is an accident: a new driver, or another program
     if ((wait -= real) > 0) return;
     wait = 1;
     const early = age < 10, { hidden } = scene.lost;
-    try { use(hidden ? running : below(running)); tries = 0; } catch (error) { if (++tries > 5) throw error; return; } // the driver may need a few seconds to come back
+    try { use(hidden || !(early || fell) ? running : below(running)); tries = 0; fell ||= !hidden; } catch (error) { if (++tries > 5) throw error; return; } // the driver may need a few seconds to come back
     if (early && !hidden) { most = true; keep(); } // lost so soon: this card choked on it, and would again
   }
   use(choice === 'auto' ? best : choice);

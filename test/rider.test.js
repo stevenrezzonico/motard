@@ -6,6 +6,7 @@ import { addRider, THIGH, UPPER_ARM } from '../src/rider-shape.js';
 import { createBike, stepBike, TUNING, RAKE } from '../src/physics.js';
 import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
+import { SURFACE } from '../src/look.js';
 import { PROFILES } from '../src/quality.js';
 import { BACK, FRONT, folds } from '../src/rider-skin.js';
 import { Matrix4, Quaternion, Vector3 } from '../src/math.js';
@@ -81,14 +82,14 @@ test('only the inside foot leaves its peg, and neither boot goes into the ground
   }
 });
 
-test('the head is a world pose, and disappears for the helmet camera', () => {
+test('the head is a world pose, and stays there for the helmet camera: renderer.js leaves it out', () => {
   const { bike, rider, chassis } = hold({ pitch: 0.3 }), { position, quaternion } = rider.head, o = BONE.head * 12;
   assert.ok(position.distanceTo(origin('head')) < 1e-5);
   const up = new Vector3(0, 1, 0).applyQuaternion(quaternion);
   assert.ok(up.distanceTo(new Vector3(bones[o + 1], bones[o + 5], bones[o + 9])) < 1e-5);
   rider.head.visible = false;
   rider.update(bike, 1 / 60, 0, chassis);
-  assert.ok([0, 1, 2].every((r) => bones.subarray(o + r * 4, o + r * 4 + 3).every((v) => v === 0)));
+  assert.ok(Math.hypot(...bones.subarray(o, o + 3)) > 0.9);
 });
 
 test('in a wheelie and a stoppie the rider looks where the bike goes, not at the sky or the ground', () => {
@@ -150,5 +151,35 @@ test('the neck goes with the head, so that no open end of it shows beside the he
     const { vertices } = g.mesh(), ids = new Uint8Array(vertices), floats = new Float32Array(vertices), top = {};
     for (let i = 0; i < ids.length; i += 28) if (ids[i + 25] === BONE.pelvis && ids[i + 26] === BONE.torso) top.torso = Math.max(top.torso ?? 0, floats[i / 4 + 1]);
     assert.ok(top.torso > 0.5 && top.torso < 0.59, `the torso ends at ${top.torso} m, its collar at 0.57`);
+  }
+});
+
+test('the finished rider: faces outwards, one skin round the waist, number on the back and name on top of the chest panel', () => {
+  for (const quality of [PROFILES.fast, PROFILES.high]) {
+    const g = Builder(); addRider(g, quality);
+    const { vertices, indices } = g.mesh(), bytes = new Uint8Array(vertices), floats = new Float32Array(vertices), normals = new Int8Array(vertices), at = (i) => new Vector3(...floats.subarray(i * 7, i * 7 + 3));
+    const normal = (i) => new Vector3(normals[i * 28 + 12], normals[i * 28 + 13], normals[i * 28 + 14]).normalize(), info = (i, k) => bytes[i * 28 + k], print = [], panel = [];
+    let faces = 0, wrong = 0, trunk = 0, inwards = 0, blended = 0;
+    for (let i = 0; i < bytes.length / 28; i++) if (info(i, 25) === BONE.pelvis && info(i, 26) === BONE.torso && info(i, 27) > 25 && info(i, 27) < 230) blended++;
+    for (let t = 0; t < indices.length; t += 3) {
+      const ids = [...indices.subarray(t, t + 3)], [a, b, c] = ids.map(at), n = b.clone().sub(a).cross(c.clone().sub(a)), mean = ids.reduce((sum, i) => sum.add(normal(i)), new Vector3()), surface = info(ids[0], 24);
+      if (n.length() < 1e-9) continue;
+      faces++; if (n.dot(mean) <= 0) wrong++;
+      if (info(ids[0], 25) !== BONE.torso && info(ids[0], 26) !== BONE.torso) continue;
+      if (surface === SURFACE.cloth || surface === SURFACE.leather) { trunk++; if (n.x * a.x + n.z * a.z < 0 && Math.abs(n.y) < n.length() * 0.5) inwards++; }
+      if (surface === SURFACE.print) print.push(...ids.map((i) => [at(i), normal(i)])); else if (surface === SURFACE.leather && a.z > 0) panel.push([a, b, c, n.normalize()]);
+    }
+    assert.ok(wrong / faces < 0.01, `${wrong} of ${faces} faces show their back`);
+    assert.ok(trunk > 100 && inwards / trunk < 0.15, `${inwards} of ${trunk} faces of the trunk look inwards`);
+    assert.ok(blended > 40, `${blended} points between hip and chest`);
+    const back = print.filter(([p]) => p.z < 0).map(([p]) => p.y), chest = print.filter(([p]) => p.z > 0);
+    assert.ok(Math.min(...back) > 0.24 && Math.max(...back) > 0.41 && Math.max(...back) < 0.45, `back: ${Math.min(...back)} to ${Math.max(...back)} m`);
+    let over = 0;
+    for (const [p, up] of chest) for (const [a, b, c, n] of panel) { // how far below the name the panel lies
+      const s = a.clone().sub(p).dot(n) / up.dot(n), hit = p.clone().addScaledVector(up, s);
+      if (Math.abs(s) > 0.01 || [[a, b], [b, c], [c, a]].some(([u, v]) => v.clone().sub(u).cross(hit.clone().sub(u)).dot(n) < 0)) continue;
+      over++; assert.ok(s < 0, `the panel covers the name by ${s} m at ${p.x}, ${p.y}`);
+    }
+    assert.ok(over > 50, `${over} points of the name over the panel`);
   }
 });

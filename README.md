@@ -13,14 +13,15 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Rear brake | LB | Space |
 | Steer | Left stick | A D |
 | Rider's body (in the air: flip, whip) | Right stick | ↑ ↓ ← → |
-| Clutch pop | A or RB, release | Shift |
+| Clutch pop | A or RB, release | Left Shift |
+| Walk backwards | At a standstill: let go of LT, pull it again | S |
 | Reset (twice: back to the start) | B | R |
 | Next camera | Y | C |
 | Custom camera | D-pad, RB + D-pad | I J K L, U O |
 | Sound on or off | View | M |
 | Pause, settings | Menu | Esc |
 
-The rider's body matters as much as the bars: weight back lifts the front at walking pace, weight forward and then quickly back lifts it at any speed once the bike rolls, the slower the faster you go, weight forward saves a wheelie or starts a stoppie, and moving to the side holds a slide or a crooked wheelie. It also brings a burnout round on the front brake: steering alone turns that slowly, the body into the turn makes it spin, and to the outside it stops it. Hanging fully into a turn at full lean, the throttle sets the slide: it starts at about 40 %, and beyond about 80 % the bike goes down.
+The rider's body matters as much as the bars: weight back lifts the front at walking pace, weight forward and then quickly back lifts it at any speed once the bike rolls, the slower the faster you go, weight forward saves a wheelie or starts a stoppie, and moving to the side holds a slide or a crooked wheelie. It also brings a burnout round on the front brake: steering alone turns that slowly, the body into the turn makes it spin, and to the outside it stops it. Hanging fully into a turn at full lean, the throttle sets the slide: it starts with the trigger a little more than half pulled, and beyond about 85 % the bike goes down.
 
 A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean, or too little speed while leaned, and it falls over.
 

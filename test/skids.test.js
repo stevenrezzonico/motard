@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSkids, createWetTracks } from '../src/skids.js';
+import { heightAt } from '../src/world.js';
 
 const BYTES = 64; // of a piece: [place, darkness, half the width as a vector, metres along] for each of its two ends
 const { hypot, max, min } = Math;
@@ -173,4 +174,40 @@ test('tyres that come out of a puddle leave wet tracks that get fainter, and dry
   for (let i = 0; i < 300; i++) s.skids.update(s.bike, 0.1);
   s.skids.draw();
   assert.equal(s.seen.drawn, 0, 'dry again');
+});
+
+test('a jump, a reset and a crash break the wet track too, also a reset in a picture without time', () => {
+  const update = (s, dt = 1 / 60) => { for (const w of Object.values(s.bike.wheels)) w.wet = 0.9; s.skids.update(s.bike, dt); }, roll = (s, n) => { for (let i = 0; i < n; i++) { s.bike.wheels.front.pos.z += 0.2; s.bike.wheels.rear.pos.z += 0.2; update(s); } };
+  const fly = (s, n) => { for (const w of Object.values(s.bike.wheels)) w.grounded = false; roll(s, n); for (const w of Object.values(s.bike.wheels)) w.grounded = true; };
+  for (const [name, away] of Object.entries({
+    jump: (s) => fly(s, 20),
+    reset: (s) => { resetBike(s.bike, { x: 0, z: -20, yaw: 0 }); update(s); },
+    'reset while paused': (s) => { resetBike(s.bike, { x: 0, z: -20, yaw: 0 }); update(s, 0); update(s); },
+    crash: (s) => { s.bike.crashed = 'lowside'; roll(s, 20); s.bike.crashed = null; },
+  })) {
+    const s = start(PROFILES.fast, createWetTracks);
+    update(s); roll(s, 20);
+    const before = s.pieces.size;
+    away(s);
+    assert.ok(before > 10 && s.pieces.size <= before + 2, `${name}: ${s.pieces.size - before} pieces on the way`);
+    roll(s, 20);
+    assert.ok(s.pieces.size > before + 10, `${name}: the track goes on`);
+    for (const d of s.pieces.values()) assert.ok(long(d) < 0.3, `${name}: a piece ${long(d)} m long`);
+  }
+});
+
+test('no mark hangs in the air beside a log or a kerb', () => {
+  const s = start(PROFILES.high);
+  s.roll(14, { x: -26, z: -74, yaw: 0 });
+  for (let i = 0; i < 300 && s.bike.pos.z < -40 && !s.bike.crashed; i++) s.ride({ rearBrake: 1 }, 1 / 60);
+  assert.ok(s.dark().length > 100, `${s.dark().length}`);
+  for (const d of s.dark()) { const y = (d[1] + d[9]) / 2, over = y - heightAt((d[0] + d[8]) / 2, (d[2] + d[10]) / 2); assert.ok(over < 0.06, `${over} m up at z ${d[2]}`); }
+});
+
+test('a locked wheel marks the loop as well, up to its ceiling', () => {
+  const s = start(PROFILES.high);
+  s.roll(17, { x: -78.35, z: -30, yaw: 0 });
+  for (let i = 0; i < 160 && !s.bike.crashed; i++) s.ride(i < 80 ? { throttle: 0.5 } : { rearBrake: 1 }, 1 / 60);
+  const high = s.dark().filter((d) => d[1] > 8);
+  assert.ok(high.length > 5, `${high.length} dark pieces above 8 m, the highest at ${Math.max(...s.dark().map((d) => d[1]))}`);
 });

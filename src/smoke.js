@@ -1,7 +1,7 @@
 // Smoke from a hot tyre that spins or slides, dust, and the mist over water that a wheel runs through. Each puff is one picture of a cloud that turns to the camera; where it goes and how much
 // of the light the others leave it is worked out here, everything else by the graphics card.
 import { HAZE_GLSL } from './fog.js';
-import { BLOCKS, UNIT, program, target } from './gl.js';
+import { BLOCKS, SCREEN_VS, UNIT, program, target } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
 import { SUN } from './look.js';
 import { Vector3, smoothstep } from './math.js';
@@ -42,9 +42,6 @@ function heap(rand) {
 
 // That cloud from four sides, each lit from six. Lower half: how much light reaches what one sees from the right, from above and from
 // behind, and how thick the cloud is; upper half: the same from the left, from below and from the front.
-const BAKE_VS = `#version 300 es
-out vec2 vUv;
-void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(vUv * 2. - 1., 0., 1.); }`;
 const BAKE_FS = `${HEAD}
 uniform sampler3D uWork;
 in vec2 vUv; out vec4 o;
@@ -185,7 +182,7 @@ void main() {
 
 /** The picture of the clouds, read as uWork. */
 function bake(gl) {
-  const volume = gl.createTexture(), atlas = gl.createTexture(), into = gl.createFramebuffer(), cut = program(gl, BAKE_VS, BAKE_FS);
+  const volume = gl.createTexture(), atlas = gl.createTexture(), into = gl.createFramebuffer(), cut = program(gl, SCREEN_VS, BAKE_FS);
   gl.activeTexture(gl.TEXTURE0 + UNIT.uWork);
   gl.bindTexture(gl.TEXTURE_3D, volume);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, HEAP, HEAP, HEAP, 0, gl.RED, gl.UNSIGNED_BYTE, heap(rng(5)));

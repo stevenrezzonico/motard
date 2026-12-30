@@ -9,7 +9,7 @@ import { CROWN, WHEEL_RADIUS } from './physics.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
 import { WATER_GLSL } from './water.js';
-import { contact } from './world.js';
+import { contact, heightAt } from './world.js';
 
 const { abs, ceil, exp, floor, max, min, sqrt } = Math;
 const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
@@ -63,7 +63,7 @@ void main() {
 
   // smoother than asphalt, so the tops of the stones shine a little against the sun: GGX with a roughness of .85
   vec3 middle = normalize(uSun.xyz - normalize(way));
-  float sun = max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n, distance), nh = max(dot(n, middle), 0.), lh = dot(uSun.xyz, middle), q = 1. - .48 * nh * nh, f = 1. - lh;
+  float sun = max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n), nh = max(dot(n, middle), 0.), lh = dot(uSun.xyz, middle), q = 1. - .48 * nh * nh, f = 1. - lh;
   vec3 light = envDiffuse(n) * (uFog.w * .03) + uSunColor.rgb * (sun * (.0095 + (.04 + .96 * f * f * f * f * f) * max(.02 + .1 * stones, 0.) / (q * q * max(lh * lh, .05))));
   light = haze(light, way, distance);
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
@@ -89,7 +89,7 @@ void main() {
 
   vec3 middle = normalize(uSun.xyz + v);
   float nv = max(dot(n, v), 0.), nh = max(dot(n, middle), 0.), lh = 1. - dot(uSun.xyz, middle), q = 1. - .97 * nh * nh, f = 1. - nv; // GGX with a roughness of .42
-  vec3 shine = envSpecular(reflect(-v, n), .42) * (uFog.w * (.02 + .3 * f * f * f * f * f)) + uSunColor.rgb * (max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n, distance) * (.02 + lh * lh * lh * lh * lh) * .0025 / (q * q));
+  vec3 shine = envSpecular(reflect(-v, n), .42) * (uFog.w * (.02 + .3 * f * f * f * f * f)) + uSunColor.rgb * (max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n) * (.02 + lh * lh * lh * lh * lh) * .0025 / (q * q));
   vec3 light = haze(shine / .56, way, distance);
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
 }`;
@@ -100,10 +100,11 @@ function settle(v) {
   contact(v.x, v.y, v.z, ground);
   return v.addScaledVector(n.set(ground.x, ground.y, ground.z), LIFT - ground.d);
 }
-/** Where a tyre touches the ground, to p: a leaned one does so with its shoulder, well beside the hub. */
+/** Where a tyre touches the ground, to p: a leaned one does so with its shoulder, well beside the hub. False past an edge, where that place hangs in the air. */
 function touch(wheel, R) {
   const up = way.copy(wheel.n).addScaledVector(R, -wheel.n.dot(R)).normalize();
   settle(p.copy(wheel.pos).addScaledVector(up, CROWN - WHEEL_RADIUS).addScaledVector(wheel.n, -CROWN));
+  return !!ground.on || p.y < heightAt(p.x, p.z) + 0.03;
 }
 
 /** What one wheel draws. wide, long: half the size of its contact patch. open: the piece it is on, whose far end goes with the wheel. */
@@ -154,7 +155,7 @@ export function createWetTracks(gl, quality) {
     if (wheels !== ridden) t.water = t.touching = 0;
     t.water = max(t.water, wheel.wet);
     if (crashed || !wheel.grounded || t.water < 0.03) { t.on = t.touching = false; return; }
-    touch(wheel, R);
+    if (!touch(wheel, R)) { t.on = t.touching = false; return; }
     if (!t.touching || wheel.wet === 1) { t.touching = true; t.on = false; at.copy(p); return; } // one that stands in water leaves no track there
     const far = way.subVectors(p, at).length();
     if (far < 0.001) return;
@@ -176,8 +177,9 @@ export function createWetTracks(gl, quality) {
 
   return {
     update(bike, dt) {
+      if (!dt) return; // `ridden` stays as well, or a reset in a picture without time would go unseen
       now += dt;
-      if (dt) for (const t of trails) lay(t, bike);
+      for (const t of trails) lay(t, bike);
       ridden = bike.wheels;
     },
     draw() { if (now - last < WET.dry) draw(count, now); },
@@ -237,7 +239,7 @@ export function createSkids(gl, quality) {
     const wheel = wheels[t.name], { open, at, dir, last } = t;
     if (crashed || !wheel.grounded || wheels !== ridden) { stop(t); t.touching = false; }
     if (crashed || !wheel.grounded) return;
-    touch(wheel, R);
+    if (!touch(wheel, R)) { stop(t); t.touching = false; return; }
     if (!t.touching) { t.touching = true; at.copy(p); return; }
     const far = way.subVectors(p, at).length(), along = way.dot(wheel.t), aside = sqrt(max(0, far * far - along * along));
     const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * (1 - wheel.wet) * hypot(wheel.speed * dt - along, aside); // metres of rubbing; a wheel with little weight on it leaves little, a wet one nothing

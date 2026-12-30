@@ -2,7 +2,7 @@
 import { triangulate } from './builder.js';
 import { mat } from './look.js';
 import { DECK, HOLES, outline } from './park.js';
-import { createClouds } from './textures.js';
+import { cloud } from './textures.js';
 
 const { min, round, floor, ceil } = Math, UP = [0, 1, 0];
 
@@ -10,8 +10,7 @@ const { min, round, floor, ceil } = Math, UP = [0, 1, 0];
 const STEP = 5, HALF = 32, GRID = Array.from({ length: 2 * HALF + 1 }, (_, i) => (i - HALF) * STEP);
 
 export function addGround(g) {
-  const { size, data } = createClouds(), n = GRID.length, is = [];
-  const stain = (x, z, k) => data[((z * k) & (size - 1)) * size + ((x * k) & (size - 1))] / 255 - 0.5;
+  const n = GRID.length, is = [], stain = (x, z, k) => cloud(x, z, k) - 0.5;
   const byte = (v, tint) => round(255 * tint * (1.055 * min(1, v) ** (1 / 2.4) - 0.055)); // linear to sRGB
   const point = (x, z) => { // broad stains hide the texture's repeat
     const v = 0.95 + stain(x, z, 1.6) * 0.34 + stain(x, z, 5) * 0.16;

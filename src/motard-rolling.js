@@ -2,16 +2,15 @@
 // Shapes from the owner's drawing, in its own space (x forward, y up, z to the rider's right, metres); FIT puts them on the physics.
 import { TAU, rad, mix, sstep, add, sub, mul, norm, mm, Tr, Rx, Ry, Rz, ID, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
-import { FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
+import { DRAWN, FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
 import { plateUV, tyreUV } from './livery.js';
 import { mat } from './look.js';
 import { BRAKE, DUST, LUBE, around, banjo, block, bolt, dusty, spatter, tie, weld } from './motard-parts.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 
 const { sin, cos, abs, PI, hypot, atan2 } = Math;
-const RIM = 0.2159, PITCH = 0.015875, CHAIN_Z = -0.0915, SPRING_TOP = 0.054, SPRING_LOW = 0.040;
-const HEAD = [1.0711, 0.9631], PIVOT = [0.585, 0.415], COUNTER = [0.662, 0.410, CHAIN_Z], SHOCK_TOP = [0.640, 0.742, 0], SHOCK_LOW = [0.497, 0.462, 0], AXLE = [0.044, -0.760];
-const ARM = norm([-0.585, -0.110, 0]), LENGTH = SPEC.swing / 1000, DISC = SPEC.disc / 2000;
+const { HEAD, PIVOT, AXLE, PITCH, SPRING_TOP, SPRING_LOW } = DRAWN, RIM = 0.2159, CHAIN_Z = -DRAWN.CHAIN, COUNTER = [...DRAWN.SPROCKET, CHAIN_Z], SHOCK_TOP = [...DRAWN.SHOCK, 0], SHOCK_LOW = [...DRAWN.LINK, 0];
+const ARM = norm([...DRAWN.ARM, 0]), LENGTH = SPEC.swing / 1000, DISC = SPEC.disc / 2000;
 const leaning = (rake) => mm(Tr(...HEAD), Rz(rake)); // the steering's own space: y runs up the steering axis
 const STEER = leaning(rad(SPEC.rake)), RESTYLE = mm(STEER, inv(leaning(rad(26.1)))); // the fender was drawn at 26.1 degrees of rake
 const REAR = add([...PIVOT, 0], mul(ARM, LENGTH)), FRONT = xf(STEER, [...AXLE, 0]);
@@ -64,7 +63,7 @@ function swingarm(g) {
   // rear axle, sliders
   g.in(Tr(...REAR), () => {
     g.set(STEEL).rod([0, 0, -0.142], [0, 0, 0.142], 0.0125, 14);
-    g.bolt([0, 0, -0.1355], [0, 0, -1], 0.0165, true, 0.013); g.bolt([0, 0, 0.1355], [0, 0, 1], 0.0175, true, 0.006);
+    g.bolt([0, 0, -0.1355], [0, 0, -1], 0.0165, 0.013); g.bolt([0, 0, 0.1355], [0, 0, 1], 0.0175, 0.006);
     g.set(BODY).both(() => g.in(Tr(0, 0, 0.143), () => g.lathe([[0.020, 0], [0.022, 0.004], [0.022, 0.020], [0.015, 0.029], [0.006, 0.030], [0.006, 0.022], [0, 0.022]], 14)));
   });
   // rear caliper on its bracket
@@ -173,7 +172,7 @@ function counterSprocket(g) { // on the gearbox, a gullet pointing straight ahea
   const T = TEETH.front, step = TAU / T;
   g.bone(BONE.counter).casts(false).set(GEAR).in(Tr(...COUNTER), () => {
     g.ext(Array.from({ length: T }, (_, k) => tooth(pitchRadius(T), k * step, step)).flat(), 0.0062);
-    g.set(STEEL).rod([0, 0, 0.030], [0, 0, -0.007], 0.0105, 10, 0); g.bolt([0, 0, -0.005], [0, 0, -1], 0.008, true, 0.006);
+    g.set(STEEL).rod([0, 0, 0.030], [0, 0, -0.007], 0.0105, 10, 0); g.bolt([0, 0, -0.005], [0, 0, -1], 0.008, 0.006);
   });
 }
 
@@ -194,12 +193,10 @@ function steering(g) {
     g.vext(rpoly([...half, ...flip(half), ...flip(back), ...back], 0.012, 2), y0, y1, 0.0025, [slot, flip(slot)]);
   };
   g.casts(true); clamp(-0.112, -0.072, 1); clamp(0.074, 0.098, 0.96);
-  g.casts(false).set(STEEL).both(() => { for (const y of [-0.102, -0.083, 0.086]) stud(g, [-0.012, y, 0.072], [-0.7, 0, 0.35], 0.0045); });
-  g.in(mm(Tr(0, 0.098, 0), Rx(-PI / 2)), () => g.lathe([[0.017, 0], [0.017, 0.008], [0.013, 0.010], [0.008, 0.010], [0.008, 0.002], [0, 0.002]], 12));
+  g.casts(false).set(STEEL).in(mm(Tr(0, 0.098, 0), Rx(-PI / 2)), () => g.lathe([[0.017, 0], [0.017, 0.008], [0.013, 0.010], [0.008, 0.010], [0.008, 0.002], [0, 0.002]], 12));
   // bar mounts and bar
   g.both(() => {
     g.set(ANO).in(Tr(-0.004, 0.128, 0.042), () => g.ext(rpoly([[-0.018, -0.032], [0.018, -0.032], [0.021, 0.012], [0.021, 0.036], [-0.021, 0.036], [-0.021, 0.012]], 0.007, 2), 0.026, 0.002));
-    g.set(STEEL); for (const x of [-0.018, 0.010]) stud(g, [x, 0.163, 0.042], [0, 1, 0], 0.0042);
   });
   const bar = [[-0.004, 0.150, 0], [-0.004, 0.150, 0.060], [-0.004, 0.152, 0.115], [-0.007, 0.172, 0.160], [-0.018, 0.218, 0.215], [-0.030, 0.238, 0.262], [-0.048, 0.243, 0.320], [-0.076, 0.246, 0.400]], end = bar[7], way = norm(sub(end, bar[6]));
   g.casts(true).set(OUTER).tube([...bar.slice(1).reverse().map(([x, y, z]) => [x, y, -z]), ...bar], (t) => mix(0.0142, 0.0111, sstep(0.20, 0.50, abs(t - 0.5) * 2)), { n: 4, seg: 10 });
@@ -217,15 +214,13 @@ function steering(g) {
   // number plate
   const rows = [[0.160, 0.088, 0.098], [0.126, 0.106, 0.099], [0.036, 0.101, 0.101], [-0.062, 0.078, 0.103], [-0.120, 0.050, 0.104]];
   g.casts(true).set(PLATE).skin([[1, -0.009], [0.93, 0], [0, 0.0015], [-0.93, 0], [-1, -0.009]].map(([a, dx]) => rows.map(([y, w, x], i) => [x + dx, y - (i ? 0 : 0.014) * abs(a), a * w])), { nu: 16, t: 0.0024, hard: 0.10, div: 2, uv: (u, v, p) => plateUV(p[2], p[1]), inner: BLACK });
-  g.casts(false).set(BLACK).both(() => g.tube([[0.054, 0.150, 0.030], [0.092, 0.120, 0.030]], 0.005, { seg: 6, caps: false }));
+  g.casts(false).set(BLACK).both(() => g.tube([[0.018, 0.158, 0.030], [0.099, 0.118, 0.030]], 0.005, { seg: 6, caps: false }));
 }
 
 /** A lever with its clamp and master cylinder, on the right; the left is its mirror image. */
 function controls(g) {
-  g.set(DARK).in(mm(Tr(-0.030, 0.238, 0.232), Rx(rad(-6))), () => {
-    g.lathe([[0.0115, -0.012], [0.0185, -0.012], [0.0185, 0.012], [0.0115, 0.012]], 12);
-    g.in(Tr(0.026, 0, 0.004), () => g.ext(rpoly([[-0.014, -0.011], [0.022, -0.012], [0.026, 0.006], [-0.014, 0.012]], 0.005, 1), 0.036, 0.002));
-  });
+  g.set(DARK).in(aim([-0.0220, 0.2277, 0.232], [-0.22, 0.43, 0.88]), () => g.lathe([[0.0115, -0.012], [0.0185, -0.012], [0.0185, 0.012], [0.0115, 0.012]], 12)); // round the bar, which bends there
+  g.in(mm(Tr(-0.004, 0.238, 0.236), Rx(rad(-6))), () => g.ext(rpoly([[-0.014, -0.011], [0.022, -0.012], [0.026, 0.006], [-0.014, 0.012]], 0.005, 1), 0.036, 0.002));
   g.rod([0.004, 0.242, 0.215], [0.004, 0.236, 0.140], 0.0095, 10); g.set(BRASS).rod([0.004, 0.236, 0.141], [0.004, 0.2355, 0.132], 0.0068, 6, 0);
   g.in(mm(Tr(0.004, 0.262, 0.185), Rx(rad(-4))), () => {
     const lid = (w, l) => rpoly([[-w, -l], [w, -l], [w, l], [-w, l]], 0.008, 2);
@@ -251,12 +246,12 @@ function lowerFork(g) {
     g.in(Tr(0, 0, LEG[1]), () => g.ext(hull([[...AXLE, 0.023], [LEG[0] + 0.002, -0.722, 0.025]], 20), 0.046, 0.004));
     // fork guard
     const y = [-0.452, -0.52, -0.60, -0.68, -0.735], r = [0.034, 0.035, 0.035, 0.037, 0.040], wrap = [0.72, 0.95, 1, 1, 0.85];
-    g.set(GUARD).skin([1, 0.5, 0, -0.5, -1].map((a) => y.map((v, i) => { const t = a * rad(74) * wrap[i]; return [LEG[0] + r[i] * cos(t) + 0.002, v, LEG[1] + r[i] * sin(t) * 0.98]; })), { nu: 10, nv: 8, t: 0.0022, k: 0.2, inner: BLACK });
+    g.set(GUARD).skin([1, 0.5, 0, -0.5, -1].map((a) => y.map((v, i) => { const t = a * rad(a < 0 ? 37 : 74) * wrap[i]; /* less on the inside, where the disc runs */ return [LEG[0] + r[i] * cos(t) + 0.002, v, LEG[1] + r[i] * sin(t) * 0.98]; })), { nu: 10, nv: 8, t: 0.0022, k: 0.2, inner: BLACK });
     g.casts(false).set(STEEL); for (const v of [-0.012, 0.012]) stud(g, [AXLE[0] + 0.020, AXLE[1] - 0.012, LEG[1] + v], [0.6, -0.8, 0], 0.0042);
     stud(g, [LEG[0] + 0.0400, -0.694, LEG[1]], [1, 0, 0], 0.0045); stud(g, [LEG[0] + 0.033, -0.700, LEG[1] + 0.021], [0.6, 0, 0.7], 0.004);
     g.set(BODY).in(Tr(...AXLE, 0.1215), () => g.lathe([[0.019, 0], [0.021, 0.004], [0.021, 0.022], [0.015, 0.032], [0.006, 0.033], [0.006, 0.024], [0, 0.024]], 14)); // slider
   });
-  g.set(STEEL).in(Tr(...AXLE), () => { g.rod([0, 0, -0.1235], [0, 0, 0.1235], 0.013, 14); g.bolt([0, 0, -0.121], [0, 0, -1], 0.015, true, 0.008); });
+  g.set(STEEL).in(Tr(...AXLE), () => { g.rod([0, 0, -0.1235], [0, 0, 0.1235], 0.013, 14); g.bolt([0, 0, -0.121], [0, 0, -1], 0.015, 0.008); });
   // radial caliper, behind the left leg
   const r = DISC - 0.020;
   g.in(mm(Tr(...AXLE, -0.070), Rz(rad(131))), () => {
@@ -279,10 +274,10 @@ function lowerFork(g) {
 
 /** The short beak, mounted high under the lower clamp as on a motocross bike. */
 function frontFender(g) {
-  const spine = [[1.566, 0.800, 0.034], [1.490, 0.828, 0.054], [1.400, 0.850, 0.068], [1.290, 0.866, 0.078], [1.190, 0.872, 0.083], [1.110, 0.860, 0.082], [1.050, 0.828, 0.074], [1.024, 0.792, 0.064]];
+  const spine = [[1.566, 0.800, 0.034], [1.490, 0.828, 0.054], [1.400, 0.850, 0.068], [1.290, 0.866, 0.078], [1.190, 0.872, 0.083], [1.110, 0.860, 0.082]]; // it ends before the radiators, which it would cut into on full lock
   const rows = [[-1, -0.024], [-0.90, 0], [-0.42, 0.016], [0, 0.026], [0.42, 0.016], [0.90, 0], [1, -0.024]].map(([a, dy]) => spine.map(([x, y, w], i) => [x - ([0.052, 0.016][i] || 0) * abs(a) ** 1.5, y + dy * Math.min(1, 0.06 + i * 0.36), a * w]));
   g.bone(BONE.steer).casts(true).set(BODY).skin(rows, { nu: 22, t: 0.0026, hard: 0.09, div: 2 });
-  g.casts(false).set(STEEL); for (const x of [1.105, 1.160]) for (const z of [-0.028, 0.028]) stud(g, [x, 0.8875, z], [0, 1, 0]);
+  g.casts(false).set(STEEL); for (const x of [1.120, 1.160]) for (const z of [-0.028, 0.028]) stud(g, [x, 0.8875, z], [0, 1, 0]);
 }
 
 /** Brake lines and cables: they bend because their vertices follow two bones. */

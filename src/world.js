@@ -259,7 +259,7 @@ export function walls(x, y, z, r, hit) {
     const l = Math.hypot(nu, nv, ny);
     if (l >= r) continue;
     let depth = r - l;
-    if (l > 1e-6) { nu /= l; nv /= l; ny /= l; } else { nu = 0; ny = 0; nv = v < 0 ? -1 : 1; depth = r + hv - abs(v); }
+    if (l > 1e-6) { nu /= l; nv /= l; ny /= l; } else if (hv - abs(v) < hu - abs(u)) { nu = 0; nv = v < 0 ? -1 : 1; ny = 0; depth = r + hv - abs(v); } else { nu = u < 0 ? -1 : 1; nv = 0; ny = 0; depth = r + hu - abs(u); } // its middle inside: out by the nearer face
     hit(nu * s + nv * c, ny, nu * c - nv * s, depth);
   }
   for (const t of near.stacks) {

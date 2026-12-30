@@ -40,8 +40,6 @@ export function skin(g, rings, look, share, open) {
   if (open) g.shade(1);
 }
 
-/** A plain block: 12 triangles. */
-export const block = (g, w, h, d) => g.ext([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d);
 export const power = (v, e) => sign(v) * abs(v) ** e;
 /** One point of a section [position, half width, half depth, depth centre = 0, width centre = 0] at angle a, where 0 is +X and PI / 2 the front (or the top); lifted: metres further out. */
 export function around([s, w, h, c = 0, cx = 0], a, e, arch, lifted) {

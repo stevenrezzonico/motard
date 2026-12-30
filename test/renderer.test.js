@@ -1,11 +1,12 @@
 // The renderer on a WebGL that only writes down what it is told.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BONE } from '../src/bones.js';
 import { SUN } from '../src/look.js';
 import { Matrix4, Vector3 } from '../src/math.js';
 import { PROFILES } from '../src/quality.js';
 import { createRenderer } from '../src/renderer.js';
-import { SHADOW_GLSL } from '../src/shadows.js';
+import { SHADOW_GLSL, createShadows } from '../src/shadows.js';
 import { LOT } from '../src/world.js';
 
 const mesh = (casters, solids, cutCasters, all, step) => ({ vertices: Float32Array.from({ length: all * 7 }, (_, i) => (i % 7 ? 0 : i / 7 * step)).buffer, indices: Uint32Array.from({ length: all }, (_, i) => i), casters, solids, cutCasters }); // points in a row
@@ -21,9 +22,9 @@ function start(quality, more, several = true) {
   renderer.ready();
   const camera = { viewProj: new Matrix4(), position: new Vector3(1, 2, 3), near: 0.1, far: 900 };
   /** Draws a picture; returns its calls and the blocks it sent. */
-  return (focus = new Vector3(), effects = [], jump = false) => {
+  return (focus = new Vector3(), effects = [], jump = false, inHead = false) => {
     calls.length = 0;
-    renderer.draw(camera, focus, effects, 1 / 60, jump);
+    renderer.draw(camera, focus, effects, 1 / 60, jump, inHead);
     return { list: [...calls], camera, sent: (length) => calls.filter(([name, , , data]) => name === 'bufferSubData' && data.length === length).map((c) => c[3]) };
   };
 }
@@ -34,7 +35,7 @@ test('one picture draws every pass once, in order, and asks the driver nothing',
     const drawn = ({ list }) => list.flatMap(([n, , counts, , , , , several]) => (n === 'drawElements' ? [counts] : n === 'multiDrawElementsWEBGL' ? [sum(counts.slice(0, several))] : [])), start0 = drawn(draw());
     const { list } = draw(new Vector3(), [{ draw: () => order.push('first') }, { draw: () => order.push('second') }]);
     const shadow = [30, 90, 6], whole = [120, 60, 12], early = quality.hdr ? whole : [], mirror = quality.mirror ? whole.slice(1) : []; // no water between bike and eye
-    const later = [...Array(quality.cascades - 2).fill(shadow).flat(), ...early, ...mirror, ...whole];
+    const later = [...Array(quality.cascades - 2).fill(shadow).flat(), ...mirror, ...early, ...whole];
     assert.deepEqual(drawn({ list }), later, name);
     assert.equal(start0.length - later.length, 4, `${name}: the last two shadow maps take what never moves, and only once`);
     assert.deepEqual(order, ['first', 'second']);
@@ -43,6 +44,16 @@ test('one picture draws every pass once, in order, and asks the driver nothing',
     const plain = start(quality, {}, false);
     plain();
     assert.equal(sum(drawn(plain())), sum(later), `${name}: a browser that cannot draw several pieces at once draws them one by one`);
+  }
+});
+
+test('the helmet camera sees no helmet, but its shadow and its mirror image stay', () => {
+  for (const [name, quality] of Object.entries(PROFILES)) for (const inHead of [false, true]) {
+    const { list } = start(quality)(new Vector3(), [], false, inHead), drawn = list.map(([n], i) => (/^(multiD|d)rawElements/.test(n) ? i : -1)).filter((i) => i >= 0);
+    const gone = list.findIndex(([n, , at, data]) => n === 'bufferSubData' && at === BONE.head * 48 && data.length === 12 && data.every((v) => v === 0));
+    const seen = quality.hdr ? 4 : 2, before = drawn.filter((i) => i < gone).length; // draws of the picture itself: solid and cut, with the depths before them
+    if (inHead) assert.ok(gone > 0 && before > 0 && drawn.length - before <= seen * 2, `${name}: ${before} of ${drawn.length} draws with the head`);
+    else assert.equal(gone, -1, name);
   }
 });
 
@@ -92,4 +103,25 @@ test('colour and depth of the picture get the same number of samples, no more th
     start(PROFILES.ultra, { getInternalformatParameter: (_, format) => (format === 'DEPTH_COMPONENT24' ? depth : colour), renderbufferStorageMultisample: (_, n) => { samples.push(n); } });
     assert.deepEqual(samples, [want, want]);
   }
+});
+
+test('whatever a picture switches on or over, it switches back', () => {
+  for (const [name, quality] of Object.entries(PROFILES)) {
+    const draw = start(quality); draw();
+    const { list } = draw(), first = {}, last = {};
+    for (const [n, what] of list) {
+      const [key, value] = n === 'enable' || n === 'disable' ? [what, n] : n === 'frontFace' || n === 'depthMask' ? [n, what] : [];
+      if (key) { first[key] ??= value; last[key] = value; }
+    }
+    for (const key in first) assert.notEqual(first[key], last[key], `${name}: ${key} is left at ${last[key]}`);
+  }
+});
+
+test('each moving shadow map gets what stands in its box, the still ones the whole world', () => {
+  const sent = [], gl = new Proxy({}, { get: (_, name) => (/^[A-Z]/.test(name) ? name : (...args) => { if (name === 'bufferSubData') sent.push([...args[2]]); return {}; }) });
+  const quality = PROFILES.high, shadows = createShadows(gl, quality), boxes = [], p = new Vector3(7, 1.5, -30);
+  shadows.draw(new Vector3(3, 0.5, -40), { x: 0.3, z: 0.9 }, [{ use() {}, at: {} }], (_, box) => boxes.push(box && [...box]));
+  const [d] = sent, dot = (o) => d[o] * p.x + d[o + 1] * p.y + d[o + 2] * p.z;
+  assert.deepEqual(boxes.map(Boolean), Array.from({ length: quality.cascades }, (_, i) => i < quality.cascades - 2));
+  boxes.slice(0, -2).forEach((m, i) => { for (const row of [0, 1]) { const o = 8 + i * 4, place = dot(row * 4) * d[o + 3] + d[o + row]; assert.ok(Math.abs(m[row] * p.x + m[row + 4] * p.y + m[row + 8] * p.z + m[row + 12] - (place * 2 - 1)) < 1e-5, `cascade ${i}`); } });
 });

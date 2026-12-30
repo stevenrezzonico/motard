@@ -215,7 +215,7 @@ function addStand(g, rand, fine, name, seats) {
 /** Flags of one plain colour, on poles, all in the same wind; turn: of this side of the lot. */
 function addFlags(g, rand, turn, z) {
   for (let i = 0; i < 3; i++) g.in(Tr(0.4, 0, z + i * 1.7), () => {
-    g.set(PANEL); g.tube([[0, 0, 0], [0, 9.2, 0]], [0.055, 0.03], { seg: 6, caps: false });
+    g.set(PANEL); g.tube([[0, -0.6, 0], [0, 9.2, 0]], [0.055, 0.03], { seg: 6, caps: false });
     const wave = rand() * 6, swing = rand() * 0.3, cloth = (u, v) => [u * 2.3, 9 - v * 1.4 - u * u * 0.45, (0.05 + 0.1 * u) * sin(u * 7 + wave + v * 0.8) * u];
     g.set(CLOTHS[(i * 2 + (z > 0)) % 6]).in(Ry(0.5 + swing - turn), () => { for (const flip of [true, false]) g.surf(10, 3, cloth, { flip, uv: (u, v) => [u * (0.4 + 0.6 * u), (u * 7 + wave + v * 0.8) / 40] }); });
   });

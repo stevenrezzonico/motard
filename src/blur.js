@@ -66,7 +66,7 @@ void main() {
     if (at.w > .1 && at.w < near && length((at.xy / at.w * .5 + .5 - vUv) * uSize.xy) < radius) { near = at.w; most.w = float(i); }
   }
   ivec2 size = textureSize(uEarly, 0);
-  for (int i = 0; i < 40; i++) { // spread so that no two share a row or a column, and one falls on each column of uEarly: a thin mast is not missed
+  for (int i = 0; i < 40; i++) { // spread so that no two share a row or a column, and one falls on each column of uEarly up to some 1100 of them: beyond, a thin mast may be missed
     vec2 uv = vUv + (fract(float(i) * vec2(.618034, .025)) - .5) * uSize.x * ${3 / TILES} * uSize.zw;
     ivec2 at = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
     vec4 early = texelFetch(uEarly, at, 0);
@@ -156,18 +156,15 @@ void main() {
 export function createBlur(gl, quality) {
   const tiles = target(gl, [[UNIT.uWork, gl.RGBA16F]]), into = target(gl, [[UNIT.uBlurred, gl.RGBA16F]]);
   const find = screen(gl, TILE_FS), smear = screen(gl, SMEAR_FS(quality));
-  let found;
   return {
     resize(w, h) {
       into.resize(w / 2, h / 2); tiles.resize(TILES, Math.min(TILES * h / w, 1024)); // a page without a width yet
-      tiles.bind();
-      found = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
     },
     /** speed: of the camera, m/s. */
     draw(speed) {
       const t = Math.max(0, Math.min(1, (speed - TOWN) / (FULL - TOWN))), open = t * t * (3 - 2 * t);
       tiles.bind(); find.use(); gl.uniform1f(find.at.uOpen, open); find.draw();
-      gl.activeTexture(gl.TEXTURE0 + UNIT.uWork); gl.bindTexture(gl.TEXTURE_2D, found);
+      gl.activeTexture(gl.TEXTURE0 + UNIT.uWork); gl.bindTexture(gl.TEXTURE_2D, tiles.textures[0]);
       into.bind(); smear.use(); gl.uniform1f(smear.at.uOpen, open); smear.draw();
     },
   };

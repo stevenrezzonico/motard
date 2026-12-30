@@ -161,3 +161,18 @@ test('a wreck pressed into the face of the banked wall is not pushed out at its 
     assert.deepEqual(all, [], `${share} of the way up, at ${x}, ${z}`);
   }
 });
+
+test('past the lip of the bank and the board the push has the right length and points away from the lip', () => {
+  for (const name of ['bank', 'board']) {
+    const p = get(name), a = p.prims.at(-1).a1;
+    let felt = 0;
+    for (const gap of [0.2, 0.31, 0.45]) for (let turn = 0; turn < 1.45; turn += 0.05) { // from square off the face to nearly straight on
+      const nu = -sin(a) * cos(turn) + cos(a) * sin(turn), ny = cos(a) * cos(turn) + sin(a) * sin(turn), u = p.u1 + nu * gap, r = p.r + p.out * u;
+      const c = p.out ? contact(p.x + r * sin(p.yaw), p.y1 + ny * gap, p.z + r * cos(p.yaw), {}) : contact(p.x + p.sin * u, p.y1 + ny * gap, p.z + p.cos * u, {});
+      if (c.on !== p) continue;
+      felt++;
+      assert.ok(abs(hypot(c.x, c.y, c.z) - 1) < 1e-6 && abs(c.d - gap) < 1e-3, `${name}, ${gap} m off the lip: ${c.d} m, normal ${hypot(c.x, c.y, c.z)} long`);
+    }
+    assert.ok(felt > 20, `${name}: ${felt}`);
+  }
+});

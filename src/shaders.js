@@ -222,7 +222,7 @@ ${rich(quality, mirrored) ? `  // The ground next to a moving thing sends up war
 ${rich(quality, mirrored) ? '  float fuzz = vMore.y * pow5(1. - nv); // fibres that stand off the cloth catch the light at the edges\n  lit += around * (fuzz * open);\n' : ''}
   // Sun light, and its shadow.
   float sun = 0., nh = 0., glance = 0., free = 0.;
-  if (nl > 0.${cut && rich(quality, mirrored) ? ' || metal == 0.' : ''}) ${quality.ao && !mirrored && !cut ? 'if ((free = inSun) < 0.) ' : ''}free = sunlight(world, ${cut && rich(quality, mirrored) ? 'nl > 0. ? own : -own' : 'own'}, dist);
+  if (nl > 0.${cut && rich(quality, mirrored) ? ' || metal == 0.' : ''}) ${quality.ao && !mirrored && !cut ? 'if ((free = inSun) < 0.) ' : ''}free = sunlight(world, ${cut && rich(quality, mirrored) ? 'nl > 0. ? own : -own' : 'own'});
   if (nl > 0.) {
     sun = nl * free;
     float h = inversesqrt(2. + 2. * lv + 1e-6);

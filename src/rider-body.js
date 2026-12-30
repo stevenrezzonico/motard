@@ -6,7 +6,7 @@ import { LIVERY, fit } from './livery.js';
 import { LEATHER, WORN, PANEL, STRETCH, ARMOUR, PIPING, PRINT, RUBBER, BUCKLE, FRONT, BACK, profile, panel, skin, letters, loft, around, power, hump, near, zone, folds, inFold } from './rider-skin.js';
 
 const { sin, cos, PI, abs, acos } = Math;
-const MATT = mat('matt', 'armour');
+const MATT = mat('matt', 'armour'), CHEST = 0.007; // m the chest panel lies above the suit, whose folds stay under it
 
 // ---- trunk: one skin over two bones, in the pelvis' space, straight up from the hip joints to the neck ----
 const TRUNK = [ // y, half width, half depth, depth centre
@@ -59,7 +59,7 @@ export function addTrunk(g, fine) {
     lay(PANEL, [[f(1.2, -0.01), f(1.95, -0.02)], [f(1.24, 0.06), f(1.9, 0.06)], [f(1.32, 0.14), f(1.84, 0.14)], [f(1.32, 0.22), f(1.86, 0.22)], [f(1.22, 0.3), f(1.96, 0.3)], [f(1.28, 0.37), f(1.93, 0.37)], [f(1.45, 0.43), f(1.72, 0.43)]], ...(fine ? [8, 36] : [5, 12]), 0.0036, { edge: PIPING }); // flank
     ribbed([[f(0.46, 0.05), f(1.16, 0.04)], [f(0.5, 0.14), f(1.24, 0.14)], [f(0.62, 0.225), f(1.24, 0.25)]], 4, 9); // belly
     lay(WORN, [[b(0.02, 0.022), b(1.05, 0.008)], [b(0.02, -0.018), b(1.02, -0.022)], [b(0.02, -0.055), b(0.8, -0.055)]], 5 * more, 4 * more, 0.0045); // seat, polished
-    lay(PANEL, [[f(0.2, 0.292), f(0.62, 0.268), f(1.04, 0.29)], [f(0.17, 0.36), f(0.6, 0.35), f(1.02, 0.36)], [f(0.17, 0.43), f(0.62, 0.436), f(0.92, 0.42)]], 6, 5, 0.004, { edge: PIPING }); // chest
+    lay(PANEL, [[f(0.2, 0.292), f(0.62, 0.268), f(1.04, 0.29)], [f(0.17, 0.36), f(0.6, 0.35), f(1.02, 0.36)], [f(0.17, 0.43), f(0.62, 0.436), f(0.92, 0.42)]], 6, 5, CHEST, { edge: PIPING }); // chest
     lay(PANEL, [[f(1.4, 0.462), b(0.72, 0.462)], [f(1.4, 0.485), b(0.64, 0.485)], [f(1.4, 0.508), b(0.54, 0.508)]], 6 * more, 5, 0.004); // yoke over the shoulder
     ribbed([[b(0.7, 0.26), b(1.12, 0.26)], [b(0.76, 0.35), b(1.1, 0.35)], [b(0.7, 0.45), b(1.0, 0.45)]], 3, 8); // behind the shoulder blade
     ribbed([[b(0.32, 0.04), b(1.2, 0.03)], [b(0.44, 0.13), b(1.285, 0.13)], [b(0.57, 0.205), b(1.265, 0.225)]], 4, 8); // lumbar, up to the flank: a strip of the suit between them would break into dots a few metres away
@@ -82,5 +82,5 @@ export function addTrunk(g, fine) {
   g.set(PRINT);
   const mark = (text, x, y0, height, weight, up, behind) => letters(g, text, height, weight, (u, v) => { const [p, n] = onTrunk([angle(behind ? x - u : x + u, y0 + v, behind), y0 + v]); return [add(p, mul(n, up)), n]; }, fine ? 0.012 : 0.04);
   const { name, number } = LIVERY, wide = fit(number, '45', 1.25), small = fit(name, 'MOTARD', 1.4), tiny = fit(name, 'MOTARD');
-  mark(number, 0, 0.296, 0.128 * wide, 0.0225 * wide, fine ? 0.0064 : 0.0078, true); mark(name, 0, 0.255, 0.027 * small, 0.0052 * small, fine ? 0.0064 : 0.0072, true); mark(name, 0.085, 0.395, 0.013 * tiny, 0.0027 * tiny, 0.0052);
+  mark(number, 0, 0.296, 0.128 * wide, 0.0225 * wide, fine ? 0.0064 : 0.0078, true); mark(name, 0, 0.255, 0.027 * small, 0.0052 * small, fine ? 0.0064 : 0.0072, true); mark(name, 0.085, 0.395, 0.013 * tiny, 0.0027 * tiny, CHEST + 0.0014);
 }

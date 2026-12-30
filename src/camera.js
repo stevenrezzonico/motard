@@ -59,7 +59,7 @@ export function createCamera() {
   // On the walls of the stunt park the world tilts for the camera: which way is up there, which way the bike goes, and how much that counts.
   const up = new Vector3(0, 1, 0), way = new Vector3(), to = new Vector3(), side = new Vector3(), spot = new Vector3(), top = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0, on: null };
   let wall = 0;
-  // Cameras look down -Z and the bike faces +Z; the tilt brings the handlebar into view.
+  // Cameras look down -Z and the bike faces +Z; the helmet looks a little down, at the road.
   const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
   const custom = loadCustom();
   let swings = true;
@@ -177,7 +177,7 @@ export function createCamera() {
       if (name !== 'trackside') { // a container in between brings the camera closer
         const free = sight(target, camera.position.x, camera.position.y, camera.position.z);
         near += (free - near) * k(free < near ? 25 : 3);
-        if (near < 0.999) camera.position.lerp(target, 1 - near);
+        if (near < 0.999) { camera.position.lerp(target, 1 - near); camera.position.y += 1.3 * (1 - near); } // and higher, or it would end up inside the bike
       }
       // Lift the camera until its line to the bike clears the ramps.
       let need = 0;
@@ -216,5 +216,5 @@ export function createCamera() {
     return mode;
   }
 
-  return { camera, update, adjust, /** Whether wheelies and stoppies swing it to the side. */ setSwing(on) { swings = on; }, cycle() { mode = CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]; snap = true; return mode; }, snap() { snap = true; } };
+  return { camera, update, adjust, sight, /** Whether wheelies and stoppies swing it to the side. */ setSwing(on) { swings = on; }, cycle() { mode = CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]; snap = true; return mode; }, snap() { snap = true; } };
 }

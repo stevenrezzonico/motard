@@ -151,8 +151,8 @@ export function addHelmet(g, fine) {
   const vent = (rows, nu, nv, up, on = onShell) => {
     g.shade(0.12).set(HOLLOW); panel(g, on, rows, nu, nv, up, { rim: false }); g.shade(1);
     if (!fine) return;
-    const rim = [...rows.map((r) => r[0]), ...rows.map((r) => r.at(-1)).reverse()].map(on).map(([p, n]) => add(p, mul(n, up)));
-    g.set(DARK).tube([...rim, rim[0]], 0.0016, { n: 2, seg: 5, caps: false });
+    const side = (k) => Array.from({ length: nv + 1 }, (_, i) => curve(rows.map((r) => r.at(k)), i / nv)), rim = [...side(0), ...side(-1).reverse()].map(on).map(([p, n]) => add(p, mul(n, up))); // through the corners of the black
+    g.set(DARK).tube([...rim, rim[0]], 0.0016, { n: 1, seg: 5, caps: false });
   };
   g.bone(BONE.head).casts(true);
   shell(g);
@@ -195,7 +195,7 @@ function goggles(g, lay, fine) {
   // outline of the lens as [angle, height], and the same grown by k
   const corners = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]], F = fine ? 3 : 1, half = Array.from({ length: 11 * F + 1 }, (_, i) => curve(corners, i / 11 / F));
   const out = [...half, ...half.slice(1, -1).reverse().map(([a, y]) => [-a, y])], n = out.length, grown = (k, r) => out.map(([a, y], i) => { const [b, c] = out[(i + n - 1) % n], [d, e] = out[(i + 1) % n], t = norm([(d - b) * R, e - c, 0]); return bow(a - t[1] * k / R, Y + y + t[0] * k, r); });
-  const rings = (m, list) => { for (let i = 1; i < list.length; i++) skin(g, [list[i - 1], list[i]], () => m[(i - 1) % m.length]); };
+  const rings = (m, list) => skin(g, list.slice(1).flatMap((r, i) => [list[i], r]), (i) => (i % 2 ? null : m[i / 2])); // each ring twice: crisp edges, and all of it decides which side is out
   const top = half.slice(0, 4 * F + 1), low = half.slice(4 * F), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
   g.set(smoked(LIVERY.lens)).surf(...(fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
     const a = mix(-1.115, 1.115, u), y0 = at(low, abs(a)), y1 = at(top, abs(a));

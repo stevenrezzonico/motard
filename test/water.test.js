@@ -86,3 +86,19 @@ test('every container stands in the list that far puddles mirror, and no puddle 
 test('no puddle hangs over the bowl or the void', () => {
   for (const [x, z, r] of HOLLOWS) for (let k = 0; k < 48; k++) for (const share of [0, 0.5, 0.95]) assert.ok(heightAt(x + share * r * Math.sin(k * Math.PI / 24), z + share * r * Math.cos(k * Math.PI / 24)) >= 0, `the one at ${x}, ${z}`);
 });
+
+test('the mirror looks up from under the ground, at things turned the other way round, and leaves all as it was; from down in a pit it draws nothing', () => {
+  const calls = [], gl = new Proxy({}, { get: (_, name) => (/^[A-Z]/.test(name) ? name : (...args) => { calls.push([name, ...args.map((a) => (ArrayBuffer.isView(a) ? a.slice() : a))]); return {}; }) }), mirror = createMirror(gl, { mirror: 0.5 });
+  mirror.resize(800, 400);
+  const [x, z] = HOLLOWS[0], f = 1.7, frame = new Float32Array(64);
+  frame.set([-f / 2, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, x * f / 2, -1.8 * f, 0, 20 - z]); frame[32] = x; frame[33] = 1.8; frame[34] = z - 20;
+  calls.length = 0;
+  mirror.draw(frame, null, () => calls.push(['solids']), () => {});
+  const at = calls.findIndex(([n]) => n === 'solids'), last = (name, before) => calls.slice(0, before).findLast(([n]) => n === name)?.[1];
+  assert.ok(at > 0 && last('frontFace', at) === 'CW' && last('frontFace') === 'CCW');
+  assert.equal(calls.slice(0, at).find(([n]) => n === 'bufferSubData')[3][33], -frame[33], 'the eye');
+  assert.ok(calls.findLastIndex(([n, what]) => n === 'disable' && what === 'SCISSOR_TEST') > calls.findLastIndex(([n, what]) => n === 'enable' && what === 'SCISSOR_TEST'));
+  calls.length = 0; frame[33] = -1;
+  mirror.draw(frame, null, () => calls.push(['solids']), () => {});
+  assert.equal(calls.length, 0);
+});

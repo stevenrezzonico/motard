@@ -205,3 +205,13 @@ test('the camera beside the lot sees the bike among the containers', () => {
   }
   assert.ok(n > 500 && blind / n < 0.05, `${blind} of ${n} places blind`);
 });
+
+test('along a container no camera sits inside the bike', () => {
+  const c = CONTAINERS[0];
+  for (const gap of [0.5, 0.7, 0.9, 1.2]) for (const mode of CAMERAS.filter((m) => !['trackside', 'helmet', 'drone'].includes(m))) for (const side of [-1, 1]) for (const yaw of [0, Math.PI]) {
+    const bike = createBike({ x: c.x + side * (c.halfV + gap), z: c.z - Math.cos(yaw) * 5, yaw }), view = createCamera();
+    while (mode !== 'chase' && view.cycle() !== mode);
+    bike.vel.set(0, 0, Math.cos(yaw) * 3); bike.speed = 3;
+    for (let i = 0; i < 200; i++) { bike.pos.z += bike.vel.z / 60; view.update(bike, { position: bike.pos, visible: true }, 1 / 60); assert.ok(view.camera.position.distanceTo(bike.pos) > 0.6, `${mode}, ${gap} m from the steel: ${view.camera.position.distanceTo(bike.pos)}`); }
+  }
+});

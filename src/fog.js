@@ -68,17 +68,13 @@ void main() {
 export function createShafts(gl, quality) {
   const rough = target(gl, [[UNIT.uWork, gl.RG16F]]), into = target(gl, [[UNIT.uShafts, gl.R11F_G11F_B10F]]);
   const march = screen(gl, MARCH(quality)), smooth = screen(gl, SMOOTH);
-  let found;
   return {
     resize(w, h) {
       rough.resize(w / 2, h / 2); into.resize(w / 2, h / 2);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, rough.buffer);
-      found = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     },
     draw() {
       rough.bind(); march.draw();
-      gl.activeTexture(gl.TEXTURE0 + UNIT.uWork); gl.bindTexture(gl.TEXTURE_2D, found); // the unit is shared: others have used it since
+      gl.activeTexture(gl.TEXTURE0 + UNIT.uWork); gl.bindTexture(gl.TEXTURE_2D, rough.textures[0]); // the unit is shared: others have used it since
       into.bind(); smooth.draw();
     },
   };

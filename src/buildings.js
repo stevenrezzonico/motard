@@ -1,6 +1,6 @@
 // The industrial estate round the lot, out of reach: halls of sheet, precast concrete and brick, what hangs on their walls and stands on their roofs, and the tall things behind them.
 // It is seen from 40 to 350 m, where the depth buffer is good for a few centimetres only: so nothing lies flat on a wall. A wall is a grid instead, with windows and doors set into its holes.
-import { Rx, Ry, Tr, circle, mm } from './builder.js';
+import { Rx, Ry, Tr, circle, dim, mm } from './builder.js';
 import { SUN, SURFACE } from './look.js';
 import { rng } from './noise.js';
 import { LOT } from './world.js';
@@ -65,7 +65,6 @@ const ESTATE = [
 ];
 
 /** A colour with its red, green and blue times these. */
-const dim = (hex, r, g = r, b = r) => min(255, (hex >> 16) * r) << 16 | min(255, (hex >> 8 & 255) * g) << 8 | min(255, (hex & 255) * b);
 /** Every place once, from 0 to `end`. */
 const sorted = (list, end) => list.filter((v) => v >= 0 && v <= end).sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > 0.01);
 
@@ -278,7 +277,7 @@ export function addBuildings(g, quality) {
   const turned = (surface, color, outline, seg) => use(surface, color).casts(true).in(Rx(-PI / 2), () => g.lathe(outline, seg)).casts(false);
   function waterTower() {
     turned('facade', 0xcac5b9, [[3.4, 0], [2.6, 4], [2.5, 21], [3.4, 24], [11.5, 32], [12, 33], [12, 35.5], [11.6, 36], [3, 37], [3, 39], [0, 39.3]], fine ? 28 : 14);
-    turned('glass', 0x59636b, [[12.06, 33.6], [12.06, 34.6]], fine ? 28 : 14);
+    turned('glass', 0x59636b, [[12.3, 33.6], [12.3, 34.6]], fine ? 28 : 14);
     block('wall', 0xc6c9c8, -0.1, 0.1, 39, 47, -0.1, 0.1);
   }
   function chimney(height, color) {

@@ -1,4 +1,4 @@
-// Procedural noise that repeats without a seam: soft noise, dots, scratches, cells and warping, on square fields of numbers.
+// Procedural noise that repeats without a seam: soft noise, dots, scratches and warping, on square fields of numbers.
 const { abs, ceil, cos, floor, max, min, sin, sqrt } = Math;
 export const rng = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -58,24 +58,6 @@ export function scratches(count, short, long, lean, bend, rand, paint) {
       const p = along ? y : x, side = floor(p), share = p - side, q = floor(along ? x : y) & WRAP, one = side & WRAP, two = (side + 1) & WRAP;
       paint(along ? one * N + q : q * N + one, (1 - share) * cover, k); paint(along ? two * N + q : q * N + two, share * cover, k);
     }
-  }
-}
-
-/**
- * Repeating cells round scattered points, `n` by `n` of them on a detail layer. Calls paint(texel, d1, d2, k) with the distances to the nearest and
- * the second nearest point, in cells, and the nearest one's random number: d2 - d1 is 0 along the borders, which makes cracks, stones and crystals.
- */
-export function cells(n, rand, paint) {
-  const px = new Float32Array(n * n), py = new Float32Array(n * n), key = new Float32Array(n * n), step = n / N;
-  for (let i = 0; i < n * n; i++) { px[i] = rand(); py[i] = rand(); key[i] = rand(); }
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = x * step, v = y * step, cu = floor(u), cv = floor(v);
-    let d1 = 9, d2 = 9, k = 0;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-      const at = (cv + j + n) % n * n + (cu + i + n) % n, dx = cu + i + px[at] - u, dy = cv + j + py[at] - v, d = dx * dx + dy * dy;
-      if (d < d1) { d2 = d1; d1 = d; k = key[at]; } else if (d < d2) d2 = d;
-    }
-    paint(y * N + x, sqrt(d1), sqrt(d2), k);
   }
 }
 

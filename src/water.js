@@ -96,7 +96,7 @@ export function createMirror(gl, { mirror }) {
     resize(w, h) { into.resize(w * mirror, h * mirror); },
     /** frame, frameBuffer: the renderer's Frame block. solids(matrix, bike), sky(): draw them with what is bound; matrix: the camera of the part that is wanted; bike: whether bike and rider can be in it. */
     draw(frame, frameBuffer, solids, sky) {
-      if (!wet(frame)) return;
+      if (frame[33] < 0 || !wet(frame)) return; // nor is any seen from down in a pit
       turned.set(frame);
       for (const o of [4, 5, 6, 7, 20, 21, 22, 23, 33, 37, 41, 45]) turned[o] = -turned[o]; // y upside down: in both matrices, the eye and the camera's axes
       gl.bindBufferBase(gl.UNIFORM_BUFFER, BLOCK.Frame, block);

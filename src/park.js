@@ -269,8 +269,9 @@ export function parkContact({ holes, pieces }, x, y, z, out, best) {
       if (d < 0 && (p.thin ? d < -p.thin : y > 0 && U > p.u1)) continue; // on the far side of a shell, or behind the back wall, there is air
       if (near.past) { // past an end: push away from the edge itself
         if (d < 0) continue;
-        gap = hypot(d, near.past);
-        const e = along(q, near.past > 0 ? q.l : 0), eu = (U - e.u) / gap, ey = (y - e.y) / gap;
+        const e = along(q, near.past > 0 ? q.l : 0);
+        gap = hypot(U - e.u, y - e.y);
+        const eu = (U - e.u) / gap, ey = (y - e.y) / gap;
         if (eu * nu + ey * ny < 0.05) continue;
         d = gap; nu = eu; ny = ey;
       }

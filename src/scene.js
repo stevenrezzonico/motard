@@ -11,6 +11,7 @@ import { createRenderer } from './renderer.js';
 import { createSkids, createWetTracks } from './skids.js';
 import { createSmoke } from './smoke.js';
 import { createSparks } from './sparks.js';
+import { heightAt } from './world.js';
 
 const free = (gl) => gl?.getExtension('WEBGL_lose_context')?.loseContext();
 /** Whether what was drawn came to nothing. Other errors of WebGL may be harmless. */
@@ -22,14 +23,14 @@ function failed(gl) {
 /** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
   const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
-  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true;
+  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true, room = 1;
 
   function resize() {
     renderer.resize(ratio);
     camera.aspect = canvas.clientWidth / canvas.clientHeight;
   }
   function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, quality.ratio); resize(); }
-  const draw = (at, dt) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped); jumped = false; };
+  const draw = (at, dt, inHead) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead); jumped = false; };
   const faulty = () => { draw(bikeAt, 0); return quality.hdr && failed(renderer.gl); }; // the simplest profile has none below it: better a picture with faults than none
   /** name: of quality.js; more: numbers to try in place of the profile's own, for scripts. Throws, and leaves the picture as it was, when this card cannot draw it; if that shows only once the parts are there, at the start, `lost` tells it. */
   function setProfile(name, more) {
@@ -59,7 +60,7 @@ export function createScene(canvas, cones, model) {
     old.canvas.remove(); free(old.renderer?.gl);
     lost = null; jumped = true;
   }
-  addEventListener('resize', resize);
+  addEventListener('resize', () => { resize(); if (!lost && faulty()) lost = { hidden: false }; }); // a larger window can be too much for a card
 
   return {
     get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
@@ -89,15 +90,18 @@ export function createScene(canvas, cones, model) {
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
       if (view.update(bike, head, dt)) jumped = true;
-      if (head.visible !== seen) { model.update(bike, 0); jumped = true; } // the helmet camera came or went: its head must do so in this same picture
-      draw(bikeAt.copy(bike.pos), dt);
+      if (head.visible !== seen) jumped = true; // the helmet camera came or went
+      draw(bikeAt.copy(bike.pos), dt, !head.visible);
     },
     /** Shows the bike from all sides, for the settings. angle: rad; covers: the part of the width on the left that something else needs. */
     showcase(bike, head, angle, covers) {
       const far = 3.4, fov = 40, s = Math.sin(angle), c = Math.cos(angle), aside = Math.min(covers, 0.5) * far * Math.tan(fov * Math.PI / 360) * camera.aspect, { x, y, z } = bike.pos;
-      if (!head.visible) { head.visible = true; model.update(bike, 0); }
       bikeAt.copy(bike.pos);
-      this.shot([x + s * far - c * aside, y + 0.55, z + c * far + s * aside], [x - c * aside, y + 0.12, z + s * aside], fov);
+      const across = s * far - c * aside, along = c * far + s * aside;
+      room = Math.min(room + 0.01, view.sight(bike.pos, x + across, y + 0.55, z + along)); // closer and from higher up where a container stands in the way
+      const eye = [x + across * room, y + 0.55 + 1.3 * (1 - room), z + along * room];
+      eye[1] = Math.max(eye[1], heightAt(eye[0], eye[2]) + 0.3);
+      this.shot(eye, [x - c * aside * room, y + 0.12, z + s * aside * room], fov);
     },
     /** One sharp picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {

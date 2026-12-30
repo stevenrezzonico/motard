@@ -91,3 +91,10 @@ test('the blocks round the lot leave no gap, not even at its corners', () => {
     }
   }
 });
+
+test('what is just inside the end of a container comes out at that end, not through its length or its side', () => {
+  for (const c of CONTAINERS.filter((c) => !c.y)) for (const end of [-1, 1]) {
+    const far = c.halfU - 0.1, out = hits(c.x + end * c.sin * far, 0.6, c.z + end * c.cos * far, 0.3);
+    assert.ok(out.some(({ x, z, d }) => Math.abs((x * c.sin + z * c.cos) * end - 1) < 1e-6 && Math.abs(d - 0.4) < 1e-6), JSON.stringify(out));
+  }
+});

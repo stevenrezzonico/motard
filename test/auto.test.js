@@ -138,12 +138,17 @@ test('what a card cannot draw ends in a lower profile', () => withStorage(() => 
   run(20, 16.7);
   scene.lost = { hidden: true }; run(1, 16.7);
   scene.lost = { hidden: false }; run(1, 16.7);
-  assert.deepEqual(log, ['high', 'high', 'normal'], 'lost behind another tab, then in use');
+  assert.deepEqual(log, ['high', 'high', 'normal'], 'lost behind another tab, then in use, and soon after');
+  const now = fake({ choice: 'high' });
+  now.run(600, 16.7); now.scene.lost = { hidden: false }; now.run(1, 16.7);
+  assert.deepEqual(now.log, ['high', 'high'], 'once after a long ride: a new driver, or another program');
+  now.run(600, 16.7); now.scene.lost = { hidden: false }; now.run(1, 16.7);
+  assert.deepEqual(now.log, ['high', 'high', 'normal'], 'twice is this card');
   const slow = fake({ choice: 'ultra' }), { setProfile } = slow.scene; // a driver that needs a while
   slow.run(20, 16.7);
   slow.scene.lost = { hidden: false }; slow.scene.setProfile = () => { throw new Error('not yet'); };
   slow.run(2.5, 16.7); slow.scene.setProfile = setProfile; slow.run(2, 16.7);
-  assert.deepEqual(slow.log, ['ultra', 'high']);
+  assert.deepEqual(slow.log, ['ultra', 'ultra']);
 }));
 
 test('a script that puts on its own profile is left alone', () => withStorage(() => {

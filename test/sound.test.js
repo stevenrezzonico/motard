@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBike, stepBike } from '../src/physics.js';
 import { createCones } from '../src/world.js';
-import { createSound, soundOf } from '../src/sound.js';
+import { createSound, pulseWave, soundOf } from '../src/sound.js';
 
 const { abs, max, min } = Math;
 const bike = (extra = {}) => Object.assign(createBike(), extra), REST = { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0 };
@@ -49,10 +49,11 @@ test('a wreck scrapes along the ground, not while it falls into the void; the wi
   assert.equal(wreck(12, -20, -90, 0, -20, 0).wind, wreck(0, 0.5, 0, 20, 0, 0).wind);
 });
 
-test('silent until the player acts, then every value is a number; mute is remembered', () => {
-  const made = [], store = {}, number = (...values) => assert.ok(values.every(Number.isFinite), `${values}`);
+/** A browser that only pretends to play. started: how many single sounds began. */
+function browser() {
+  const made = [], store = {}, counts = { started: 0 }, number = (...values) => assert.ok(values.every(Number.isFinite), `${values}`);
   const param = () => ({ value: 0, setValueAtTime: number, setTargetAtTime: number, exponentialRampToValueAtTime: number });
-  const node = () => ({ gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), delayTime: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect() {}, start() {}, stop() {}, setPeriodicWave() {} });
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), delayTime: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect() {}, start() { counts.started++; }, stop() {}, setPeriodicWave() {} });
   class FakeContext {
     constructor() { made.push(this); this.state = 'suspended'; this.sampleRate = 800; this.currentTime = 1; }
     resume() { this.state = 'running'; return Promise.resolve(); }
@@ -64,6 +65,11 @@ test('silent until the player acts, then every value is a number; mute is rememb
   const player = { hasBeenActive: false }, heard = {};
   Object.assign(globalThis, { AudioContext: FakeContext, document: { hidden: false, addEventListener: (type, f) => { heard[type] = f; } }, localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   Object.defineProperty(globalThis, 'navigator', { value: { userActivation: player }, configurable: true });
+  return { made, player, heard, counts };
+}
+
+test('silent until the player acts, then every value is a number; mute is remembered', () => {
+  const { made, player, heard } = browser();
   const sound = createSound(), b = createBike(), cones = createCones(), frame = (events = []) => { stepBike(b, { ...REST, throttle: 1 }, 1 / 60); sound.update(b, cones, events, 1 / 60); };
   frame();
   assert.deepEqual([made.length, sound.state], [0, 'blocked']);
@@ -96,4 +102,35 @@ test('a wet tyre hisses through the water instead of howling', () => {
   const slide = (wet) => { const b = bike(); Object.assign(b.wheels.rear, { grounded: true, slip: 1, speed: 14, wet, deep: wet }); b.vel.z = 14; return soundOf(b, 0); };
   assert.ok(slide(0).skid > 0.9 && slide(0).wash === 0);
   assert.ok(slide(1).skid === 0 && slide(1).wash > 0.5);
+});
+
+test('a fall into the void is heard when the wreck comes down, not at its edge', () => {
+  const { player, counts } = browser(), sound = createSound(), b = createBike(), frame = (vy, events = []) => { b.vel.y = vy; const before = counts.started; sound.update(b, [], events, 1 / 60); return counts.started - before; };
+  player.hasBeenActive = true;
+  frame(0); frame(0);
+  b.crashed = 'into the void';
+  assert.equal(frame(-9, [{ type: 'crash', reason: 'into the void' }]), 0, 'at the edge');
+  for (let v = -10; v > -28; v--) assert.equal(frame(v), 0, 'on the way down');
+  assert.ok(frame(3) > 0, 'at the bottom');
+  b.crashed = 'over the bars'; frame(-14);
+  assert.equal(frame(0), 0, 'any other crash was heard when it began');
+});
+
+test('a page that is hidden goes silent, and one that comes back stays so until somebody rides', () => {
+  const { made, player, heard } = browser(), sound = createSound(), b = createBike();
+  player.hasBeenActive = true;
+  sound.update(b, [], [], 1 / 60); sound.update(b, [], [], 1 / 60);
+  assert.equal(made[0].state, 'running');
+  document.hidden = true; heard.visibilitychange();
+  assert.equal(made[0].state, 'suspended');
+  document.hidden = false; heard.visibilitychange();
+  assert.equal(made[0].state, 'suspended', 'the menu may be open');
+  sound.update(b, [], [], 1);
+  assert.equal(made[0].state, 'running');
+});
+
+test('the wave of the engine has the overtones it was tuned with', () => {
+  let wave;
+  pulseWave({ createPeriodicWave: (...parts) => { wave = parts; } });
+  for (const [k, real, imag] of [[1, -10.7285, -25.2159], [2, 89.6587, -78.0219], [7, 8.5545, 17.2057], [60, -3.4005, 2.0840], [419, -0.0968, -0.0003]]) assert.ok(abs(wave[0][k] - real) < 1e-3 && abs(wave[1][k] - imag) < 1e-3, `${k}: ${wave[0][k]}, ${wave[1][k]}`);
 });

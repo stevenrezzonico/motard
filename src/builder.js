@@ -6,6 +6,10 @@ const { sin, cos, abs, sqrt, PI, min, max, hypot, pow, round, floor, sign, imul 
 export const TAU = PI * 2, rad = d => d * PI / 180;
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const mix = (a, b, t) => a + (b - a) * t;
+/** From a to b in n equal steps, both ends included. */
+export const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
+/** A colour, 0xrrggbb, darker or lighter, each of its parts by its own share. */
+export const dim = (hex, r, g = r, b = r) => min(255, (hex >> 16) * r) << 16 | min(255, (hex >> 8 & 255) * g) << 8 | min(255, (hex & 255) * b);
 /** From one colour, 0xrrggbb, to another. */
 export const blend = (a, b, t) => { t = clamp(t, 0, 1); const part = (k) => mix(a >> k & 255, b >> k & 255, t) + 0.5 << k; return part(16) | part(8) | part(0); };
 export const sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -50,16 +54,15 @@ export function aim(p, d, up = [0, 1, 0]) {
 }
 
 /* Catmull-Rom through numbers or vectors, t in 0..1 */
-export function curve(a, t, closed) {
-  const n = a.length, k = closed ? n : n - 1;
+export function curve(a, t) {
+  const n = a.length, k = n - 1;
   if (k < 1) return a[0];
   const x = clamp(t, 0, 1) * k, i = min(floor(x), k - 1), f = x - i, f2 = f * f, f3 = f2 * f;
   let w0 = (2 * f2 - f3 - f) / 2, w1 = (3 * f3 - 5 * f2) / 2 + 1, w2 = (4 * f2 - 3 * f3 + f) / 2, w3 = (f3 - f2) / 2, i0 = i - 1, i3 = i + 2;
-  if (closed) { i0 = (i0 + n) % n; i3 %= n; } else { // an open curve runs on straight past its ends
-    if (i0 < 0) { i0 = 0; w1 += 2 * w0; w2 -= w0; w0 = 0; }
-    if (i3 >= n) { i3 = i; w2 += 2 * w3; w1 -= w3; w3 = 0; }
-  }
-  const p0 = a[i0], p1 = a[i], p2 = a[(i + 1) % n], p3 = a[i3];
+  // it runs on straight past its ends
+  if (i0 < 0) { i0 = 0; w1 += 2 * w0; w2 -= w0; w0 = 0; }
+  if (i3 >= n) { i3 = i; w2 += 2 * w3; w1 -= w3; w3 = 0; }
+  const p0 = a[i0], p1 = a[i], p2 = a[i + 1], p3 = a[i3];
   if (p1.length === undefined) return w0 * p0 + w1 * p1 + w2 * p2 + w3 * p3;
   const o = []; for (let q = 0; q < p1.length; q++) o.push(w0 * p0[q] + w1 * p1[q] + w2 * p2[q] + w3 * p3[q]);
   return o;
@@ -212,7 +215,6 @@ export function Builder() {
   };
   const flat = ps => { const o = new Float64Array(ps.length * 3); for (let i = 0; i < ps.length; i++) { const p = ps[i]; o[i * 3] = p[0]; o[i * 3 + 1] = p[1]; o[i * 3 + 2] = p[2]; } return o; };
   const g = {
-    get tris() { return nt; }, get verts() { return nv; },
     /* how much small stuff is worth building, 0 to 2: `fine` of quality.js, for who draws movers */
     fine: 0,
     /* the surface and colour of what follows: a value made by look.js mat() */
@@ -256,8 +258,8 @@ export function Builder() {
       return { ps, get ns() { return ps.map((_, i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]); }, w: nv + 1, nu, nv };
     },
     /* sweep a cross-section along control points */
-    sweep(pts, sec, { n = 6, up, caps = true, wt, raw } = {}) {
-      const segs = pts.length > 2 ? (pts.length - 1) * n : (raw ? n : 1), path = [], fr = [];
+    sweep(pts, sec, { n = 6, up, caps = true, wt } = {}) {
+      const segs = pts.length > 2 ? (pts.length - 1) * n : 1, path = [], fr = [];
       for (let i = 0; i <= segs; i++) path.push(pts.length > 2 ? curve(pts, i / segs) : add(mul(pts[0], 1 - i / segs), mul(pts[1], i / segs)));
       let A0 = null, L = 0;
       for (let i = 0; i <= segs; i++) {
@@ -286,7 +288,7 @@ export function Builder() {
       return g.sweep(pts, t => { const k = f(t); return unit.map(p => [p[0] * k, p[1] * k]); }, o);
     },
     /* revolve [r, h] around local z. Go up the outside: outward normals follow. */
-    lathe(pf, seg = 32, a0 = 0, a1 = TAU) {
+    lathe(pf, seg = 32) {
       const runs = [[pf[0]]];
       for (let i = 1; i < pf.length; i++) {
         runs[runs.length - 1].push(pf[i]);
@@ -295,7 +297,7 @@ export function Builder() {
           if ((u[0] * v[0] + u[1] * v[1]) / ((hypot(...u) * hypot(...v)) || 1) < .8) runs.push([pf[i]]);
         }
       }
-      const cs = [], sn = []; for (let k = 0; k <= seg; k++) { const a = mix(a0, a1, k / seg); cs.push(cos(a)); sn.push(sin(a)); }
+      const cs = [], sn = []; for (let k = 0; k <= seg; k++) { const a = k / seg * TAU; cs.push(cos(a)); sn.push(sin(a)); }
       let L = 0;
       for (const r of runs) {
         const n = r.length, base = nv; room(n * (seg + 1), n * seg * 2);
@@ -344,12 +346,9 @@ export function Builder() {
       const d = sub(b, a), l = len(d);
       return g.in(aim(a, d), () => g.lathe([[0, 0], [r - c, 0], [r, c], [r, l - c], [r - c, l], [0, l]], seg));
     },
-    /* flanged hex or socket-head screw */
-    bolt(p, d, r = .005, hex = false, h = r * 1.1) {
-      return g.in(aim(p, d), () => {
-        if (hex) { g.lathe([[r * 1.55, 0], [r * 1.5, r * .25], [r, r * .4], [0, r * .4]], 14); g.lathe([[r * 1.08, 0], [r * 1.08, h * .9], [r * .9, h], [0, h]], 6); }
-        else { g.lathe([[r, 0], [r, h * .82], [r * .84, h], [r * .56, h]], 14); g.lathe([[r * .56, h], [r * .56, h * .45], [0, h * .45]], 6); }
-      });
+    /* flanged hex screw, its head h high */
+    bolt(p, d, r, h) {
+      return g.in(aim(p, d), () => { g.lathe([[r * 1.55, 0], [r * 1.5, r * .25], [r, r * .4], [0, r * .4]], 14); g.lathe([[r * 1.08, 0], [r * 1.08, h * .9], [r * .9, h], [0, h]], 6); });
     },
     /* panel skinned over rows of control points, with real thickness and optional rounded corners.
        hard: rows meet in crisp creases with a small bevel, the way moulded race plastics do */
@@ -403,7 +402,7 @@ export function Builder() {
           const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2], p = a * 7, q = b * 7, r = c * 7, i = a * 28 + 12, j = b * 28 + 12, k = c * 28 + 12;
           const ux = F[q] - F[p], uy = F[q + 1] - F[p + 1], uz = F[q + 2] - F[p + 2], vx = F[r] - F[p], vy = F[r + 1] - F[p + 1], vz = F[r + 2] - F[p + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
           if (x * x + y * y + z * z < 1e-20) continue;
-          // a few skinned edges come out inside out: turn them to face the way their normals point
+          // the shapes are wound either way: turn every triangle to face the way its normals point
           const out = x * (N[i] + N[j] + N[k]) + y * (N[i + 1] + N[j + 1] + N[k + 1]) + z * (N[i + 2] + N[j + 2] + N[k + 2]) >= 0;
           indices[n] = a; indices[n + 1] = out ? b : c; indices[n + 2] = out ? c : b; n += 3;
         }

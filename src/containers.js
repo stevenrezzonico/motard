@@ -1,5 +1,5 @@
 // The shipping containers in the north-east: ISO boxes of folded steel, 40 and 20 feet long. No two have the same paint, wear and number; the dents of their long sides come from a small stock.
-import { ID, Ry, Rz, Sc, Tr, mix, mm } from './builder.js';
+import { ID, Ry, Rz, Sc, Tr, blend, mix, mm } from './builder.js';
 import { strokes, widths } from './livery.js';
 import { SUN, SURFACE } from './look.js';
 import { rng } from './noise.js';
@@ -15,7 +15,6 @@ const PAINT = {
 };
 const WORDS = { 5: 'VARASTO 2' }; // somebody uses the sixth one as a shed
 const PAINTED = -1, BARS = -2, IRON = -3, INK = -4; // tints a container chooses for itself; others are colours
-const blend = (a, b, t) => (t > 0 ? mix(a >> 16, b >> 16, t) << 16 | mix(a >> 8 & 255, b >> 8 & 255, t) << 8 | mix(a & 255, b & 255, t) : a);
 
 /** Points and triangles as Builder.pour() takes them, and how to paint each point: its tint, how much of the sky it sees, how rusty it is. */
 const Part = (most) => ({ size: 0, ps: new Float32Array(3 * most), ns: new Float32Array(3 * most), count: 0, is: new Uint16Array(3 * most), tint: new Int32Array(most), open: new Float32Array(most), rust: new Float32Array(most) });
@@ -176,7 +175,7 @@ function build(tools, L, low, hangs, covered, fine) {
 
   if (!covered) at(ON_TOP, () => {
     into(steel);
-    if (fine) fold([[0.02 - L, -0.006], ...wave(2 * L - 0.7, 0.36, -0.006, -0.026), [L - 0.02, -0.006]], 0.07 - W, W - 0.07, { open: 1, inner: 0.7 }); else patch(0, 0, 2 * L - 0.02, 2 * W - 0.1, -0.008, PAINTED, 1);
+    if (fine) fold([[0.02 - L, -0.006], ...wave(2 * L - 0.7, 0.36, -0.006, -0.026), [L - 0.02, -0.006]], 0.07 - W, W - 0.07, { open: 1, inner: 0.7 }); else patch(0, 0, 2 * L - 0.02, 2 * W - 0.1, -0.004, PAINTED, 1);
     for (const x of [-1, 1]) for (const y of [-1, 1]) { into(steel); patch(x * (L - 0.089), y * (W - 0.081), 0.178, 0.162, 0, PAINTED, 1); if (fine) { into(marks); hole(x * (L - 0.1015), y * (W - 0.089), 0.124, 0.064, 0.001); } }
   });
   if (hangs) at(UNDER, () => { // plywood on cross members

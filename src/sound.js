@@ -26,10 +26,10 @@ export function soundOf(bike, clock, gear = bike.gear) {
 }
 
 /** One exhaust pulse per turn of the wave: a sharp blow, the suction after it, then the pipe breathing out. */
-function pulseWave(ctx) {
-  const N = 2048, PARTIALS = 420, real = new Float32Array(PARTIALS), imag = new Float32Array(PARTIALS), wave = new Float32Array(N);
+export function pulseWave(ctx) {
+  const N = 2048, PARTIALS = 420, real = new Float32Array(PARTIALS), imag = new Float32Array(PARTIALS), wave = new Float32Array(N), sine = Float64Array.from({ length: N }, (_, i) => sin(2 * PI * i / N));
   for (let i = 0; i < N; i++) { const p = i / N; wave[i] = min(1, p / 0.006) * exp(-p / 0.035) - 0.42 * exp(-(((p - 0.17) / 0.06) ** 2)) + 0.16 * exp(-(((p - 0.36) / 0.09) ** 2)); }
-  for (let k = 1; k < PARTIALS; k++) for (let i = 0; i < N; i++) { const a = 2 * PI * k * i / N; real[k] += wave[i] * Math.cos(a); imag[k] += wave[i] * sin(a); }
+  for (let k = 1; k < PARTIALS; k++) for (let i = 0; i < N; i++) { const a = k * i; real[k] += wave[i] * sine[(a + N / 4) & (N - 1)]; imag[k] += wave[i] * sine[a & (N - 1)]; }
   return ctx.createPeriodicWave(real, imag);
 }
 
@@ -51,7 +51,7 @@ function createVoices(ctx, out) {
   // engine: pulses and the rush of gas they let through, driven hard, then coloured by the pipe
   const engine = gain(0, all), tone = filter('lowpass', 900, 0.5, engine), pipe = gain(1);
   for (const [frequency, Q, level] of [[95, 1.1, 1.1], [190, 1.6, 0.9], [430, 2, 0.7], [980, 1.8, 0.42], [2300, 1.2, 0.26]]) pipe.connect(filter('bandpass', frequency, Q, gain(level, tone)));
-  const echo = make('Delay', { delayTime: 0.0062 }, pipe); gain(-0.42, echo); // the pipe's own length
+  const echo = make('Delay', { delayTime: 0.0062 }, pipe); // the pipe's own length
   const back = filter('lowpass', 1500, 0.3, gain(-0.42, echo)); pipe.connect(back);
   const drive = gain(1, shaper((x) => tanh(2.2 * x), pipe)), rush = gain(0, drive), rushing = gain(0.5);
   const pulse = ctx.createOscillator(); pulse.setPeriodicWave(pulseWave(ctx));
@@ -104,7 +104,7 @@ const stored = () => { try { return localStorage.getItem(STORE) === 'off'; } cat
 
 /** The game's sound. A browser keeps it silent until the first key, click or button, so nothing is built before that. */
 export function createSound() {
-  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1, ran = false;
+  let ctx = null, out = null, voices = null, loud = 1, muted = stored(), clock = 0, retry = 0, gear = 1, fell = 0, ran = false; // fell: how fast the bike went up or down in the last frame
   const struck = [];
   const allowed = () => navigator.userActivation?.hasBeenActive ?? true;
   function build() {
@@ -112,7 +112,7 @@ export function createSound() {
     ctx = new AudioContext({ latencyHint: 'interactive' }); out = ctx.createGain(); out.gain.value = loud; out.connect(ctx.destination); voices = createVoices(ctx, out);
   }
   const settle = (quiet) => { if (ctx) (quiet ? ctx.suspend() : ctx.resume()).catch(() => {}); };
-  document.addEventListener('visibilitychange', () => settle(document.hidden || muted));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) settle(true); }); // update() starts it again, unless the game is paused
   for (const type of ['keydown', 'pointerup']) document.addEventListener(type, () => { if (!ran && !muted && allowed()) { build(); settle(false); } }); // Safari may allow the first sound only from inside such an event
   return {
     /** 'on', 'muted' or 'blocked' */
@@ -128,6 +128,7 @@ export function createSound() {
     update(bike, cones, events, dt) {
       let knock = 0; // the hardest hit on a cone that stood still in the last frame
       for (let i = 0; i < cones.length; i++) { const { awake, vel } = cones[i]; if (awake && !struck[i]) knock = max(knock, hypot(vel.x, vel.y, vel.z), 0.1); struck[i] = awake; }
+      const stop = bike.vel.y - fell; fell = bike.vel.y;
       clock += dt; retry -= dt; gear += (bike.gear - gear) * min(1, 8 * dt); // as fast as bike.rpm settles, or a change of gear would chirp
       if (muted || !allowed()) return;
       build();
@@ -138,7 +139,8 @@ export function createSound() {
       voices.set(now, t);
       if (random() < now.pops * dt) voices.hit('pop', 0.4 + 0.6 * random(), t);
       if (knock) voices.hit('cone', clamp(knock / 8, 0.2, 1), t);
-      for (const e of events) if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp(e.impact / 7, 0.15, 1), t);
+      if (bike.crashed === 'into the void' && !events.length && stop > 8) voices.hit('crash', 1, t); // the wreck comes down
+      for (const e of events) if (e.reason === 'into the void') continue; else if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp(e.impact / 7, 0.15, 1), t);
     },
   };
 }

@@ -17,7 +17,7 @@ import { createMirror } from './water.js';
 
 /** world, movers: Builder meshes. detail: createDetail(). These three may also be promises: until the last one is kept, draw() leaves the page as it is. art: the canvas from createArt(). quality: a row of quality.js. */
 export function createRenderer(canvas, { world, movers, detail, art }, quality) {
-  const gl = canvas.getContext('webgl2', { antialias: !quality.hdr, alpha: false, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { antialias: !quality.hdr, depth: !quality.hdr, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('the browser offers no WebGL 2');
   if (quality.hdr && !gl.getExtension('EXT_color_buffer_float')) throw new Error('the graphics card cannot draw float pictures');
 
@@ -82,7 +82,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
     gl.bufferData(gl.UNIFORM_BUFFER, data, usage);
     return buffer;
   }
-  const frame = new Float32Array(FRAME_FLOATS), lastBones = new Float32Array(bones);
+  const frame = new Float32Array(FRAME_FLOATS), lastBones = new Float32Array(bones), NOWHERE = new Float32Array(12);
   frame.set([...SUN.toArray(), 0, ...linear(SUN_COLOR).map((v) => v * SUN_POWER), EXPOSURE, ...linear(FOG), ENV_POWER], 48);
   const frameBuffer = block('Frame', frame, gl.DYNAMIC_DRAW), boneBuffer = block('Bones', bones, gl.DYNAMIC_DRAW), lastBoneBuffer = block('LastBones', lastBones, gl.DYNAMIC_DRAW); // every shader names all of them, so all must be there
   block('Surfaces', surfaceData(), gl.STATIC_DRAW);
@@ -184,7 +184,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       first = true;
     },
     /** camera: { viewProj, position, near, far }. focus: the middle of the shadows. effects: drawn over the solid things, in order; late() of those that have it comes after the motion blur. dt: seconds since the last picture. jump: the camera or the bike was put elsewhere, so nothing moved. */
-    draw(camera, focus, effects = [], dt = 0, jump = false) {
+    draw(camera, focus, effects = [], dt = 0, jump = false, inHead = false) {
       if (missing) return;
       const e = camera.viewProj.elements;
       jump ||= first; first = false;
@@ -209,11 +209,12 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       ahead = (camera.position.x - bones[at + 3]) * bones[at + 2] + (camera.position.y - bones[at + 7]) * bones[at + 6] + (camera.position.z - bones[at + 11]) * bones[at + 10] > 0;
       cells.sort(camera.position);
       passes.shadows.draw(focus, { x: e[3], z: e[11] }, shadow, casters);
+      passes.mirror?.draw(frame, frameBuffer, (matrix, bike) => everything(mirrored, cells.pick(inOther, matrix, ROUGH), false, bike), sky.draw);
+      if (inHead) { gl.bindBuffer(gl.UNIFORM_BUFFER, boneBuffer); gl.bufferSubData(gl.UNIFORM_BUFFER, BONE.head * 48, NOWHERE); } // its shadow and its mirror image are there, but nobody sees the inside of the own helmet
       cells.pick(inPicture, e);
       if (quality.hdr) {
         passes.early.draw(() => everything(early, cells.pick(inOther, e, ROUGH)));
         passes.shade?.draw();
-        passes.mirror?.draw(frame, frameBuffer, (matrix, bike) => everything(mirrored, cells.pick(inOther, matrix, ROUGH), false, bike), sky.draw);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, many || null);
       gl.viewport(0, 0, width, height);

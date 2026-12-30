@@ -29,7 +29,7 @@ const { min, max, sqrt } = Math;
  */
 const RECIPES = { asphalt, concrete, grass, cladding, wood, metal, anodized, paint, sheet, rubber, leather, cloth, jersey, tread, lot, cracks, puddles, leaves, wire };
 
-/** Packs row y of one layer, a texel per write: tone, normal and roughness from the two fields. Only the tone can pass 255 (chips in the anodizing). */
+/** Packs row y of one layer, a texel per write: tone, normal and roughness from the two fields. Only the tone can pass 255, of the brightest blades, leaves and lugs. */
 function pack(h, t, there, out, y, bump, t0, t1, r0, rh, rt, counted) {
   const row = y * N, below = ((y - 1) & WRAP) * N, above = ((y + 1) & WRAP) * N;
   for (let x = 0, left = h[row + WRAP], here = h[row]; x < N; x++) {
@@ -67,3 +67,5 @@ export function createClouds() {
   [0.84, 0.52, 0.32, 0.2, 0.12].forEach((amp, i) => noise(f, size, 4 << i, 4 << i, amp, rand));
   return clouds = { size, data: new Uint8Array(Uint8ClampedArray.from(f, (v) => 255 * (0.5 + v)).buffer) };
 }
+/** One of them at a place, k to the metre, 0 to 1. */
+export const cloud = (x, y, k) => { const { size, data } = createClouds(); return data[((y * k) & (size - 1)) * size + ((x * k) & (size - 1))] / 255; };

@@ -2,14 +2,14 @@
 // Shapes from the owner's drawing, in its own space (x forward, y up, z to the rider's right, metres); FIT puts them on the physics.
 import { TAU, rad, mix, sstep, add, sub, mul, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
-import { FIT, SPEC } from './fit.js';
+import { DRAWN, FIT, SPEC } from './fit.js';
 import { bodyUV } from './livery.js';
 import { mat } from './look.js';
 import { BARE, DUST, around, block, bolt, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
 
 const { sin, cos, abs, PI, min, max, hypot, pow, atan2, sign, round } = Math;
-const HEAD = [1.0711, 0.9631], PIVOT = [0.585, 0.415], CRANK = [0.835, 0.405], SPROCKET = [0.662, 0.410], CLUTCH = [0.735, 0.424];
+const { HEAD, PIVOT, SPROCKET } = DRAWN, CRANK = [0.835, 0.405], CLUTCH = [0.735, 0.424];
 const STEER = mm(Tr(...HEAD), Rz(rad(SPEC.rake))), CYLINDER = mm(Tr(...CRANK), Rz(rad(-4))); // the steering axis and the cylinder run up their y
 const BORE = SPEC.bore / 2000, WALL = BORE + 0.017, FOOT = 0.074, DECK = SPEC.stroke / 2000 + 0.130, CAMS = DECK + 0.088; // half widths, then heights above the crank
 
@@ -309,7 +309,7 @@ function footControls(g) {
   // brake pedal with its pushrod, then the gear lever
   g.set(TRIM).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
   g.set(ANO).in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => g.box(0.034, 0.012, 0.036, 0.002, 0.002)); g.set(DARK).tube([[0.612, 0.330, 0.112], [0.588, 0.392, 0.120]], 0.009, { seg: 10 });
-  g.set(TRIM).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.080], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
+  g.set(TRIM).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.070], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
   g.set(ANO).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
   g.dirt();
 }

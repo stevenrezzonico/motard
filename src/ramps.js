@@ -1,5 +1,5 @@
 // The ramps and pads one can ride on. Their faces are exactly what physics uses; what carries them is only looks: cast concrete, or a frame with plywood on it.
-import { Ry, TAU, Tr, add, blend, cross, mix, mm, mul, norm, sub } from './builder.js';
+import { Ry, TAU, Tr, add, blend, cross, mix, mm, mul, norm, steps, sub } from './builder.js';
 import { strokes } from './livery.js';
 import { SURFACE } from './look.js';
 import { rng } from './noise.js';
@@ -29,7 +29,6 @@ const BUILT = [ // in the order of FEATURES
 const PS = [], NS = [], CS = [], IS = [], OPEN = 0xff << 24; // for pour(): points, normals, colours and indices, used again and again; and the whole sky above
 const NONE = [], UP = [0, 1, 0], DOWN = [0, -1, 0];
 const ORIGIN = [0, 0], flat = (ps) => ps.map(() => ORIGIN); // only surfaces with art or holes read the UVs
-const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 const long = (p) => (p.R ? p.R * p.angle : p.l);
 /** Where one is after s metres along a face: forward, up, and the normal there, as physics has them. */
 function at(p, s) {

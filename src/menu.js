@@ -1,10 +1,9 @@
 // The pause menu and its settings page: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
-import { LIVERY } from './livery.js';
+import { LIVERY, css } from './livery.js';
 import { PARTS, clean, cleanName, cleanNumber } from './settings.js';
 
 const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
 const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
-const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. */
 export function createMenu(settings, change) {

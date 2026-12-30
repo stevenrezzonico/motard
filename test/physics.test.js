@@ -658,3 +658,51 @@ test('who lands across the way he flies highsides, who lands leaned over lowside
   };
   assert.deepEqual([drop(0, 0), drop(0.7, 0), drop(0, 0.7)], [[], ['highside'], ['lowside']]);
 });
+
+test('rolling backwards on wet ground the rear brake never makes its wheel turn forwards', () => {
+  const b = createBike({ x: 0, z: -60, yaw: 0 }), turns = [];
+  b.vel.set(0, 0, -5); b.speed = b.sim.wheelSpeed = -5;
+  for (let i = 0; i < 40; i++) { b.wheels.front.wet = b.wheels.rear.wet = 1; stepBike(b, { rearBrake: 1 }, 1 / 60); turns.push(b.wheels.rear.speed); }
+  assert.ok(Math.max(...turns) < 0.01 && b.speed > -4, `${Math.max(...turns)} m/s, still rolling at ${b.speed}`);
+});
+
+test('a highside throws the bike over, and touching the ground in that moment does not stop it', () => {
+  let begun = false;
+  const { bike } = ride(6, (b, t) => { b.pos.x = 0; b.pos.z = -30; begun ||= b.loose > 0.75; return { steer: 0.85, throttle: t < 1.2 ? 0.15 : begun ? 0 : 1 }; }, { speed: 21 });
+  assert.equal(bike.crashed, 'highside');
+  assert.ok(Math.abs(bike.w.dot(bike.F)) > 4, `${bike.w.dot(bike.F)} rad/s`);
+});
+
+test('straight into a corner of the lot the two walls turn the bike neither way', () => {
+  const b = createBike({ x: 155, z: 155, yaw: Math.PI / 4 });
+  b.vel.set(2.1, 0, 2.1); b.speed = b.sim.wheelSpeed = 3;
+  let most = 0;
+  for (let i = 0; i < 360; i++) { stepBike(b, { throttle: 0.2 }, 1 / 60); most = Math.max(most, Math.abs(b.rates.turn)); }
+  assert.ok(b.pos.x > 156 && most < 0.05, `${most} rad/s at ${b.pos.x}`);
+});
+
+test('a wreck that slides out of a puddle splashes no more', () => {
+  const b = createBike({ x: 5, z: -42, yaw: 0 });
+  b.vel.set(0, 0, 14); b.speed = b.sim.wheelSpeed = 14;
+  for (let i = 0; i < 12; i++) stepBike(b, {}, 1 / 60);
+  assert.ok(b.wheels.rear.deep > 0.1, `${b.wheels.rear.deep}`);
+  b.rates.lean = 14; b.tuck = 1.5; // the front lets go
+  for (let i = 0; i < 120; i++) stepBike(b, {}, 1 / 60);
+  assert.ok(b.crashed && b.wheels.front.deep === 0 && b.wheels.rear.deep === 0, `${b.crashed} ${b.wheels.rear.deep}`);
+});
+
+test('a highside throws the rider up, who lands on his back is under-rotated, and a long pause is ridden as a tenth of a second', () => {
+  const thrown = createBike({ x: 0, z: -60, yaw: 0.7 });
+  thrown.pos.y += 1; thrown.vel.set(0, -6, 15); thrown.airTime = 1; thrown.grounded = false;
+  for (let i = 0; i < 60 && !thrown.crashed; i++) stepBike(thrown, {}, DT);
+  assert.ok(thrown.crashed === 'highside' && thrown.ragdoll.vel.y - thrown.vel.y > 1.5, `${thrown.crashed}: ${thrown.ragdoll?.vel.y} against ${thrown.vel.y}`);
+  const back = createBike({ x: 0, z: -60, yaw: 0 });
+  back.pos.y += 1.2; back.vel.set(0, -3, 8); back.airTime = 1; back.grounded = false;
+  back.quat.premultiply(new Quaternion().setFromAxisAngle(back.R, 1.5));
+  for (let i = 0; i < 60 && !back.crashed; i++) stepBike(back, {}, DT);
+  assert.equal(back.crashed, 'under-rotated');
+  const b = createBike({ x: 0, z: -60, yaw: 0 });
+  b.vel.set(0, 0, 10); b.speed = b.sim.wheelSpeed = 10;
+  stepBike(b, {}, 60);
+  assert.ok(Math.abs(b.pos.z + 59) < 0.2, `${b.pos.z}`);
+});

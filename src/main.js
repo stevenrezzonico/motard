@@ -90,7 +90,7 @@ function start() {
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const showCamera = createCameraLabel(), sound = createSound();
-  let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics; // hear: seconds the engine still runs in the menu
+  let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
     save(chosen); scene.setSwing(chosen.swing); setVolume(chosen.volume);
@@ -126,7 +126,8 @@ function start() {
   function tick(dt) {
     const controls = { ...input(dt), ...game.drive?.(bike) };
     if (controls.reset) reset(respawn.next());
-    showCamera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(controls.view, dt), dt);
+    browsed &&= !!(controls.view.x || controls.view.y || controls.view.zoom);
+    showCamera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(browsed ? { x: 0, y: 0, zoom: 0 } : controls.view, dt), dt);
     stepBike(bike, controls, dt);
     stepCones(cones, bike, dt);
     respawn.update(bike, dt);
@@ -134,7 +135,7 @@ function start() {
     if (controls.pause) menu.open();
     const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
     sound.update(bike, cones, events, dt);
-    if (Math.abs(bike.speed) > 4) $('help').classList.add('off');
+    if (Math.abs(bike.speed) > 4) $('help').classList.toggle('off', true); // add() would touch the page every time
     hud(bike, now, controls.connected, sound.state);
     model.update(bike, dt);
   }
@@ -148,6 +149,7 @@ function start() {
     if (menu.shown) {
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
+      browsed = true;
       if (menu.covers) return scene.showcase(bike, model.head, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);
     scene.render(bike, model.head, menu.shown ? 0 : dt);
@@ -163,6 +165,7 @@ function start() {
 
 function fail(error) {
   console.error(error);
+  $('menu').close(); // it would cover the message
   const box = $('error');
   box.style.display = 'grid';
   box.textContent = `The game could not start: ${error.message}. Turn on hardware acceleration in the browser settings, or try another browser.`;

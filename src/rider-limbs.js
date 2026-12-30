@@ -1,6 +1,6 @@
 // The rider's arms and legs: sleeves with cups, gloves, knee sliders and motocross boots, on twelve bones.
 // Limbs run from their joint at the origin along +Y; +Z is the front (kneecap, point of the elbow). A leg's outer side is -X on the left and +X on the right.
-import { curve, rpoly, sstep, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
+import { curve, rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
 import { LEATHER, PANEL, STRETCH, ARMOUR, PIPING, RUBBER, BUCKLE, FRONT, BACK, around, dust, folds, inFold, loft, profile, seam, skin, hump, near, turn, zone } from './rider-skin.js';
@@ -10,7 +10,6 @@ export const THIGH = 0.43, SHIN = 0.43, UPPER_ARM = 0.29, FOREARM = 0.25;
 const SLIDER = mat('matt', 'slider'), BOOT = mat('leather', 'boot'), PLASTIC = mat('satin', 'panel'), GUARD = mat('satin', 'armour'), SOLE = mat('matt', 0x141516), WELT = mat('matt', 'piping');
 
 // ---- tools ----
-const steps = (from, to, n) => Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n);
 /** Sections at chosen positions between the two ends: rings where something happens, none where the leather is flat; with `fine` never more than 13 mm apart. */
 const cut = (list, ys, fine) => {
   const close = fine ? ys.flatMap((y, i) => (i ? steps(ys[i - 1], y, ceil((y - ys[i - 1]) / 0.0135)).slice(1) : [y])) : ys;

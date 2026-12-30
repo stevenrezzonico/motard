@@ -57,7 +57,7 @@ float lightIn(int i, vec3 world, vec2 lean) {
 
 /** From the sharp cascade into the wide one and on into the still ones; from one half of the world to the other nothing shows, as their texels lie on one grid. */
 const BLEND = `
-float sunlight(vec3 world, vec3 normal, float distance) {
+float sunlight(vec3 world, vec3 normal) {
   vec2 lean = leanOf(normal);
   int i = 0, side = stillAt(world);
   float edge = edgeOf(world, 0);
@@ -73,7 +73,7 @@ float sunlight(vec3 world, vec3 normal, float distance) {
 
 /** The cheapest that shows no steps: one cascade and four filtered samples on a turned square. */
 const FOUR = (cascades) => `
-float sunlight(vec3 world, vec3 normal, float distance) {
+float sunlight(vec3 world, vec3 normal) {
   int i = edgeOf(world, 0) < .48 ? 0 : ${cascades > 3 ? 'edgeOf(world, 1) < .48 ? 1 : ' : ''}stillAt(world);
   float texel;
   vec2 lean = leanOf(normal);
@@ -83,7 +83,7 @@ float sunlight(vec3 world, vec3 normal, float distance) {
 }`;
 
 /**
- * float sunlight(vec3 world, vec3 normal, float distance): how much of the sun reaches a point, 0 to 1. normal: the plain one of the surface. distance: from the eye, m.
+ * float sunlight(vec3 world, vec3 normal): how much of the sun reaches a point, 0 to 1. normal: the plain one of the surface.
  * vec3 sunPlace(vec3 world, int cascade): its place in a cascade's box, all three 0 to 1 inside.
  * float shadowTap(vec3 place, int cascade, vec2 texels): one filtered look into the map at a place from sunPlace, moved by some texels: 0 behind something, 1 free.
  * soft: samples, see quality.js; sure: for a pass that only wants to know where it is all sun or all shade: sunlight() is something between everywhere else.

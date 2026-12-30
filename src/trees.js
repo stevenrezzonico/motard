@@ -1,5 +1,5 @@
 // The trees and bushes between the lot and the warehouses: leaves on cards, in clumps round the ends of the limbs. A few of each kind are built, then set out turned, stretched and lit anew.
-import { Ry, Sc, Tr, add, cross, dot, mix, mm, mul, norm, sub } from './builder.js';
+import { Ry, Sc, Tr, add, cross, dim, dot, mix, mm, mul, norm, sub } from './builder.js';
 import { PIECES } from './detail/leaves.js';
 import { SUN, mat } from './look.js';
 import { N, rng } from './noise.js';
@@ -27,7 +27,6 @@ function through(p, d) {
 }
 /** The light that comes through the crown (p in units of its size) and through the clump (q) from a direction. */
 const light = (p, q, toCrown, toClump) => exp(-0.55 * through(p, toCrown) - 0.45 * through(q, toClump));
-const dim = (color, by) => (color >> 16) * by << 16 | (color >> 8 & 255) * by << 8 | (color & 255) * by;
 /** Which side of a card is its front: the one towards the lot, where everybody is. The shader turns the light round on the other. */
 const towardsLot = (face) => (face[0] > 0 ? mul(face, -1) : face);
 /** The normal n of a card's corner, bent until it is in front of the card: two corners on different sides would light its halves apart. */

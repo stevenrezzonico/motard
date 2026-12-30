@@ -68,7 +68,7 @@ export function lettering(c, text, x, y, h, w, skew) {
   c.restore();
 }
 
-const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
+export const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 const TYRE = '#272b33', GROOVE = '#19191a', MARK = '#43464b'; // a little blue: the sun is warm
 
 /** The art texture, 2048 x 2048. Colour as seen; alpha is relief height, 0.5 flat, the whole range about 7 mm. Its two tyre bands are half a turn long and repeat in U. */

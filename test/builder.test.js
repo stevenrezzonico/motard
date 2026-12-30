@@ -72,7 +72,7 @@ test('vertices carry surface, colour and bones; shadow casters come first and ar
   const ball = (g) => g.rod([0, 0, 0], [0, 0.2, 0], 0.05, 12), count = build(ball).triangles.length;
   const { list, triangles, casters } = build((g) => {
     g.casts(false).set(mat('rubber', 0x0000ff)).bone(3); ball(g);
-    g.casts(true).set(mat('metal', 0xff8000)).bone(1, 2); g.tube([[0, 0, 0], [0, 0, 1]], 0.1, { n: 4, raw: true, wt: (t) => t });
+    g.casts(true).set(mat('metal', 0xff8000)).bone(1, 2); g.tube([[0, 0, 0], [0, 0, 0.5], [0, 0, 1]], 0.1, { n: 2, wt: (t) => t });
     g.casts(false).set(mat('rubber', 0x0000ff)).bone(3); g.in(Tr(1, 0, 0), () => ball(g));
   });
   assert.equal(triangles.length - casters / 3, count * 2);

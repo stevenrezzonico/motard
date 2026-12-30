@@ -8,9 +8,9 @@ import { PROFILES } from '../src/quality.js';
 test('every size of the glow is drawn from its neighbour, never from itself, down and up again, and blending ends off', () => {
   for (const quality of Object.values(PROFILES).filter((q) => q.bloom)) {
     const units = {}, steps = [];
-    let unit, into, blend = false;
+    let unit, into, blend = false, clamped = false;
     const own = {
-      TEXTURE0: 0, createTexture: () => ({}), createFramebuffer: () => ({}), getProgramParameter: (_, what) => what === 'LINK_STATUS',
+      TEXTURE0: 0, shaderSource: (_, code) => { clamped ||= +code.match(/clamp\(litBeside\(.*?\), 0\., ([\d.e]+)\)/)?.[1] < 1e4; }, createTexture: () => ({}), createFramebuffer: () => ({}), getProgramParameter: (_, what) => what === 'LINK_STATUS',
       activeTexture: (u) => { unit = u; }, bindTexture: (_, t) => { units[unit] = t; }, texStorage2D: (_, levels, format, w) => { units[unit].width = w; },
       bindFramebuffer: (_, f) => { into = f; }, framebufferTexture2D: (a, b, c, t) => { into.texture = t; },
       enable: (what) => { blend ||= what === 'BLEND'; }, disable: (what) => { blend &&= what !== 'BLEND'; },
@@ -28,5 +28,6 @@ test('every size of the glow is drawn from its neighbour, never from itself, dow
     });
     assert.equal(units[UNIT.uGlow].width, sizes[0]);
     assert.equal(blend, false);
+    assert.ok(clamped, 'one spark or one broken pixel would light up the whole picture');
   }
 });

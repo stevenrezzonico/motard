@@ -73,7 +73,8 @@ export function program(gl, vertex, fragment, kept) {
 /** Waits for every program under way, so that a broken one shows at the start and none makes the first pictures wait. */
 export const finish = (gl) => waiting.get(gl)?.forEach((ready) => ready());
 
-const SCREEN_VS = `#version 300 es
+/** One triangle over the whole target; `vUv` runs from 0 to 1. */
+export const SCREEN_VS = `#version 300 es
 out vec2 vUv;
 void main() { vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(vUv * 2. - 1., 0., 1.); }`;
 const nothing = new WeakMap(); // an empty vertex array per context

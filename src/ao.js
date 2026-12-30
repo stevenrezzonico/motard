@@ -78,7 +78,7 @@ void main() {
   vec2 own = texelFetch(uWork, here, 0).rg, size = vec2(textureSize(uWork, 0)), sum = vec2(own.r, 1) * .01;
   float d = 1. / own.g;
   vec3 n = unpackNormal(texelFetch(uEarly, here, 0).xy);
-  shade = vec4(own, d > uAhead.w * .99 ? 1. : dot(n, uSun.xyz) < -.2 ? 0. : sunlight(uEye.xyz + rayOf(vUv) * d, n, d), 1); // no need to look where the surface itself is in the way
+  shade = vec4(own, d > uAhead.w * .99 ? 1. : dot(n, uSun.xyz) < -.2 ? 0. : sunlight(uEye.xyz + rayOf(vUv) * d, n), 1); // no need to look where the surface itself is in the way
   if (d > 70.) return;
   float level = dot(n, rayOf(vUv)) * d, thick = .12 + .02 * d;
   for (int i = 0; i < 4; i++) {

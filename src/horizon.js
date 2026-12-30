@@ -5,7 +5,7 @@ import { PIECES } from './detail/leaves.js';
 import { SURFACE, mat } from './look.js';
 import { rng } from './noise.js';
 import { STANDS, STAND_LENGTH } from './stands.js';
-import { createClouds } from './textures.js';
+import { cloud } from './textures.js';
 import { uv } from './trees.js';
 import { LOT } from './world.js';
 
@@ -40,8 +40,7 @@ const FAR = [[84, -0.15, 1], [110, -0.02, 1], [143, 0], [170, 0, 1], [202, 0], .
 
 /** One sheet of land, `n` points round. dry(x, z): where the ditch behind the fence must leave room. */
 function addLand(g, rows, n, dry) {
-  const { size, data } = createClouds(), is = [], all = rows.length * n;
-  const stain = (x, z, k) => data[((z * k) & (size - 1)) * size + ((x * k) & (size - 1))] / 255 - 0.5;
+  const is = [], all = rows.length * n, stain = (x, z, k) => cloud(x, z, k) - 0.5;
   for (const [out, under] of rows) for (let i = 0; i < n; i++) {
     const side = floor(i * 4 / n), along = i * 8 / n - side * 2 - 1, b = (Math.atan2(along, 1) + side * PI / 2 + PI * 2) % (PI * 2), r = ring(LOT + out, b), x = r * sin(b), z = r * cos(b); // evenly along the wall
     const trees = clamp((out - 145) / 15) * wood(b), patch = stain(x, z, 1.1) + stain(z, x, 3.7) * 0.7, ditch = out === 5.1 && !dry(x, z), slope = clamp((out - 250) / 20);
@@ -99,7 +98,7 @@ function addTree(g, x, y, z, h, cards, rand) {
   g.shade(0.4).set(green(color, 0.42)).emit(heart.map(([s, u]) => at(s, u, -0.5)), heart.map(([s]) => facing(s / wide, 0.5)), NO_UV, [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
   for (let i = 0, n = cards * 5; i < n; i++) { // from the foot up, round the rim more than in the middle
     const lift = (i + rand()) / n * 1.7 - 0.8, far = (rand() < 0.5 ? -1 : 1) * (0.25 + rand() * 0.75) * sqrt(max(0, 1 - lift * lift)), s = far * wide, u = h * (low + half * (1 + lift * 0.85)), turn = rand() * 6.3, c = cos(turn) * r, d = sin(turn) * r;
-    const ps = [at(s - c + d, u - d - c, i % 3 * 0.4), at(s + c + d, u + d - c, i % 3 * 0.4), at(s + c - d, u + d + c, i % 3 * 0.4), at(s - c - d, u - d + c, i % 3 * 0.4)];
+    const ps = [at(s - c + d, u - d - c, i * 0.2), at(s + c + d, u + d - c, i * 0.2), at(s + c - d, u + d + c, i * 0.2), at(s - c - d, u - d + c, i * 0.2)];
     g.shade(clamp(0.65 + lift * 0.4)).set(paint('leaves', color, 0.8 + rand() * 0.4)).emit(ps, ps.map((p) => facing(((p[0] - x) * -iz + (p[2] - z) * ix) / wide * 0.6, (p[1] - y - h * (low + half)) / (h * half) * 0.6 + 0.35)), [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => uv(PIECES[pine ? 'pine' : 'broad'], a, b)), [0, 1, 2, 0, 2, 3]);
   }
 }

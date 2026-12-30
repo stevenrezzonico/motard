@@ -2,7 +2,7 @@
 // On the ground, pitch is free (suspension, drive, brakes, rider weight) and lean follows the rider's steering.
 // Both tires have a friction ellipse: overload one while leaned over and the bike goes down.
 // Orientation is always a quaternion, so flips and steep faces have no singular angles.
-import { Vector3, Quaternion, hypot } from './math.js';
+import { Vector3, Quaternion, clamp, hypot, smoothstep } from './math.js';
 import { wetness } from './detail/puddles.js';
 import { DEEPEST } from './park.js';
 import { contact, walls, SPAWN } from './world.js';
@@ -103,9 +103,7 @@ const VOID = -6; // whoever is this far down has fallen into it, m
 const WHIP_AXIS = new Vector3(0, -0.72, 0.69).normalize(); // nose right and laid over to the right
 
 const { min, max, abs, sign, sin, cos, tan, atan, atan2, asin, sqrt } = Math;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const num = (v, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : 0);
-const smoothstep = (v, lo, hi) => { const t = clamp((v - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 
 const makeWheel = () => ({
@@ -130,7 +128,7 @@ export function createBike(at = SPAWN) {
     slide: 0, // rad, > 0 when the nose points right of the travel direction
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, stopped: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, load: TUNING.gravity },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -229,6 +227,7 @@ function substep(bike, T, dt, last) {
       if (bike.crashed) return;
     }
     ground(bike, T, riderMove, dt);
+    if (bike.crashed === 'highside') return; // the throw has set how it turns
     bike.w.copy(way).multiplyScalar(rates.lean + surfaceRoll(bike) / dt).addScaledVector(S, rates.pitch).addScaledVector(n, -rates.turn);
     rotate(bike.quat, bike.w, dt);
   } else {
@@ -515,7 +514,8 @@ function ground(bike, T, riderMove, dt) {
 
   // ---- wheels ----
   const lockedFront = front.grounded && front.slip > 0.1 && inp.front > 0.3, top = redline(bike.gear, T);
-  const spin = sim.overDrive > 1 ? min((sim.overDrive - 1) * 12, max(0, top - v)) : sim.overDrive < -1 ? -v : 0;
+  const locks = v < 0 && -rearForce > drive ? sim.overDrive > 1 : sim.overDrive < -1; // rolling back, the brake pushes the way the throttle does
+  const spin = locks ? -v : sim.overDrive > 1 && !(v < 0 && -rearForce > drive) ? min((sim.overDrive - 1) * 12, max(0, top - v)) : 0;
   sim.wheelSpeed += (v + spin - sim.wheelSpeed) * min(1, 20 * dt);
   rear.speed = sim.wheelSpeed;
   front.speed = lockedFront ? 0 : v;
@@ -688,11 +688,11 @@ function bump(x, y, z, depth) {
   if (into <= 0) return;
   if (into > 5) { // hits hard: bounce back off it and go down
     vel.addScaledVector(wall, into * 1.25);
-    w.add(arm.cross(wall).multiplyScalar(into / 0.8));
+    w.add(tmp.crossVectors(arm, wall).multiplyScalar(into / 0.8));
     return crash(bumped, 'hit a wall');
   }
   vel.addScaledVector(wall, into);
-  rates.turn -= clamp(arm.cross(wall).y * into * 1.5, -2, 2); // scraping along turns the bike away
+  rates.turn -= clamp(tmp.crossVectors(arm, wall).y * into * 1.5, -2, 2); // scraping along turns the bike away
 }
 
 // ---- free bodies: the crashed bike, the thrown rider, loose cones ----
@@ -786,7 +786,7 @@ function limp(wheel, dt) {
   wheel.speed *= 1 - dt;
   wheel.compression = max(0.02, wheel.compression - dt);
   wheel.grounded = false;
-  wheel.slip = 0;
+  wheel.slip = wheel.deep = 0; // or a wreck out of a puddle would splash on
 }
 
 /** Knocks cones over and moves the awake ones. */
