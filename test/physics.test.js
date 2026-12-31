@@ -398,45 +398,46 @@ function padRide(seconds, speed, hands) {
   return { ...out, bike };
 }
 
-test('clip 1: stoppie, half a turn on the front wheel, then a wheelie through the other half', () => {
-  for (const [kmh, lt, side] of [[20, 0.65, 1], [26, 0.65, -1], [32, 0.65, 1], [40, 0.65, -1]]) {
-    let phase = 0, since = 0, lean = 0;
-    const look = delayed(0.12), hands = (body) => (b, t, sofar) => {
-      const next = () => { phase++; since = t; }, seen = look(b), up = t - since;
-      const into = (goal) => body * side * (1.2 * goal - 2.2 * (seen.lean * side - goal) - 0.8 * seen.leanRate * side); // the body holds this much lean into the turn
-      if (phase === 0) { if (seen.pitch + 0.2 * seen.pitchRate < -0.55) next(); return { lt, by: 1 }; }
-      if (phase === 1) { lean = Math.max(lean, b.lean * side); if (Math.abs(sofar.turned) > 115 || up > 1.6) next(); return { lt: up < 0.3 ? 0.4 : 0.2, x: side, bx: into(0.35), by: body * (-2 * (-0.6 - seen.pitch - 0.25 * seen.pitchRate) - 0.2) }; }
-      if (phase === 2) { if (b.wheels.rear.grounded || up > 0.8) next(); return { rt: 1, x: side, bx: into(0.35), by: -body }; }
-      if (phase === 3) {
-        const e = 0.75 - seen.pitch - 0.3 * seen.pitchRate;
-        if (Math.abs(sofar.turned) > 345) next();
-        return e > 0.3 && up < 0.45 ? { rt: 1, a: up < 0.12, x: side, bx: into(0.3), by: -body } : { rt: 0.3 + 0.8 * e, lb: e < -0.35, x: side, bx: into(0.3), by: -1.5 * e * body };
-      }
-      return { lb: b.pitch > 0.5, bx: body * upright(seen) };
-    };
-    const r = padRide(5, kmh / 3.6, hands(1)), name = `${kmh} km/h LT ${lt}: front ${r.front}, rear ${r.rear}, ${r.wheelie} s, ${lean} rad, ${r.bike.crashed}`;
-    assert.equal(r.bike.crashed, null, name);
-    assert.ok(r.front * side > 130 && r.front * side < 240 && lean > 0.15, name);
-    assert.ok(r.rear * side > 90 && r.wheelie > 0.6 && Math.abs(r.turned) > 330, name);
-    phase = since = 0;
-    const lazy = padRide(5, kmh / 3.6, hands(0));
-    assert.ok(Math.abs(lazy.front) < 120, `steering alone turned it ${lazy.front}`);
-  }
+/**
+ * A turn on the front wheel by hands that look, `late` s behind: a straight stoppie down to `from` km/h, then full stick, with brake and body holding
+ * the tail up and the body to the side holding the lean. Then the rear wheel comes down, or it goes on round in a wheelie. `skill`: 0 leaves the lean alone.
+ */
+function swing(side, kmh, { from = 21, late = 0.15, skill = 1, on = false } = {}) {
+  const look = delayed(late), clamp = (v, lo = -1) => Math.max(lo, Math.min(1, v)); let phase = 0, since = 0;
+  return padRide(6, kmh / 3.6, (b, t, sofar) => {
+    const seen = look(b), up = t - since, next = () => { phase++; since = t; }, tail = (goal) => goal + seen.pitch + 0.32 * seen.pitchRate; // > 0: too low
+    const into = (goal) => clamp(skill * (0.6 * goal * side - 3.7 * (seen.lean - goal * side) - 1.8 * seen.leanRate));
+    if (phase === 0) { if (seen.pitch + 0.15 * seen.pitchRate < -0.23) next(); return { lt: 0.85, by: 1 }; }
+    if (phase === 1) { if (b.speed * 3.6 < from) next(); return { lt: clamp(0.5 + 0.8 * tail(0.55), 0), by: clamp(2.1 * tail(0.55)), bx: skill * upright(seen) }; }
+    if (phase === 2) { if (Math.abs(sofar.turned) > 200 || (up > 0.2 && b.wheels.rear.grounded)) next(); return { lt: clamp(0.2 + 0.8 * tail(0.84), 0), by: clamp(0.34 + 2.1 * tail(0.84)), x: side, bx: into(0.11) }; }
+    if (!on) return { bx: upright(seen), lb: b.wheels.rear.grounded && b.wheels.front.grounded };
+    if (phase === 3) { if (b.wheels.rear.grounded || up > 0.8) next(); return { rt: 1, x: side, bx: into(0.3), by: -1 }; }
+    if (phase === 4) {
+      const e = 0.75 - seen.pitch - 0.3 * seen.pitchRate; if (Math.abs(sofar.turned) > 345) next();
+      return e > 0.3 && up < 0.45 ? { rt: 1, a: up < 0.12, x: side, bx: into(0.3), by: -1 } : { rt: clamp(0.3 + 0.8 * e, 0), lb: e < -0.35, x: side, bx: into(0.3), by: clamp(-1.5 * e) };
+    }
+    return { lb: b.pitch > 0.5, bx: upright(seen) };
+  });
+}
+const SWINGS = [30, 35, 40, 60].flatMap((kmh) => [[1, kmh], [-1, kmh]]);
+test('half a turn on the front wheel, and on round in a wheelie, with brake, tail and lean in balance; begun too fast, too slowly or without balance it fails', () => {
+  const count = (more, good) => SWINGS.filter(([side, kmh]) => { const r = swing(side, kmh, more); return good(r) && !r.bike.crashed; }).length;
+  const half = (r) => Math.abs(r.front) > 125, round = (r) => half(r) && Math.abs(r.turned) > 330 && r.wheelie > 0.4;
+  assert.equal(count({}, half), 8, 'the 180');
+  assert.ok(count({ on: true }, round) >= 6, `the 360: ${count({ on: true }, round)} of 8`);
+  assert.ok(count({ on: true, skill: 0 }, round) <= 2, `without the body to the side: ${count({ on: true, skill: 0 }, round)}`);
+  assert.equal(count({ from: 6 }, half), 0, 'at walking pace nothing brings it round');
+  for (const side of [1, -1]) assert.equal(swing(side, 60, { from: 45 }).bike.crashed, 'highside', 'the rear wheel set down crossways at speed');
 });
-
-test('the 360: roll the right stick from forward over the side to the back and balance it; steering alone or no balance fails', () => {
-  const roll = (side, body, kmh, balance) => { let phase = 0, since = 0; const look = delayed(0.2);
-    return padRide(5, kmh / 3.6, (b, t, sofar) => { const seen = look(b), next = () => { phase++; since = t; }, a = Math.min(1, (t - since) / 0.2) * Math.PI / 2, turned = Math.abs(sofar.turned);
-      const steady = -balance * (2.2 * (seen.lean - 0.3 * side) + 1.2 * seen.leanRate);
-      if (phase === 0) { if (seen.pitch < -0.3) next(); return { lt: 0.85, by: 1 }; }
-      if (phase === 1) { if (turned > 140 || t - since > 1.5) next(); return { lt: 0.3, x: side, bx: body * side * Math.sin(a), by: body * Math.cos(a) }; }
-      if (phase === 2) { if (turned > 330 || t - since > 2.5) next(); return { rt: 1, x: side, bx: body * (side * Math.cos(a) * (1 - balance) + steady), by: -body * Math.sin(a) }; }
-      return { lb: seen.pitch > 0.25, bx: balance * upright(seen) }; }); };
-  const round = (r) => !r.bike.crashed && Math.abs(r.turned) > 330, starts = [[1, 20], [-1, 30], [1, 40], [-1, 50]];
-  const count = (body, balance) => starts.filter(([side, kmh]) => round(roll(side, body, kmh, balance))).length;
-  assert.equal(count(1, 1), 4, 'thrown and balanced it comes round');
-  assert.equal(count(0, 0), 0, 'steering alone does not do it');
-  assert.ok(count(1, 0) < 4, 'thrown but not balanced it does not always');
+test('on the front wheel only brake, tire and body turn the bike: thrown round without looking it falls or hardly turns', () => {
+  let stood = 0, n = 0;
+  for (const kmh of [20, 30, 40, 50, 60]) for (const side of [1, -1]) for (const first of [0.35, 0.5]) for (const lt of [0, 0.3, 0.45]) for (const by of [0, 0.7]) {
+    const r = padRide(3.5, kmh / 3.6, (b, t) => (t < first ? { lt: 0.8, by: 1 } : t < first + 1 ? { lt, x: side, bx: side, by } : {}));
+    n++; if (!r.bike.crashed && Math.abs(r.front) > 150) stood++;
+    if (kmh < 25) assert.ok(Math.abs(r.front) < 100, `${kmh} km/h, brake ${lt}: ${r.front}`);
+  }
+  assert.ok(stood < 0.05 * n, `${stood} of ${n}`);
+  for (const lt of [0.5, 0.7]) assert.equal(padRide(4, 3, () => ({ lt, by: 1 })).bike.crashed, null, 'stopped on the front brake, the body alone does not lift it over the bars');
 });
 
 test('clip 2: burnout, donut with the front brake held, and a slide out when it is released', () => {
@@ -690,12 +691,12 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), null,
       [-2.827819557, 0.650556316, -37.993376801, 0.015552351, -0.327488918, 0.007814725, 0.944694693, 4.109501113, 0.150411713]],
-    [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), 'over the bars',
-      [0.273520225, 0.441138464, -54.084492145, -0.777472845, -0.587610964, -0.222957784, 0.023219736, 0.667517091, 0.015954298]],
+    [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), null,
+      [-1.188474284, 0.650050841, -57.076885405, 0.000489021, -0.672075453, 0.00053604, -0.740482315, 0, 0.150002073]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,
       [-26.1983997, 0.509450626, -36.439428902, -0.251529994, -0.666173108, 0.238870356, 0.660217393, 15.879070976, 0.999999973]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
-      [-14.550952177, 0.560464074, -31.566495085, -0.156218509, -0.600133787, 0.209891272, 0.755897393, 7.971687861, 0.209349338]],
+      [-14.543373975, 0.561452977, -31.512061019, -0.157706217, -0.611486469, 0.20596807, 0.74752271, 7.849042275, 0.208342743]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
       [23.845226598, 0.314122366, 10.649191509, -0.671627598, -0.63279752, 0.173577876, 0.344026728, 4.789325452, 0.305499444]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',

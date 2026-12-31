@@ -54,7 +54,7 @@ export const TUNING = {
   driftStand: 0.5, // how far a drifting bike stands up out of its lean
   highsideAngle: 0.6, highsideSpeed: 18.5, // chopping the throttle beyond both throws the rider: rad, m/s
   burnGrip: 0.45, // grip left under a tire that is smoking against the front brake
-  stoppieSpin: 7.4, wheelieSpin: 6.5, donutSpin: 4.5, // turn rate at full stick, pivoting on one wheel or around the front, rad/s
+  wheelieSpin: 6.5, donutSpin: 4.5, // turn rate at full stick, pivoting on one wheel or around the front, rad/s
   lazyDonut: 0.25, // share of the donut's rate that steering alone gives: the body into the turn gives the rest, and to the outside it stops it
   pivotGrip: 1.3, // a wheelie pivots at most this much faster than the tire can carry it round, so a fast one turns slowly
   circleFrom: 3.5, circleFull: 6.5, circleFast: 10, // a wheelie turns as its lean demands. Below the first speed the stick stands it up again; around the second it swings the bike round and scrubs off speed instead, up to the third, m/s
@@ -85,11 +85,9 @@ export const TUNING = {
   steerCatch: 0.15, // share of the tire's push that holds a leaning bike up without the body
   tipHold: 0.4, wobble: 0.3, // what the rider holds without the player's help, fading over 3 s, and the wobble that needs it, rad/s²
   balanceDamping: 2.2, slowDamping: 2.8, // pitch damping on one wheel, and what a wheelie at walking pace adds, 1/s
-  bodyPitch: 3.2, // on one wheel the body pitches the bike this much at full stick, rad/s²
-  swingHold: 3, swingHelp: 0.15, swingLean: 0.35, swingFront: -0.6, swingRear: 0.7, // steered and thrown the same way, the rider steadies the bike at this pitch and lean while it swings round: how firmly, 1/s, the share of that the lean gets, as balancing it is the player's job, and the angles, rad
-  swingCarry: 1.8, swingPace: 3, // s this lasts into the wheelie after half a turn on the front wheel, and the speed the rider keeps there by slipping the clutch, m/s
-  spinScrub: 0.6, // share of the front brake that still bites while the bike spins round on that wheel
-  fling: 0.1, // a stoppie spin throws the rear wheel out and down, rad/s² per (rad/s)²
+  bodyPitch: 3.2, noseBody: 1, // on the rear wheel, and on the front, the body pitches the bike this much at full stick, on top of its weight, rad/s²
+  swingCarry: 1.8, // s a wheelie goes on round after half a turn on the front wheel, instead of circling as it leans
+  stoppieSteer: 5, barRate: 3.5, hipFlick: 0.5, // on the front wheel: the sideways push of the tire at full stick, m/s², how fast the bars lay it into a new direction, 1/s, which leaves little of it at walking pace, and the turn a full throw of the body gives, rad/s
   pushDown: 5, // past the balance point with the throttle shut, rad/s²
   airPitch: 3.8, // flip rate at full stick, rad/s
   airHold: 6, flipHold: 2, // how firmly the rider sets that rate, 1/s, and what is left of it once the bike is turning fast: a flip has to be stopped early
@@ -139,7 +137,7 @@ export function createBike(at = SPAWN) {
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
     wet: 0, deep: 0, plunge: 0, // the wreck, and the ragdoll as well: 0..1 water on it and how deep it lies in a puddle; plunge only grows, by how hard it hits the water, m/s
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, thrown: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -213,7 +211,8 @@ function substep(bike, T, dt, last) {
   bike.throttle += (inp.throttle - bike.throttle) * min(1, 18 * dt);
   const riderMove = (inp.weight - bike.rider) * min(1, 9 * dt);
   bike.rider += riderMove;
-  bike.sway += (inp.sway - bike.sway) * min(1, 9 * dt);
+  const bodyMove = (inp.sway - bike.sway) * min(1, 9 * dt);
+  bike.sway += bodyMove;
 
   probe(bike, front, true, T, dt);
   probe(bike, rear, false, T, dt);
@@ -237,7 +236,7 @@ function substep(bike, T, dt, last) {
       land(bike, T);
       if (bike.crashed) return;
     }
-    ground(bike, T, riderMove, dt);
+    ground(bike, T, riderMove, bodyMove, dt);
     if (bike.crashed === 'highside') return; // the throw has set how it turns
     bike.w.copy(way).multiplyScalar(rates.lean + surfaceRoll(bike) / dt).addScaledVector(S, rates.pitch).addScaledVector(n, -rates.turn);
     rotate(bike.quat, bike.w, dt);
@@ -353,7 +352,7 @@ function engine(bike, T, speed, dt) {
   return engaged * (push * bike.throttle * (sim.shift > 0 ? 0.5 : 1) - coast) + T.clutchPush * sim.kick;
 }
 
-function ground(bike, T, riderMove, dt) {
+function ground(bike, T, riderMove, bodyMove, dt) {
   const { pos, vel, rates, sim, wheels: { front, rear } } = bike, g = T.gravity;
   bike.grounded = true;
   bike.air = null;
@@ -385,22 +384,18 @@ function ground(bike, T, riderMove, dt) {
   // Walls and slopes pull it downhill as well: too slow to press itself against them, it has to stand up straight on them, which costs the grip.
   const park = front.on || rear.on || front.slope || rear.slope, slope = park ? T.wallPull * g * S.y : 0, weight = park ? clamp(front.N + rear.N, 0.3 * g, 6 * g) : g, down = sim.load += (weight - sim.load) * (weight === g ? 1 : min(1, T.loadEase * dt));
   const tight = tan(T.steerLock) / WHEELBASE, curvature = inp.steer / hypot(1 / tight, v * v / (down * tan(T.maxLean)));
-  // On one wheel the bike pivots on that tire: steered it comes round slowly, leaned into the turn as well it swings.
-  const stick = sign(inp.steer) * sqrt(abs(inp.steer)), tilted = onFront ? smoothstep(-pitch, 0.1, 0.35) : onRear ? smoothstep(pitch, 0.15, 0.45) : 0;
+  // On the rear wheel the bike pivots on that tire: steered it comes round slowly, leaned into the turn as well it swings.
+  const stick = sign(inp.steer) * sqrt(abs(inp.steer)), tilted = onFront ? smoothstep(-pitch, 0.1, 0.35) * max(smoothstep(inp.front, 0, 0.2), smoothstep(sim.solo, 0.3, 0.8)) : onRear ? smoothstep(pitch, 0.15, 0.45) : 0;
   const eager = T.lazySpin + (1 - T.lazySpin) * smoothstep((bike.lean + T.hipThrow * bike.sway) * sign(stick), 0, T.spinLean);
-  const quickest = onFront ? T.stoppieSpin : min(T.wheelieSpin, T.pivotGrip * T.grip * wetRear * g / max(flat, 1)), pivot = tilted * stick * eager * quickest;
+  const quickest = min(T.wheelieSpin, T.pivotGrip * T.grip * wetRear * g / max(flat, 1)), pivot = tilted * stick * eager * quickest;
   // On the rear wheel the lean turns it: a wide bend at speed, a small circle at walking pace, where steering stands it up and letting go drops it in.
   const rolls = onRear ? tilted * (1 - min(1, 2 * sim.carry)) : 0, slow = rolls * (1 - smoothstep(flat, T.circleFrom, T.circleFull)), swings = smoothstep(flat, T.circleFrom, T.circleFull) * (1 - smoothstep(flat, T.circleFull, T.circleFast)), steerIn = inp.steer * sign(bike.lean);
   const circle = clamp(g * tan(clamp(bike.lean, -1.1, 1.1)) / max(flat, 1) * (T.circleLean + T.circleSteer * steerIn) + T.lazySpin * stick * quickest * (1 - smoothstep(leaned, 0, 0.2)), -T.wheelieSpin, T.wheelieSpin);
+  if (rear.grounded && sim.swung > 0.5 && flat > 3 && abs(atan2(side, v)) > 0.55) return crash(bike, 'highside'); // the rear set down crossways, as after a jump
   // Half a turn on the front wheel, then its momentum helps the wheelie round.
   sim.swung = onFront ? sim.swung + abs(rates.turn) * dt : 0;
   sim.carry = sim.swung > 1.5 ? T.swingCarry : max(0, sim.carry - dt);
-  // It takes a throw of the body into the turn to start the swing; after that the body only must not hang to the outside.
-  const steered = tilted * smoothstep(abs(stick), 0.3, 0.7), inside = bike.sway * sign(stick);
-  sim.thrown = onFront ? max(sim.thrown, steered * smoothstep(inside, 0.1, 0.4)) : sim.carry > 0 ? sim.thrown : 0;
-  const swinging = steered * sim.thrown * smoothstep(inside, -0.7, -0.4) * (onFront ? 1 - smoothstep(sim.swung, 2, 2.6) : min(1, 2 * sim.carry));
-  if (onRear) drive += swinging * min(0, (T.swingPace - v) * 4 - drive);
-  if (onFront) frontForce *= 1 - (1 - T.spinScrub) * tilted * smoothstep(abs(rates.turn), 1, 3); // a spinning bike hardly leans on its brake
+  const inside = bike.sway * sign(stick);
   const fast = speed / (speed + 5);
   const backwards = v < 0 && abs(side) < -v;
   const slide = flat < 1.5 ? 0 : backwards ? atan2(side, -v) : atan2(-side, v); // > 0: the nose points right of the travel direction
@@ -462,21 +457,31 @@ function ground(bike, T, riderMove, dt) {
     rear.slip = 0;
     bike.loose = max(0, bike.loose - 3 * dt);
   }
-  if (front.grounded) {
+  let flung = 0;
+  if (onFront) {
+    // What the tire gives turns the bike, and nothing else does. The wheel rolls the way it travels, as far as the bars turn; beyond their lock it is
+    // dragged along sideways. Brake and drag pull against the travel: ahead of the centre of mass, they swing the bike round, the more the further it has turned.
+    const limit = max(T.grip * front.N * wetFront, 1e-3), reach = front.arm.dot(way), across = side + rates.turn * reach, roll = hypot(v, across), c0 = v / max(roll, 0.01), s0 = -across / max(roll, 0.01);
+    const dragged = smoothstep(atan2(abs(across), abs(v)), T.steerLock, T.steerLock + 0.3), brake = abs(frontForce);
+    const back = min(brake > 1.1 * limit ? limit * T.slideGrip : brake + (limit - min(limit, brake)) * dragged, 0.2 * roll / dt);
+    const steer = stick * min(T.stoppieSteer, T.barRate * roll, sqrt(max(0, limit * limit - back * back))) * (1 - dragged);
+    frontSide = steer * abs(c0);
+    push(bike, front, -back * c0 + steer * s0 * sign(c0), back * s0 + frontSide, T, dt);
+    flung = back * s0 * -front.arm.dot(n) / (0.1 + front.arm.dot(n) ** 2);
+    rates.turn += (back * s0 + frontSide) * reach / YAW_INERTIA * dt;
+    front.slip = clamp(max(dragged * min(1, roll), brake / (1.1 * limit) - 1), 0, 1);
+    bike.tuck = max(0, bike.tuck - 3 * dt);
+  } else if (front.grounded) {
     const limit = max(rubber * front.N * wetFront, 1e-3), sideLimit = rubber * max(front.N, 0.1 * g) * wetFront; // a light front still steers a little
     const even = rear.N > 1e-3 ? rearSide * front.N / rear.N : 0; // what it has to push sideways to turn with the rear
     const lengthways = 1.1 * limit * (1 - (1 - T.leanBrake) * risky), sx = -frontForce / lengthways;
-    // Rolling, it steers the bike. Under a stoppie or a donut it is the pivot, and holds its place.
-    const hold = onFront ? 1 : donut, steer = clamp((even + YAW_INERTIA / HALF * 12 * (wanted - rates.turn)) / sideLimit, -1, 1);
-    const sy = steer + (sideSlip(front) - steer) * hold;
-    // The bike spins over it, but the front wheel of a stoppie keeps rolling the way it travels: only the brake slows it.
-    const k = share(hypot(sx, sy)), swivel = onFront ? tilted : 0, travel = 1 / max(flat, 0.01), rolls = 1 - swivel * (1 - speed * travel);
-    const force = sy * k * sideLimit * (1 - swivel) - swivel * abs(sx) * share(abs(sx)) * lengthways * side * travel;
-    frontSide = force;
+    // Rolling, it steers the bike. Under a donut it is the pivot, and holds its place.
+    const steer = clamp((even + YAW_INERTIA / HALF * 12 * (wanted - rates.turn)) / sideLimit, -1, 1);
+    const sy = steer + (sideSlip(front) - steer) * donut, k = share(hypot(sx, sy)), force = frontSide = sy * k * sideLimit;
     // Steered, it pushes square to itself and not to the frame: that holds the bike back by as much as the sideways push would speed it up.
-    const holds = (1 - hold) * max(0, force * (side + rates.turn * front.arm.dot(front.t))) / max(speed, 1) * sign(v);
-    push(bike, front, sx * k * lengthways * rolls - holds, force, T, dt);
-    rates.turn += (1 - hold) * (force - even) * HALF / YAW_INERTIA * dt + donut * (T.donutSpin * stick * clamp(T.lazyDonut + (1 - T.lazyDonut) * inside, 0, 1) - rates.turn) * 6 * dt;
+    const holds = (1 - donut) * max(0, force * (side + rates.turn * front.arm.dot(front.t))) / max(speed, 1) * sign(v);
+    push(bike, front, sx * k * lengthways - holds, force, T, dt);
+    rates.turn += (1 - donut) * (force - even) * HALF / YAW_INERTIA * dt + donut * (T.donutSpin * stick * clamp(T.lazyDonut + (1 - T.lazyDonut) * inside, 0, 1) - rates.turn) * 6 * dt;
     // Only the turn the rider asks for counts, not the fold of a front that is going: off the brake, or with less stick, it grips again.
     const asks = min(corner, abs(v * v * curvature + slope) / down * lying), over = max(0, hypot(sx, asks / wetFront) - 1);
     front.slip = clamp(over, 0, 1);
@@ -496,11 +501,12 @@ function ground(bike, T, riderMove, dt) {
     if (park) vel.addScaledVector(lead.t, -drag * v / travel * dt).addScaledVector(S, -drag * side / travel * dt);
     else { vel.x -= drag * vel.x / travel * dt; vel.z -= drag * vel.z / travel * dt; }
   }
-  if (onRear || onFront) rates.turn += (tilted * (pivot + (circle - pivot) * rolls * (1 - abs(stick) * swings)) + (1 - tilted) * 0.7 * wanted - rates.turn) * min(1, 9 * dt);
+  if (onFront) rates.turn += T.hipFlick * bodyMove + (1 - tilted) * (0.7 * wanted - rates.turn) * min(1, 9 * dt);
+  if (onRear) rates.turn += (tilted * (pivot + (circle - pivot) * rolls * (1 - abs(stick) * swings)) + (1 - tilted) * 0.7 * wanted - rates.turn) * min(1, 9 * dt);
   // ---- lean ----
   // On both wheels the steering sets it. On one, the bike is a slow inverted pendulum: gravity takes it over, the tire turning it throws it
   // to the outside, and the rider's body pulls it to its own side. The rider holds small errors on their own, for a while.
-  if (front.grounded && rear.grounded && sim.solo > 0.2 && !sim.thrown) { // back on both, too slow to ride out of the lean: a foot down, or it falls over
+  if (front.grounded && rear.grounded && sim.solo > 0.2 && !sim.carry) { // back on both, too slow to ride out of the lean: a foot down, or it falls over
     const holds = T.bodyHold + atan((flat + T.standTime * max(0, drive) * (1 - inp.rear)) ** 2 * tight / g);
     if (leaned + T.footStop * max(0, rates.lean * sign(bike.lean)) > holds + foot) return crash(bike, 'tipped over');
     if (leaned > holds) dab(bike, T);
@@ -510,10 +516,9 @@ function ground(bike, T, riderMove, dt) {
   // Steering into the fall alone hardly catches it: the push of the tire holds the bike up only with the rider's body on that side too.
   const thrown = (rearSide + frontSide) / g * cos(bike.lean), caught = thrown * bike.lean > 0 ? T.steerCatch + (1 - T.steerCatch) * max(smoothstep(bike.sway * sign(bike.lean), 0, 0.3), slow * smoothstep(steerIn, 0.1, 0.4)) : 1;
   const topple = T.tipSpeed ** 2 * (sin(bike.lean - atan(slope / down)) - thrown * caught) + T.bodyPull * (1 - (1 - T.slowBody) * slow) * bike.sway + (bike.scrape ? T.tailSteer * inp.steer : 0) + T.wobble * sin(lead.spin * 0.08)
-    - (T.tipDamping + T.gyro * smoothstep(flat, T.gyroFrom, T.gyroFull) + T.slowTip * slow) * rates.lean - clamp(60 * bike.lean + 14 * rates.lean, -hold, hold);
+    - flung - (T.tipDamping + T.gyro * smoothstep(flat, T.gyroFrom, T.gyroFull) + T.slowTip * slow) * rates.lean - clamp(60 * bike.lean + 14 * rates.lean, -hold, hold);
   const lift = T.leanSpeed * (sim.foot > 0 ? 0.4 : 1); // pushed up with a foot it rises slower than ridden up
-  rates.lean += ((1 - tilted) * (lift ** 2 * (leanTarget - bike.lean) - 2 * lift * rates.lean) + tilted * (1 - T.swingHelp * swinging) * topple
-    + T.swingHelp * swinging * (T.swingHold ** 2 * (T.swingLean * sign(stick) - bike.lean) - 2 * T.swingHold * rates.lean)) * dt;
+  rates.lean += ((1 - tilted) * (lift ** 2 * (leanTarget - bike.lean) - 2 * lift * rates.lean) + tilted * topple) * dt;
   pos.addScaledVector(tmp.crossVectors(lead.arm, way), tilted * rates.lean * dt); // it tips over about the tire, not about its middle
   if (tilted > 0.5 && abs(bike.lean) > T.tipFall) return crash(bike, 'tipped over');
   const bars = speed > 0.5 ? atan(WHEELBASE * wanted / max(speed, 1)) * sign(v) - slide : inp.steer * T.steerLock;
@@ -549,9 +554,8 @@ function ground(bike, T, riderMove, dt) {
     // Near the balance point part of the tipping torque is cancelled, so there is time to react. The body moves that point.
     // Past it with the throttle shut, at speed, or at a standstill, the rider pushes the front back down. At walking pace the rear brake has to do that.
     const calm = onRear ? 1 - smoothstep(flat, 4, 7) : 0, near = smoothstep(abs(pitch), 0.35, 0.8), shut = max(1 - smoothstep(flat, 0.6, 1.2), (1 - smoothstep(bike.throttle, 0, 0.12)) * smoothstep(flat, 5, 9));
-    swing(bike, lead, -(T.balanceAssist * near * tipping(lead, g) + (T.balanceDamping + T.slowDamping * calm) * (0.3 + 0.7 * near) * rates.pitch + T.bodyPitch * tilted * bike.rider + T.pushDown * shut * smoothstep(pitch, 0.85, 1.2)) * dt);
-    swing(bike, lead, swinging * (T.swingHold ** 2 * ((onFront ? T.swingFront : T.swingRear) - pitch) - 2 * T.swingHold * rates.pitch) * dt);
-    if (onFront) swing(bike, lead, T.fling * rates.turn ** 2 * tilted * dt);
+    swing(bike, lead, -(T.balanceAssist * near * tipping(lead, g) + (T.balanceDamping + T.slowDamping * calm) * (0.3 + 0.7 * near) * rates.pitch + (onFront ? T.noseBody : T.bodyPitch) * tilted * bike.rider + T.pushDown * shut * smoothstep(pitch, 0.85, 1.2)) * dt);
+    if (onFront) swing(bike, lead, rates.turn ** 2 * front.arm.dot(way) * -front.arm.dot(n) / (PITCH_INERTIA + front.arm.lengthSq()) * dt); // the turn throws the rear wheel out and down
     const over = 2.2 - 0.9 * smoothstep(abs(pitch), 0.7, 1.1); // past the balance point it goes over slowly enough to catch
     rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? (sim.heaved ? min(over, rise) : over) : 2.2);
   } else rates.pitch -= T.pitchDamping * rates.pitch * dt;
@@ -571,7 +575,7 @@ function ground(bike, T, riderMove, dt) {
   bike.stoppie = onFront && pitch < -0.08 && (flat > 0.3 || abs(rates.turn) > 1);
   // Each warning looks a little ahead (sideways at what the body is about to do, too), so there is time to react, earliest in a stoppie, which falls fastest, and it goes once the bike is on its way back.
   const ahead = pitch + 0.3 * rates.pitch;
-  warn(bike, tilted * clamp((bike.lean - (swinging * T.swingLean + T.circleCalm * slow * smoothstep(steerIn, 0.1, 0.4) * smoothstep(leaned, 0.1, 0.4)) * sign(stick) + 0.5 * rates.lean + (onFront ? 0.08 : 0.04) * T.bodyPull * bike.sway) / T.tipFall, -1, 1), onRear ? max(min(1, 1.6 * sim.folded), bike.scrape ? 0 : clamp((ahead - 1.1) / (LOOP_OUT - 1.1), 0, 1)) : 0, // the fender carries it until it folds
+  warn(bike, tilted * clamp((bike.lean - T.circleCalm * slow * smoothstep(steerIn, 0.1, 0.4) * smoothstep(leaned, 0.1, 0.4) * sign(stick) + 0.5 * rates.lean + (onFront ? 0.08 : 0.04) * T.bodyPull * bike.sway) / T.tipFall, -1, 1), onRear ? max(min(1, 1.6 * sim.folded), bike.scrape ? 0 : clamp((ahead - 1.1) / (LOOP_OUT - 1.1), 0, 1)) : 0, // the fender carries it until it folds
     onFront ? clamp((-ahead - 0.6) / (OVER_BARS - 0.6), 0, 1) : 0, smoothstep(leaned, 0.12, 0.2) * clamp((min(settles, bike.loose + 0.5 * (bike.loose - before) / dt) - 0.7) / 0.6, 0, 1), dt); // a slide that no longer grows is a drift, and nearly upright it cannot fall
   if (pitch > LOOP_OUT) crash(bike, 'looped out');
   else if (pitch < -OVER_BARS) crash(bike, 'over the bars');
@@ -616,11 +620,12 @@ function scrapeTail(bike, T, v, dt) {
 /** Pitch acceleration by gravity about the one wheel the bike stands on. Rider weight stays out: the player steers with it. */
 const tipping = (wheel, g) => g * tmp.crossVectors(wheel.arm, wheel.n).dot(S) / (PITCH_INERTIA + wheel.arm.lengthSq());
 
-/** Pitches the bike about that wheel, so the push does not lift it off the ground. On the rear wheel it can stop the bike, never roll it backwards: there is nothing to push against. */
+/** Pitches the bike about that wheel, so the push does not lift it off the ground. The front wheel rolls on under it: that costs no speed. On the rear wheel it can stop the bike, never roll it backwards: there is nothing to push against. */
 function swing(bike, wheel, by) {
   bike.rates.pitch += by;
-  bike.vel.addScaledVector(tmp2.crossVectors(wheel.arm, S), by);
-  if (wheel !== bike.wheels.rear) return;
+  tmp2.crossVectors(wheel.arm, S);
+  if (wheel !== bike.wheels.rear) return void bike.vel.addScaledVector(wheel.n, by * tmp2.dot(wheel.n));
+  bike.vel.addScaledVector(tmp2, by);
   const v = bike.vel.dot(wheel.t), push = by * tmp2.dot(wheel.t);
   if (v < 0 && push < 0) bike.vel.addScaledVector(wheel.t, min(-v, -push));
 }

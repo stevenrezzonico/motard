@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBike, resetBike, stepBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSkids, createWetTracks } from '../src/skids.js';
-import { heightAt } from '../src/world.js';
+import { contact } from '../src/world.js';
 
 const BYTES = 64; // of a piece: [place, darkness, half the width as a vector, metres along] for each of its two ends
 const { hypot, max, min } = Math;
@@ -201,7 +201,7 @@ test('no mark hangs in the air beside a log or a kerb', () => {
   s.roll(14, { x: -26, z: -74, yaw: 0 });
   for (let i = 0; i < 300 && s.bike.pos.z < -40 && !s.bike.crashed; i++) s.ride({ rearBrake: 1 }, 1 / 60);
   assert.ok(s.dark().length > 100, `${s.dark().length}`);
-  for (const d of s.dark()) { const y = (d[1] + d[9]) / 2, over = y - heightAt((d[0] + d[8]) / 2, (d[2] + d[10]) / 2); assert.ok(over < 0.06, `${over} m up at z ${d[2]}`); }
+  for (const d of s.dark()) { const over = contact((d[0] + d[8]) / 2, (d[1] + d[9]) / 2, (d[2] + d[10]) / 2, {}).d; assert.ok(over < 0.06, `${over} m off at z ${d[2]}`); }
 });
 
 test('a locked wheel marks the loop as well, up to its ceiling', () => {

@@ -113,7 +113,7 @@ test('the slope: both wheels stay down over its top, and a stoppie holds longer 
       if (b.stoppie && !over) held += 1 / 60; else if (held) over = true; // the first one counts
       if (over || on(b) < u0 + 1) return { throttle: over ? 0 : max(0, clamp(0.12 + 0.3 * (v - b.speed))) };
       const e = b.pitch + 0.55;
-      return { weight: b.stoppie ? clamp(1.2 * e + 0.3 * b.rates.pitch) : 1, frontBrake: max(0, clamp(0.6 + 1.2 * e + 0.45 * b.rates.pitch)) };
+      return { sway: clamp(-2.4 * b.lean - 1.3 * b.rates.lean), weight: b.stoppie ? clamp(1.2 * e + 0.3 * b.rates.pitch) : 1, frontBrake: max(0, clamp(0.6 + 1.2 * e + 0.45 * b.rates.pitch)) };
     }, 60 / v + 4);
     assert.ok(!bike.crashed, `${v} m/s, ${flat ? 'flat' : 'slope'}: ${bike.crashed}`);
     return { held, air };
