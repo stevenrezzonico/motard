@@ -12,7 +12,7 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Front brake | LT | S |
 | Rear brake | LB | Space |
 | Steer | Left stick | A D |
-| Rider's body (in the air: flip, whip) | Right stick | ↑ ↓ ← → |
+| Rider's body (in the air: fold up or open, whip) | Right stick | ↑ ↓ ← → |
 | Clutch pop | A or RB, release | Left Shift |
 | Walk backwards | At a standstill: let go of LT, pull it again | S |
 | Reset (twice: back to the start) | B | R |
@@ -28,6 +28,10 @@ A slow wheelie in small circles: roll at walking pace, pop the clutch with the w
 A wheelie turns the way it leans, a wide bend at speed. The faster the rear wheel spins, the slower the bike tips over, so a power wheelie out of a turn leaves time to bring the body back to the middle.
 
 Half a turn on the front wheel takes speed: come in at 30 km/h or more, lift the rear with the front brake and the body forward, and let the bike slow down to about 20 km/h. Then steer fully and lean the body a little into the turn. The brake keeps the tail up and swings it round; the body to the side holds the lean, and nobody else does that for you. Set the rear wheel down before the bike has stopped. For the 360 give full gas with the body back as it lands, and carry on round in a wheelie. Begun at walking pace it hardly turns. Begun much faster, the rear comes down crossways and throws you off.
+
+A flip starts on the ramp, not in the air. Ride up on the gas with the body forward and throw it back just before the lip: the later and harder, the faster the bike turns, and too early gives nothing. A wheelie up the ramp helps. In the air the body only changes the pace: back folds the rider up and the flip goes faster, forward opens them up and it goes slower. The rear brake slows it a little too. For a frontflip throw the body forward at the lip and pull both brakes in the air. One flip is a matter of practice; two take a perfect throw.
+
+Flat ground takes a drop of about 5 m, or 30 m off a kicker; what the suspension cannot stop goes into the rider's legs, and on the front wheel alone into the arms, which hold less. Longer jumps need a ramp to come down on. A crooked landing is a question of speed: slow ones only shake you, fast ones throw you off.
 
 ## Your own bike and rider
 
@@ -68,6 +72,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Ahead, left:** a container yard to ride through.
 - **Behind you:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in. Beside it, for the way back, a slope to learn stoppies on: up at 35 to 45 km/h, over the round top, then front brake with the body forward. On the 30 m down, marked every 5 m, a stoppie holds about twice as long as on the flat; after three seconds keep the balance to the sides with your body, too.
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
+- **Far right, on the edge of the lot:** the freestyle ramp for flips, steep, with a steep way down behind it. Come in at 55 to 60 km/h on half gas, the way you face at the start.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
 Puddles are slippery: a little more than half the grip, less still at speed, and a locked front wheel is gone at once. A gentle turn with some gas or brake holds there, a steep lean does not. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. Wheels, bike and rider all set rings going on the water. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
@@ -77,9 +82,9 @@ And the stunt park, where the walls are ridden too. Speed presses the bike again
 - **Loop** (right): 12 m high. Come in straight between the yellow lines at 50 km/h or more, stay on the gas and steer gently to the left, for the track moves aside as it goes round.
 - **Corkscrew** (ahead, right): once round its own axis over 44 m. Harder than the loop.
 - **Banked wall** (ahead, right): a half circle, 4.5 m high.
-- **High wall** (straight ahead, on the edge of the lot): a ramp that bends up into a wall of concrete, exactly upright, 64 m wide and 66 m high, with a line at 6, 8 and 10 m, then one every 5 m. Come in straight, shut the gas as you go up, and roll back down: 60 km/h take you 10 m up that way, 70 km/h 14 m. Faster than that you fly beside it, for nothing presses the tyres against an upright wall, and coming down is your problem. Nobody gets over it: flat out it ends at about 50 m.
+- **High wall** (straight ahead, on the edge of the lot): a ramp that bends up into a wall of concrete, exactly upright, 64 m wide and 66 m high, with a line at 6, 8 and 10 m, then one every 5 m. Come in straight, shut the gas as you go up, and roll back down: 60 km/h take you 10 m up that way, 70 km/h 13 m. Faster than that you come down too hard, for nothing presses the tyres against an upright wall. Nobody gets over it: flat out it ends at about 50 m.
 - **Bowl** (ahead, left): 28 by 50 m, 3.3 m deep. Ride it in circles from 25 to 45 km/h.
-- **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 2.4 m deep at the shallow end, where you ride in, and 5 m in the round one, with walls that are almost upright at the edge.
+- **Skate pool** (ahead, far right): a keyhole of 37 by 24 m, 2.4 m deep at the shallow end, where you ride in, and 5 m in the round one, with walls that are almost upright at the edge. Over the deep edge it takes a little gas, or the nose drops too far.
 - **Full pipe** (left): 28 m long. Come in at an angle and it carries you up and round.
 - **The void** (behind you, left): two pits, 24 m across and 40 m deep, with a plank between them. Two ramps hang out over the edge; a third stands in front of it. The middle lane needs about 60 km/h, the narrow one about 45.
 

@@ -89,15 +89,20 @@ export const TUNING = {
   swingCarry: 1.8, // s a wheelie goes on round after half a turn on the front wheel, instead of circling as it leans
   stoppieSteer: 5, barRate: 3.5, hipFlick: 0.5, // on the front wheel: the sideways push of the tire at full stick, m/s², how fast the bars lay it into a new direction, 1/s, which leaves little of it at walking pace, and the turn a full throw of the body gives, rad/s
   pushDown: 5, // past the balance point with the throttle shut, rad/s²
-  airPitch: 3.8, // flip rate at full stick, rad/s
-  airHold: 6, flipHold: 2, // how firmly the rider sets that rate, 1/s, and what is left of it once the bike is turning fast: a flip has to be stopped early
-  flipSpin: 2, flipAngle: 0.6, // a flip has to be stopped before it lands: the spin, rad/s, and the angle, rad, the rider can still catch
-  levelSpin: 2.8, // more spin than that, rad/s, which the two wheels stop when they come down level together
-  rearSpin: 0.2, rearAngle: 1.2, // a backflip may also come down on the rear wheel alone: nose up, rad, plus this many seconds of the spin it has left
-  hardLanding: 13, rearLanding: 17, highLanding: 20, // the hardest landing the suspension can take, m/s: anyhow, on the rear wheel, and on both; beyond that the rider goes down when it is fully compressed
+  lipPull: 4.2, lipPush: 1.8, pullTime: 0.18, // the same on a ramp, thrown back and thrown forward, rad/s, and s in which two thirds of that are gone again: only a throw just before the lip turns the bike in the air
+  lipLegs: 0.35, // share of the kick of a ramp under the rear wheel alone that the rider's legs let through under them
+  fastest: 3.6, // the fastest a throw of the body turns the bike, rad/s: arms are no quicker
+  airLean: 0.3, // in the air the body only turns the bike against itself: how far at full stick, rad. It comes back with the stick
+  tuck: 0.3, stretch: 0.35, // stick with the spin, the rider folds up and it goes faster, stick against it, they open up and it goes slower: by how much of the inertia
+  rearReel: 0.036, frontReel: 0.025, // spin of the bike for each m/s that a wheel gains or loses in the air, rad/s: gas lifts the nose, both brakes drop it
+  airHold: 6, // how firmly the rider steadies the bike in the air, 1/s
+  airTrim: 0.7, // hands off, the rider keeps the nose on the flight path with so much spin at most, rad/s
+  landAhead: 0.2, noseMost: 1.2, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back
+  legs: 7.5, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
+  crooked: 7, twitch: 0.6, // the hardest crooked landing the rider can hold, m/s across the bike, and how much one less hard throws it over, rad/s per m/s
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
-  airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s; after a flip the player has to level it
+  airSettle: 0.8, // hands off, the bike slowly turns to its flight path, 1/s
 };
 
 export const CROWN = 0.07; // tire profile radius
@@ -137,7 +142,7 @@ export function createBike(at = SPAWN) {
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
     wet: 0, deep: 0, plunge: 0, // the wreck, and the ragdoll as well: 0..1 water on it and how deep it lies in a puddle; plunge only grows, by how hard it hits the water, m/s
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, carry: 0, packed: 0, crushed: false, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity },
+    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, carry: 0, packed: 0, slam: 0, pull: 0, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -218,7 +223,8 @@ function substep(bike, T, dt, last) {
   probe(bike, rear, false, T, dt);
   if (bike.crashed) return;
   bike.sim.packed = max(0, bike.sim.packed - dt);
-  if (bike.sim.crushed && bike.sim.packed > 0 && max(front.compression, rear.compression) > 0.99 * SUSPENSION_TRAVEL) return crash(bike, 'hard landing');
+  if (bike.sim.slam > T.legs * (1 - T.stance * abs(inp.weight))) return crash(bike, 'hard landing');
+  bike.sim.slam *= 1 - min(1, dt / T.legTime);
   const any = front.grounded || rear.grounded;
   vel.y -= T.gravity * dt;
   if (any) {
@@ -241,7 +247,7 @@ function substep(bike, T, dt, last) {
     bike.w.copy(way).multiplyScalar(rates.lean + surfaceRoll(bike) / dt).addScaledVector(S, rates.pitch).addScaledVector(n, -rates.turn);
     rotate(bike.quat, bike.w, dt);
   } else {
-    air(bike, T, dt);
+    air(bike, T, riderMove, dt);
   }
 
   // Drag is whatever makes 5th gear run out of push at topSpeed.
@@ -293,9 +299,10 @@ function probe(bike, wheel, isFront, T, dt) {
   if (compression > SUSPENSION_TRAVEL) {
     pos.addScaledVector(cn, (compression - SUSPENSION_TRAVEL) * along);
     compression = SUSPENSION_TRAVEL;
-    if (closing > 0) { // bottomed out: the rest of the impact goes straight into the chassis
+    if (closing > 0) { // bottomed out: the rest of the impact goes straight into the chassis and the rider's legs
       const impulse = closing / (1 + pivot.lengthSq() / PITCH_INERTIA);
       vel.addScaledVector(cn, impulse);
+      bike.sim.slam += impulse * (isFront && !bike.wheels.rear.grounded ? T.arms : 1);
       if (bike.grounded) {
         S.crossVectors(bike.F, cn).normalize();
         bike.rates.pitch += impulse * pivot.dot(S) / PITCH_INERTIA;
@@ -528,7 +535,11 @@ function ground(bike, T, riderMove, bodyMove, dt) {
   bike.steerAngle += (clamp(bars, -T.steerLock, T.steerLock) - bike.steerAngle) * min(1, 15 * dt);
 
   // ---- pitch ----
-  rates.pitch -= T.riderPull * riderMove;
+  // On a ramp the wheels hold what a throw of the body would turn: it stays in the arms for a moment, and turns the bike once it is in the air.
+  const steep = rear.grounded && rear.n.y < 0.97, lip = (front.grounded ? front : rear).n.y < 0.97;
+  if (!lip) rates.pitch -= T.riderPull * riderMove;
+  sim.pull *= 1 - dt / T.pullTime;
+  if (lip) sim.pull -= (riderMove < 0 ? T.lipPull : T.lipPush) * riderMove;
   // Weight forward winds up the front, for a moment. Thrown back out of that, the rider pulls it up for as long as they stay back, the faster the bike the slower.
   // Not in a wheelie or a stoppie, where the player balances with the body, nor on a ramp, where it would speed up a flip.
   sim.wound = rear.grounded && rear.n.y > 0.97 ? max(0, front.grounded ? bike.rider : 0, sim.wound - dt / T.heaveTime) : 0;
@@ -549,7 +560,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
     vel.addScaledVector(rear.n, T.hop * min(1, 2 * sim.cocked) * (1 - smoothstep(flat, T.hopFrom, T.hopTo)));
     sim.cocked = 0;
   }
-  if (rear.grounded) rates.pitch += T.clutchTwist * sim.kick * dt;
+  if (rear.grounded && !steep) rates.pitch += T.clutchTwist * sim.kick * dt;
   const pulls = 1 - inp.clutch * (1 - smoothstep(speed, 0, 1)); // standing still with the clutch in, the throttle lifts nothing
   if (rear.grounded) swing(bike, rear, T.noseLift * pulls * bike.throttle * max(0, -bike.rider) * (1 - smoothstep(pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt);
   if (front.grounded && speed > 0.8) rates.pitch -= T.tailLift * inp.front * max(0, bike.rider) * (1 - smoothstep(-pitch, 0.25, 0.5)) * (1 - smoothstep(speed, 4, 7)) * dt;
@@ -560,7 +571,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
     swing(bike, lead, -(T.balanceAssist * near * tipping(lead, g) + (T.balanceDamping + T.slowDamping * calm) * (0.3 + 0.7 * near) * rates.pitch + (onFront ? T.noseBody : T.bodyPitch) * tilted * bike.rider + T.pushDown * shut * smoothstep(pitch, 0.85, 1.2)) * dt);
     if (onFront) swing(bike, lead, rates.turn ** 2 * front.arm.dot(way) * -front.arm.dot(n) / (PITCH_INERTIA + front.arm.lengthSq()) * dt); // the turn throws the rear wheel out and down
     const over = 2.2 - 0.9 * smoothstep(abs(pitch), 0.7, 1.1); // past the balance point it goes over slowly enough to catch
-    rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? (sim.heaved ? min(over, rise) : over) : 2.2);
+    if (!sim.packed) rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? (sim.heaved ? min(over, rise) : over) : 2.2);
   } else rates.pitch -= T.pitchDamping * rates.pitch * dt;
   bike.scrape = onRear && pitch > 0.9 && scrapeTail(bike, T, v, dt);
   sim.folded = onRear ? clamp(sim.folded + (bike.scrape ? clamp(6 * (bike.throttle - 0.15 - 1.4 * max(0, bike.rider)), -1, 1) : -1) * dt / T.tailFold, 0, 1) : 0;
@@ -638,7 +649,7 @@ function push(bike, wheel, along, across, T, dt) {
   tmp2.copy(wheel.n).multiplyScalar(wheel.N).addScaledVector(wheel.t, along);
   bike.vel.addScaledVector(tmp2, dt).addScaledVector(S, across * dt);
   tmp.copy(wheel.arm).sub(shifted(bike, T)).cross(tmp2);
-  bike.rates.pitch += tmp.dot(S) / PITCH_INERTIA * dt;
+  bike.rates.pitch += tmp.dot(S) / PITCH_INERTIA * dt * (wheel === bike.wheels.rear && !bike.wheels.front.grounded && wheel.n.y < 0.97 ? 1 - T.lipLegs : 1);
 }
 
 function land(bike, T) {
@@ -646,32 +657,32 @@ function land(bike, T) {
   rates.lean = w.dot(way);
   rates.pitch = w.dot(S);
   rates.turn = -w.dot(n);
-  const { airTime } = bike, turned = bike.air?.turned ?? 0, flipped = abs(turned) > FLIPPED;
+  const { airTime } = bike, turned = bike.air?.turned ?? 0;
   bike.airTime = 0;
   bike.sim.wheelSpeed = max(bike.sim.wheelSpeed, 0);
   if (airTime < 0.25) return;
   const impact = max(front.grounded ? front.impact : 0, rear.grounded ? rear.impact : 0);
   tmp.copy(vel).addScaledVector(n, -vel.dot(n));
   bike.sim.packed = T.packTime * smoothstep(impact, T.packFrom, T.packFull);
-  bike.sim.crushed = false;
-  const onRear = rear.grounded && !front.grounded && bike.pitch > 0, caught = onRear && turned > 0 && bike.pitch + T.rearSpin * max(0, rates.pitch) < T.rearAngle;
-  const flat = tmp.length(), ahead = tmp.dot(tmp2.crossVectors(n, S)), twist = flat > 3 ? atan2(tmp.dot(S), front.on || rear.on ? abs(ahead) : ahead) : 0; // down the walls of the stunt park one may come tail first, the way one went up
+  const along = tmp.dot(tmp2.crossVectors(n, S)), drift = tmp.dot(S), fall = 2 * impact * sin(bike.lean), ahead = bike.pitch + T.landAhead * rates.pitch; // drift, fall: what throws it over, the way across a turned bike, and the drop onto a leaned one, which has twice the leverage
   if (bike.U.dot(n) < 0.2) crash(bike, bike.pitch > 0 ? 'under-rotated' : 'over the bars');
-  else if (abs(bike.lean) > 0.55) crash(bike, 'lowside');
-  else if (abs(twist) > 0.55) crash(bike, 'highside');
-  else if (bike.pitch < -0.8) crash(bike, 'over the bars');
-  else if (flipped && !caught && (abs(rates.pitch) > T.flipSpin + T.levelSpin * (1 - smoothstep(abs(bike.pitch + 0.03 * rates.pitch), 0.25, T.flipAngle)) || abs(bike.pitch) > T.flipAngle)) crash(bike, rates.pitch + bike.pitch > 0 ? 'looped out' : 'over the bars');
-  else if (impact > T.highLanding - (T.highLanding - (onRear ? T.rearLanding : T.hardLanding)) * smoothstep(abs(bike.pitch), 0.35, 0.7)) bike.sim.crushed = true;
-  else bike.events.push({ type: 'land', airTime, impact, turned });
+  else if (max(abs(drift), abs(fall)) > T.crooked || abs(bike.lean) > T.tipFall) crash(bike, abs(fall) > abs(drift) ? 'lowside' : 'highside');
+  else if (along < -3 && !front.on && !rear.on) crash(bike, 'highside'); // down the walls of the stunt park one may come tail first, the way one went up
+  else if (impact > T.packFrom && abs(ahead) > T.noseMost) crash(bike, ahead > 0 ? 'looped out' : 'over the bars');
+  else {
+    rates.lean += T.twitch * (drift + fall);
+    bike.events.push({ type: 'land', airTime, impact, turned });
+  }
 }
 
-function air(bike, T, dt) {
-  const { quat, vel, sim } = bike;
+function air(bike, T, riderMove, dt) {
+  const { quat, vel, sim, wheels: { front, rear } } = bike;
   bike.grounded = bike.wheelie = bike.stoppie = bike.scrape = sim.heaved = false;
   sim.wound = sim.heave = 0;
-  if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes
+  if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes, `spin` what it left the ground with, nose up > 0, with the rider in the middle: from here on only the wheels change that
     const ref = quat.clone();
-    bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0 };
+    bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0, spin: 0, trim: 0 };
+    const rate = -bike.air.w.x, thrown = clamp(rate + sim.pull, -T.fastest, T.fastest); bike.air.spin = sim.pull > 0 ? max(rate, thrown) : min(rate, thrown); sim.pull = 0;
   }
   const a = bike.air;
   bike.airTime += dt;
@@ -680,11 +691,13 @@ function air(bike, T, dt) {
   const rightY = -2 * (a.ref.x * a.ref.y + a.ref.z * a.ref.w);
   const upright = upY > 0.25 && abs(F.y) < 0.85;
   const path = clamp(0.6 * atan2(vel.y, max(flat, 3)), -0.45, 0.45);
-  const settle = upright && abs(a.turned) < FLIPPED ? T.airSettle * (path - asin(clamp(F.y, -1, 1))) * (1 - min(1, abs(bike.rider) * 3)) : 0;
-  const pitch = -T.airPitch * bike.rider + 0.5 * bike.throttle - 0.7 * inp.rear + settle;
+  // Hands off, small errors only: what a rider holds with the body and a touch of gas or brake.
+  const level = upright && abs(a.turned) < FLIPPED ? clamp(T.airSettle * (path - asin(clamp(F.y, -1, 1))) - a.spin, -T.airTrim, T.airTrim) * (1 - min(1, abs(bike.rider) * 3)) : 0;
+  const folded = -bike.rider * sign(a.spin) * smoothstep(abs(a.spin), 0.8, 1.6); // > 0: the stick goes with the flip
   const twist = upright && flat > 3 && vel.x * F.x + vel.z * F.z > 0 ? atan2(vel.z * F.x - vel.x * F.z, vel.x * F.x + vel.z * F.z) : 0;
-  const ease = min(1, T.airHold * control * dt), flipping = smoothstep(abs(a.w.x), 1.5, 3) * smoothstep(bike.airTime, 0.3, 0.6); // the turn a ramp gives at take-off is still soaked up
-  a.w.x += (-pitch - a.w.x) * ease * (1 - flipping * (1 - T.flipHold / T.airHold)); // local +X points left, so nose up is negative
+  const ease = min(1, T.airHold * control * dt);
+  a.trim += (level - a.trim) * ease;
+  a.w.x = -(a.spin + a.trim) / (1 - folded * (folded > 0 ? T.tuck : T.stretch)) + T.airLean * riderMove / dt; // local +X points left, so nose up is negative
   a.w.y += (-T.airSettle * twist - a.w.y) * ease;
   a.w.z += ((upright ? T.airSettle * asin(clamp(rightY, -1, 1)) : 0) - a.w.z) * ease;
   a.turned -= a.w.x * dt;
@@ -709,8 +722,9 @@ function air(bike, T, dt) {
   const top = redline(bike.gear, T);
   const spinTo = inp.rear > 0.3 ? 0 : max(sim.wheelSpeed, (sim.wheelSpeed + (top - sim.wheelSpeed) * bike.throttle * (1 - inp.clutch)));
   sim.wheelSpeed += (spinTo - sim.wheelSpeed) * min(1, 6 * dt);
-  bike.wheels.rear.speed = sim.wheelSpeed;
-  if (inp.front > 0.3) bike.wheels.front.speed *= max(0, 1 - 8 * dt);
+  a.spin += T.rearReel * (sim.wheelSpeed - rear.speed);
+  rear.speed = sim.wheelSpeed;
+  if (inp.front > 0.3) { const slower = front.speed * min(1, 8 * dt); front.speed -= slower; a.spin -= T.frontReel * slower; }
   spinWheels(bike, dt);
 }
 

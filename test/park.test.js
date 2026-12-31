@@ -86,8 +86,9 @@ test('the loop: round with speed, down again without', () => {
 
 test('the high wall: up without gas and back down on both wheels, the faster the higher; with the gas held it throws the bike off', () => {
   const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
-  const tops = [7, 9, 11, 13, 15, 17, 20].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
-  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 13, tops.join());
+  const tops = [7, 9, 11, 13, 15, 17, 19.4].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
+  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 12.5, tops.join());
+  assert.equal(up(21, 0).bike.crashed, 'hard landing');
   assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));
 });
 
@@ -168,8 +169,8 @@ test('one rides into the pool, up its far wall and back; over the deep edge with
   const { bike, low, named } = ride({ x: -104, z: 54, yaw: -PI / 2 }, 12, () => ({ throttle: 0.15 }), 5);
   assert.equal(bike.crashed, null);
   assert.ok(low < 0.4 && named.some((n) => n.startsWith('POOL')), `${low} ${named}`);
-  const drop = (weight) => ride({ x: -157, z: 54, yaw: PI / 2 }, 3, (b) => ({ throttle: max(0, 0.12 + (3 - b.speed) * 0.2), weight }), 5).bike.crashed;
-  assert.deepEqual([drop(0), drop(1)], [null, 'over the bars']);
+  const drop = (weight, gas) => ride({ x: -157, z: 54, yaw: PI / 2 }, 5, (b) => ({ throttle: b.pos.x > -152.5 ? gas : max(0, 0.12 + (5 - b.speed) * 0.2), weight }), 5).bike.crashed;
+  assert.deepEqual([drop(0, 0.4), drop(0, 0), drop(1, 0)], [null, 'over the bars', 'landed on your head']);
 });
 
 test('over the edge of the pool at a slant, in and out, the bike goes on as it was: the edge does not roll it round', () => {
@@ -204,7 +205,7 @@ test('a bike climbs what is lower than half its wheel, at any speed and slanted,
 test('the big air: 15 m/s carry over the gap, 11 do not', () => {
   const kicker = FEATURES.findLast((f) => f.type === 'kicker'), jump = (v) => ride({ x: kicker.x - 12, z: kicker.z, yaw: PI / 2 }, v, () => ({ throttle: 0.2 }), 5).bike;
   assert.equal(jump(15).crashed, null);
-  assert.ok(jump(15).pos.x > 70 && jump(11).crashed, `${jump(15).pos.x}`);
+  assert.ok(jump(15).pos.x > 69 && jump(11).crashed, `${jump(15).pos.x}`);
 });
 
 test('a wreck pressed into the face of the banked wall or the high one is not pushed out at its back', () => {

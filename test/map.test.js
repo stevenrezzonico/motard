@@ -9,7 +9,7 @@ const map = (more = {}) => ({ format: 'motard-map', version: 1, name: 'Test', st
 test('the map of the game is a file like any other, written the way the game writes them', () => {
   for (const name of readdirSync(new URL('../maps/', import.meta.url))) { const file = readFileSync(new URL(`../maps/${name}`, import.meta.url), 'utf8').replace(/\r/g, ''); readMap(file); assert.equal(writeMap(JSON.parse(file)), file, name); }
   const { ramps, holes, objects } = readMap(text);
-  assert.deepEqual([ramps.length, holes.length, objects.filter((o) => o.type === 'container').length], [31, 4, 24]);
+  assert.deepEqual([ramps.length, holes.length, objects.filter((o) => o.type === 'container').length], [33, 4, 24]);
 });
 
 test('a map with nothing on it is one', () => {

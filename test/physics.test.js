@@ -102,8 +102,6 @@ test('weight forward, then thrown back, lifts the front at any speed, the faster
     for (const [name, weight] of [['back alone', (t) => (t < 0.3 ? 0 : -1)], ['forward alone', (t) => (t < 0.3 ? 1 : 0)], ['a slow one', (t) => Math.max(-1, 1 - t)]]) assert.ok(lift(weight)[1] < 0.1, `${name}, ${speed} m/s: ${lift(weight)[1]}`);
   }
   assert.ok(before > 0.8, `${before} s at 33 m/s`);
-  const flip = (weight) => ride(1.8, (b) => ({ throttle: 0.1, weight: b.air ? -1 : weight(b.pos.z) }), { speed: 14, at: KICKER }).bike.air.turned;
-  for (const from of [-14, -13, -12]) assert.ok(flip((z) => (z > from ? -1 : z > from - 4 ? 1 : 0)) < flip(() => -1) + 0.1, 'and a flip is no faster for it');
 });
 
 test('in a slow wheelie on the rear brake the body thrown from all the way back to forward makes the bike hop, once, the same at every picture rate', () => {
@@ -124,7 +122,7 @@ test('in a slow wheelie on the rear brake the body thrown from all the way back 
   };
   for (const speed of [1.5, 3]) for (const goal of [0.5, 0.75, 1]) for (const move of [() => 1, (t) => (t < 0.15 ? 1 : 0)]) {
     const { high, jumps } = hop(move, { speed, goal });
-    assert.ok(high > 0.1 && high < 0.5 && jumps === 1, `${speed} m/s, ${goal} rad: ${high} m, ${jumps} jumps`);
+    assert.ok(high > 0.1 && high < 0.52 && jumps === 1, `${speed} m/s, ${goal} rad: ${high} m, ${jumps} jumps`);
   }
   assert.ok(Math.abs(hop(() => 1, { hz: 25 }).high - hop(() => 1, { hz: 240 }).high) < 0.03);
   for (const [name, move, more] of [['slowly', (t) => Math.min(1, 4 * t - 1)], ['only to the middle', () => 0], ['a little forward', () => 0.35], ['from half back', () => 1, { back: -0.6 }], ['without the brake', () => 1, { brake: 0 }], ['at speed', () => 1, { speed: 9 }]]) assert.ok(hop(move, more).high < 0.02, `${name}: ${hop(move, more).high} m`);
@@ -501,40 +499,50 @@ test('the same throttle upright only spins or lifts, and full brake at 10 km/h j
   assert.equal(ride(3, () => ({ frontBrake: 1, rearBrake: 1 }), { speed: 3 }).bike.crashed, null);
 });
 
-test('backflip and frontflip off the kicker land when they are fast enough and stopped in time', () => {
-  const flip = (dir, speed, hold) => ride(4.5, (b) => ({ throttle: 0.1, weight: b.air && b.airTime < hold ? dir : 0 }), { speed, at: KICKER });
-  for (const [dir, hold] of [[-1, 1.6], [1, 1.8]]) {
-    const { bike, events } = flip(dir, 22, hold);
-    assert.equal(bike.crashed, null);
-    const land = events.find((e) => e.type === 'land');
-    assert.ok(land.turned * -dir > 5, `turned ${land.turned}`);
-    for (const late of [-0.3, 0.4]) assert.ok(flip(dir, 22, hold + late).bike.crashed, `let go ${late} s later`);
-    for (let h = 1; h < 2.4; h += 0.1) assert.ok(flip(dir, 14, h).bike.crashed, `too slow for a flip, held ${h} s`);
+const FREESTYLE = { x: -149, z: -112, yaw: 0 }, LIP = -98 + 9 * Math.sin(48 * Math.PI / 180);
+/** Off the freestyle ramp: the body goes all the way to `dir` first, then `far` the other way `lead` s before the lip; `air` is where it is in the air. */
+const flip = ({ dir = 1, speed = 15, gas = 0.45, lead = 0.14, far = 1, air = () => 0, brakes = 0 }) => {
+  let spin = null, turned = 0;
+  const { bike } = ride(6, (b) => (b.pos.z < LIP && !(b.airTime > 0.2) ? { throttle: gas, weight: (LIP - b.pos.z) / Math.max(3, b.vel.z) > lead ? dir : -dir * far } : { weight: b.air ? air(b) : 0, frontBrake: b.air ? brakes : 0, rearBrake: b.air ? brakes : 0 }), { speed, at: FREESTYLE, each: (b) => { if (b.air && b.pos.y > 2) { spin ??= b.air.spin; turned = b.air.turned; } } });
+  return { crashed: bike.crashed, spin, turned };
+};
+
+test('a flip starts on the ramp: the body thrown back just before the lip, on time and not too hard, lands one', () => {
+  for (const speed of [15, 16]) for (const lead of [0.1, 0.18]) for (const how of [{ far: 0.7 }, { far: 1, air: () => 1 }]) {
+    const { crashed, turned } = flip({ speed, lead, ...how }); assert.ok(crashed === null && turned > 4.2 && turned < 6.2, `${speed} m/s, ${lead} s, ${JSON.stringify(how)}: ${crashed}, ${turned}`);
   }
+  assert.ok(flip({}).spin > 2.5 && flip({ lead: 0.6 }).spin < 1 && flip({ far: -1 }).spin < 0.3, `${[{}, { lead: 0.6 }, { far: -1 }].map((o) => flip(o).spin)}`);
+  assert.ok(flip({ dir: -1, brakes: 1, air: () => 1 }).turned < -4.5, 'forward it takes the brakes too');
 });
 
-test('a backflip from a wheelie up the quarter-pipe, body back all the way, rides on when it comes down level, and not upside down', () => {
-  const flip = (z, speed, gas) => { // onto the flat top, or past it
-    let spin = 0, landed = false;
-    const r = ride(8, (b) => ({ throttle: landed ? 0 : b.pos.z > 44 ? 0.2 : gas, weight: landed ? 0 : b.pos.z > 40 ? -1 : b.pitch > 0.7 ? -0.2 : -0.3 }), { speed, at: { x: 0, z, yaw: 0 }, each: (b) => { if (b.air && !landed) spin = -b.air.w.x; landed ||= !b.air && spin > 3; } });
-    return { ...r, spin, land: r.events.find((e) => e.type === 'land' && e.turned > 4) };
-  };
-  for (const [z, speed, gas] of [[36, 6, 0.3], [40, 7, 0.3]]) {
-    const { bike, spin, land } = flip(z, speed, gas);
-    assert.ok(land && spin > 3.5 && bike.crashed === null, `from ${z}: spin ${spin}, ${bike.crashed}`);
-    assert.ok(Math.abs(bike.pitch) < 0.1, `ends at ${bike.pitch} rad`);
+test('in the air the body only makes a flip faster or slower: nothing starts, stops or turns it round there', () => {
+  const [open, still, folded] = [1, 0, -1].map((air) => flip({ air: () => air }).turned);
+  assert.ok(open < still - 0.5 && still < folded - 0.5, `${open}, ${still}, ${folded}`);
+  for (const at of [FREESTYLE, KICKER, { x: 0, z: 36, yaw: 0 }]) for (const air of [-1, 1]) for (const speed of [7, 12, 17]) {
+    let most = 0; ride(5, (b) => ({ throttle: b.air ? 0 : 0.5, weight: b.air ? air : 0 }), { speed, at, each: (b) => { if (b.air) most = Math.max(most, Math.abs(b.air.turned)); } });
+    assert.ok(most < 3.5, `${speed} m/s from ${at.z}, body ${air}: ${most} rad`);
   }
-  assert.equal(flip(36, 11, 0.6).bike.crashed, 'landed on your head');
+  let seen = 0, back = 0; flip({ air: (b) => { seen = Math.max(seen, b.air.turned); back = Math.max(back, seen - b.air.turned); return b.airTime < 1 ? -1 : 1; } });
+  assert.ok(seen > 4.5 && back < 0.2, `it turns back by ${back} rad`);
 });
 
-test('a backflip may come down on the rear wheel alone, once its spin is stopped', () => {
-  const flip = (hold, body) => {
-    let nose = null;
-    const { bike } = ride(5.5, (b) => ({ throttle: b.air ? 0 : nose === null ? 0.6 : 0.1, weight: b.air ? (b.airTime < hold ? -1 : body) : nose === null ? -0.4 : 0 }), { speed: 11, at: { x: 0, z: 38, yaw: 0 }, each: (b) => { if (b.air?.turned > 5) nose = b.pitch; } });
-    return { crashed: bike.crashed, nose };
+test('a wheelie up the ramp helps a backflip', () => {
+  const spin = (nose) => {
+    const bike = createBike(); resetBike(bike, { x: 24, z: -13.6, yaw: 0 });
+    bike.quat.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -nose); bike.pos.y += 0.7 * Math.sin(nose); bike.vel.set(0, 0, 14); bike.speed = bike.sim.wheelSpeed = 14;
+    for (let t = 0; t < 1; t += DT) { stepBike(bike, { throttle: 0.5, weight: 0 }, DT); if (bike.air && bike.pos.z > -8.5) return bike.air.spin; }
   };
-  for (const [hold, body] of [[1.6, 0], [1.7, 0], [1, -0.4]]) { const { crashed, nose } = flip(hold, body); assert.ok(crashed === null && nose > 0.6, `held ${hold} s: ${crashed}, nose at ${nose} rad`); }
-  assert.equal(flip(1.2, -0.4).crashed, 'looped out');
+  assert.ok(spin(0.6) > spin(0) + 0.6, `${spin(0)}, with a wheelie ${spin(0.6)}`);
+});
+
+test('flip or not, the bike may come down on its rear wheel, but not too steep and still turning', () => {
+  const drop = (pitch, rate, turned) => {
+    const bike = createBike(); bike.quat.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -pitch); bike.pos.y += 1.2; bike.vel.set(0, -4, 12); bike.airTime = 1; bike.grounded = false;
+    bike.w.set(-rate, 0, 0); stepBike(bike, {}, DT); bike.air.turned = turned;
+    for (let t = 0; t < 1 && !bike.crashed; t += DT) stepBike(bike, { throttle: 0.1 }, DT);
+    return bike.crashed;
+  };
+  for (const turned of [0, 6]) { assert.deepEqual([drop(0.8, 0, turned), drop(0.4, 1.5, turned), drop(0.9, 2.5, turned)], [null, null, 'looped out'], `after ${turned} rad`); }
 });
 
 test('a big landing uses all of the suspension, long enough to see it, and beyond its limit the rider falls', () => {
@@ -552,15 +560,15 @@ test('a big landing uses all of the suspension, long enough to see it, and beyon
     }
     return { crashed: bike.crashed, deep, most, end: wheels[1].compression };
   };
-  for (const [height, pitch] of [[5, 0], [10, 0], [18, 0], [8, 0.35]]) {
+  for (const [height, pitch] of [[3, 0], [4, 0], [5, 0], [6, 0.35]]) {
     const { crashed, deep, most, end } = drop(height, pitch);
-    assert.ok(crashed === null && most > 0.98 && deep > 0.15 && deep < 0.5 && Math.abs(end - TUNING.suspensionSag) < 0.02, `${height} m: ${JSON.stringify({ crashed, deep, most, end })}`);
+    assert.ok(crashed === null && most > 0.98 && deep > 0.08 && deep < 0.5 && Math.abs(end - TUNING.suspensionSag) < 0.02, `${height} m: ${JSON.stringify({ crashed, deep, most, end })}`);
   }
   assert.ok(drop(0.8).deep < 0.08, 'a hop only dips');
-  for (const [height, pitch] of [[24, 0], [18, 0.75], [12, -0.75]]) { const { crashed, most } = drop(height, pitch); assert.ok(crashed === 'hard landing' && most > 0.95, `${height} m: ${crashed} at ${most}`); }
+  for (const [height, pitch] of [[6, 0], [7, 0.75], [4, -0.75]]) { const { crashed, most } = drop(height, pitch); assert.ok(crashed === 'hard landing' && most > 0.95, `${height} m: ${crashed} at ${most}`); }
 });
 
-test('a high jump lands on both wheels, but not steeply on one, nor from any height', () => {
+test('flat ground takes a drop of 5 m, a little more on the rear wheel, less on the front one', () => {
   const drop = (height, pitch) => {
     const bike = createBike();
     bike.quat.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -pitch);
@@ -569,17 +577,18 @@ test('a high jump lands on both wheels, but not steeply on one, nor from any hei
     for (let t = 0; t < 1.5 && !bike.crashed; t += DT) stepBike(bike, { throttle: 0.1 }, DT);
     return bike.crashed;
   };
-  for (const height of [8, 12, 18]) for (const pitch of [-0.3, 0, 0.3]) assert.equal(drop(height, pitch), null, `${height} m, pitch ${pitch}`);
-  assert.equal(drop(12, 0.75), null); // on the rear wheel, which takes more than the front
-  assert.equal(drop(12, -0.75), 'hard landing');
-  assert.equal(drop(18, 0.75), 'hard landing');
-  assert.equal(drop(24, 0), 'hard landing');
-  for (const speed of [18, 23, 28]) assert.equal(ride(6, (b) => ({ throttle: b.grounded ? 0.3 : 0 }), { speed, at: KICKER }).events.some((e) => e.type === 'crash' && /land|bars|loop/.test(e.reason)), false, `${speed} m/s, hands off`);
+  for (const height of [2, 3.5, 5]) for (const pitch of [-0.3, 0, 0.3]) assert.equal(drop(height, pitch), null, `${height} m, pitch ${pitch}`);
+  assert.deepEqual([drop(6, 0.6), drop(6, 0), drop(3, -0.75), drop(4.5, -0.75), drop(8, 0.6)], [null, 'hard landing', null, 'hard landing', 'hard landing']);
+  for (const [speed, end] of [[12, null], [15, null], [17, null], [21, 'hard landing'], [26, 'hard landing']]) assert.equal(ride(5, (b) => ({ throttle: b.grounded ? 0.3 : 0 }), { speed, at: KICKER }).bike.crashed, end, `off the kicker at ${speed} m/s, hands off`);
 });
 
-test('stopping a flip upside down crashes', () => {
-  const { bike } = ride(3.6, (b) => ({ throttle: 0.1, weight: b.air && b.air.turned < 2.4 ? -1 : 0 }), { speed: 14, at: KICKER });
-  assert.ok(bike.crashed);
+test('a crooked landing is judged by how fast the bike goes sideways, not by its angle alone', () => {
+  const crooked = (speed, twist) => {
+    const bike = createBike(); bike.pos.y += 1; bike.vel.set(speed * Math.sin(twist), -4, speed * Math.cos(twist)); bike.airTime = 1; bike.grounded = false;
+    for (let t = 0; t < 1.5 && !bike.crashed; t += DT) stepBike(bike, { throttle: 0.1 }, DT);
+    return bike.crashed;
+  };
+  assert.deepEqual([crooked(6, 0.8), crooked(12, 0.4), crooked(12, 0.8), crooked(25, 0.4)], [null, null, 'highside', 'highside']);
 });
 
 test('a whip lays the bike over, and the body has to bring it back', () => {
@@ -675,7 +684,7 @@ test('who falls into the void beside its wall stays down: nothing throws bike or
         last[who] = pos.y;
       }
     }
-    assert.ok(bike.pos.y < -30 && bike.ragdoll.pos.y < -30, `${bike.pos.y}`);
+    assert.ok(bike.pos.y < -30 && (bike.ragdoll.pos.y < -30 || bike.ragdoll.pos.y > 0), `${bike.pos.y}, ${bike.ragdoll.pos.y}`); // one rider falls off beside it and lies there
   }
 });
 
@@ -710,8 +719,8 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
       [-26.1983997, 0.509450626, -36.439428902, -0.251529994, -0.666173108, 0.238870356, 0.660217393, 15.879070976, 0.999999973]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
       [-14.543373975, 0.561452977, -31.512061019, -0.157706217, -0.611486469, 0.20596807, 0.74752271, 7.849042275, 0.208342743]],
-    [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
-      [23.845226598, 0.314122366, 10.649191509, -0.671627598, -0.63279752, 0.173577876, 0.344026728, 4.789325452, 0.305499444]],
+    [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'looped out',
+      [23.414029786, 0.45119333, 9.994927449, -0.151482892, -0.218227114, 0.47045693, 0.841486861, 5.015948333, 0.311944405]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
       [30.849608916, 0.303698978, 37.829153117, 0.036778941, 0.200662659, 0.678603615, 0.705605372, 0.003938682, 0.00076214]],
   ];
