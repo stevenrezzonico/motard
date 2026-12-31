@@ -283,8 +283,21 @@ test('leaned over: too much brake, or chopping a fast slide, crashes; a steady h
   assert.equal(corner(() => ({})).bike.crashed, null);
   assert.equal(corner(() => ({ frontBrake: 0.25 })).bike.crashed, null);
   assert.equal(corner(() => ({ frontBrake: 1, throttle: 0 })).bike.crashed, 'lowside');
-  let chopped = false;
-  assert.equal(corner((b) => { chopped ||= b.loose > 0.75; return { throttle: chopped ? 0 : 1 }; }, 21).bike.crashed, 'highside');
+  // Shut the gas in a fast slide and the gripping rear stands the bike up: gas again, or easing it off, stops that; doing nothing throws the rider.
+  const chop = (speed, gas) => { let cut = null; const { bike, t } = ride(5, (b, now) => { b.pos.set(0, b.pos.y, -30); if (now > 1.2 && Math.abs(b.slide) > 0.55) cut ??= now; return { steer: 1, throttle: cut === null ? (now > 1.2 ? 0.8 : 0.3) : gas(now - cut) }; }, { speed }); return { end: bike.crashed, after: t - cut, cut }; };
+  const shut = chop(22, () => 0);
+  assert.ok(shut.end === 'highside' && shut.after > 0.18 && shut.after < 0.6, `${shut.end} after ${shut.after} s`);
+  for (const [name, gas] of Object.entries({ 'gas again': (s) => (s < 0.15 ? 0 : 0.6), 'eased off': (s) => Math.max(0, 0.7 - s) })) assert.equal(chop(22, gas).end, null, name);
+  assert.equal(chop(13, () => 0).end, null, 'at 45 km/h it only straightens');
+});
+
+test('a tire near its limit says so before it lets go', () => {
+  for (const brake of [0.55, 0.7]) {
+    let sang = null, slid = null; ride(3, (b, t) => { b.pos.set(0, b.pos.y, -30); if (b.wheels.front.near > 0.3) sang ??= t; if (b.tuck > 0.05) slid ??= t; return { steer: 1, throttle: 0.2, frontBrake: Math.max(0, Math.min(brake, t - 1.2)) }; }, { speed: 14 });
+    assert.ok(sang !== null && (slid === null || slid > sang + 0.05), `brake ${brake}: heard at ${sang}, slides at ${slid}`);
+  }
+  const calm = ride(2, () => ({ steer: 0.4, throttle: 0.3 }), { speed: 12, at: { x: 0, z: -110, yaw: 0 } }).bike.wheels;
+  assert.deepEqual([calm.front.near, calm.rear.near], [0, 0], 'a gentle turn is silent');
 });
 
 test('the rear brake in a turn slides the bike to a steady angle, and only leaned far over at speed does it go down', () => {

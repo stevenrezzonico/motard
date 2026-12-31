@@ -40,6 +40,10 @@ test('tyres howl when they slide on the ground, and only then', () => {
   assert.ok(soundOf(b, 0).skid > 0.7);
   b.wheels.rear.grounded = false;
   assert.equal(soundOf(b, 0).skid, 0);
+  Object.assign(b.wheels.front, { near: 1 });
+  assert.ok(soundOf(b, 0).skid > 0.1 && soundOf(b, 0).skid < 0.3, 'softly, just before one lets go');
+  Object.assign(b.wheels.front, { wet: 1, slip: 1 });
+  assert.ok(soundOf(b, 0).skid === 0 && soundOf(b, 0).wash > 0.5, 'and a wet one hisses');
 });
 
 test('a wreck scrapes along the ground, not while it falls into the void; the wind goes by the whole speed', () => {

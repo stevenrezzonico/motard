@@ -14,8 +14,10 @@ export function soundOf(bike, clock, gear = bike.gear) {
   const cut = sim.shift > 0 || (rpm > 0.985 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
   const earth = min(1, max(front.soil + front.turf, rear.soil + rear.turf)); // dirt and grass do not squeal: they rumble and hiss
-  const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * (1 - wheel.soil - wheel.turf) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
-  const wash = (wheel) => wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16); // the water it throws
+  // A tire near its limit sings before it lets go. Wet, it hisses.
+  const slides = (wheel) => (wheel.grounded && !crashed ? max(wheel.slip, 0.2 * wheel.near) * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
+  const skid = (wheel) => (1 - wheel.wet) * (1 - wheel.soil - wheel.turf) * slides(wheel);
+  const wash = (wheel) => max(wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16), 0.7 * wheel.wet * slides(wheel)); // the water it throws, or slides on
   const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && contact(pos.x, pos.y, pos.z, under).d < 1.2;
   return {
     engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
