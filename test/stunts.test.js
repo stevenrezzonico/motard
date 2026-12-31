@@ -21,6 +21,11 @@ test('backflip: counted once landed', () => {
   assert.deepEqual(updateStunts(s, bike(), [{ type: 'land' }], 0.05), { name: 'BACKFLIP', detail: 'landed', kind: 'done' });
 });
 
+test('two flips count as two, also with the slopes and a landing on the rear wheel taking half a turn; one stays one', () => {
+  const landed = (turned) => { const s = createStunts(); run(s, bike({ grounded: false, air: { turned, whipMax: 0 }, airTime: 2.3 }), 0.2); return updateStunts(s, bike(), [{ type: 'land' }], 0.05).name; };
+  assert.deepEqual([10, 11.4, -11.4, 3.6, 5.6, 8, -8.5, 1.5].map(landed), ['BACKFLIP x2', 'BACKFLIP x2', 'FRONTFLIP x2', 'BACKFLIP', 'BACKFLIP', 'BACKFLIP', 'FRONTFLIP', 'AIR']);
+});
+
 test('crash and grip warnings', () => {
   assert.equal(run(createStunts(), bike({ crashed: 'highside' }), 0.1).name, 'HIGHSIDE');
   assert.equal(run(createStunts(), bike({ tuck: 0.3 }), 0.1).name, 'FRONT SLIDE');

@@ -15,10 +15,11 @@ function finish(s, name, detail) {
   s.doneTime = SHOW_DONE;
 }
 
-const flips = (turned) => Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI)); // take-off and landing slopes eat part of a turn
-function airStunt({ turned, whip, over, half }, time) {
-  if (over) { const [name, detail] = airStunt({ turned, whip, half }, time) ?? ['AIR', seconds(time)]; return [name === 'AIR' ? 'VOID JUMP' : `${name} OVER THE VOID`, detail]; }
-  const n = flips(turned), flip = turned > 0 ? 'BACKFLIP' : 'FRONTFLIP';
+/** Whole flips. Take-off and landing slopes eat part of a turn, and a landing on the rear wheel another: who has landed on the wheels was the right way up, so there the nearest number counts. */
+const flips = (turned, landed) => landed ? Math.round(Math.abs(turned) / (2 * Math.PI)) : Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI));
+function airStunt({ turned, whip, over, half }, time, landed) {
+  if (over) { const [name, detail] = airStunt({ turned, whip, half }, time, landed) ?? ['AIR', seconds(time)]; return [name === 'AIR' ? 'VOID JUMP' : `${name} OVER THE VOID`, detail]; }
+  const n = flips(turned, landed), flip = turned > 0 ? 'BACKFLIP' : 'FRONTFLIP';
   if (n > 0) return [n > 1 ? `${flip} x${n}` : flip, seconds(time)];
   if (Math.abs(turned) > 1.9) return [flip, `${Math.round(Math.abs(turned) * DEG)}°`];
   if (half > 1.9) return ['WALL 180', `${Math.round(half * DEG)}°`];
@@ -87,7 +88,7 @@ export function updateStunts(s, bike, events, dt) {
   const half = halfTurn(s, bike);
   if (bike.air) s.air = { half, turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };
   if (s.air && events.some((e) => e.type === 'land')) {
-    const landed = airStunt(s.air, s.air.time);
+    const landed = airStunt(s.air, s.air.time, true);
     if (landed) finish(s, landed[0], 'landed');
   }
   if (bike.grounded) s.air = null;

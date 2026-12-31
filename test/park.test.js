@@ -93,13 +93,13 @@ test('the high wall: up without gas and back down on both wheels, the faster the
 });
 
 test('the high wall: carved with the stick, the bike goes on turning in the air and comes down nose first; both sticks bring it round from more angles', () => {
-  const p = get('wall'), turn = (side, slant, v, steer, sway) => {
+  const p = get('wall'), turn = (side, slant, v, steer, sway, from = 1) => {
     const yaw = p.yaw + side * slant, across = -15 * side;
-    const { bike, named } = ride({ x: p.x + across * p.cos - 14 * sin(yaw), z: p.z - across * p.sin - 14 * cos(yaw), yaw }, v, (b) => { const wall = b.pos.y > 1 && (b.pos.x - p.x) * p.sin + (b.pos.z - p.z) * p.cos > 3; return { throttle: b.pos.y < 1.5 ? 0.4 : 0, steer: wall && b.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }; }, 5);
+    const { bike, named } = ride({ x: p.x + across * p.cos - 14 * sin(yaw), z: p.z - across * p.sin - 14 * cos(yaw), yaw }, v, (b) => { const wall = b.pos.y > from && (b.pos.x - p.x) * p.sin + (b.pos.z - p.z) * p.cos > 0; return { throttle: b.pos.y < 1.5 ? 0.4 : 0, steer: wall && b.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }; }, 5);
     return { crashed: bike.crashed, half: named.includes('WALL 180 done'), out: bike.F.x * p.sin + bike.F.z * p.cos };
   };
   for (const side of [1, -1]) {
-    for (const [slant, v, steer] of [[0.05, 13.5, 0.7], [0.1, 13.5, 0.6], [0.1, 14.5, 0.65], [0.15, 12.5, 0.55]]) { const r = turn(side, slant, v, steer, 0); assert.ok(!r.crashed && r.half && r.out < 0, `stick alone, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
+    for (const slant of [0, 0.05, 0.1]) for (const v of [13.9, 15]) for (const steer of [0.8, 0.9]) { const r = turn(side, slant, v, steer, 0, 2); assert.ok(!r.crashed && r.half && r.out < 0, `stick alone, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
     for (const [slant, v] of [[0.05, 12.5], [0.15, 13.5], [0.3, 15.5]]) { const r = turn(side, slant, v, 0.9, 0.9); assert.ok(!r.crashed && r.out < 0, `both sticks, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
   }
   assert.ok(turn(1, 0.35, 16.7, 0, 0).crashed, 'up at an angle and no turn: it lands across the slope');

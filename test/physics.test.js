@@ -515,6 +515,23 @@ test('a flip starts on the ramp: the body thrown back just before the lip, on ti
   assert.ok(flip({ dir: -1, brakes: 1, air: () => 1 }).turned < -4.5, 'forward it takes the brakes too');
 });
 
+test('two backflips take the right gas, a hard throw on time and the body kept back; three are never in it', () => {
+  const two = (how) => { const { crashed, turned } = flip({ speed: 14, gas: 0.6, air: () => -1, ...how }); return !crashed && turned > 9.5; };
+  assert.deepEqual([0.06, 0.13, 0.16, 0.25].map((lead) => two({ lead })), [false, true, true, false]);
+  assert.ok(!two({ air: () => 0 }) && !two({ far: 0.5 }) && !two({ gas: 0.3 }));
+  for (const speed of [15, 18, 22]) for (const gas of [0.6, 1]) for (const lead of [0.1, 0.16]) { const { crashed, turned } = flip({ speed, gas, lead, air: () => -1 }); assert.ok(crashed || turned < 13, `${speed} m/s, gas ${gas}: ${turned} rad`); }
+});
+
+test('a quarter-pipe is ridden like a real slope: its bend presses the tyres on, so the stick turns the bike and it does not slide off', () => {
+  const up = (steer) => { // slanted up the one by the lane of the kickers
+    let most = 0, turned = 0; const yaw = 0.6, { bike } = ride(2.5, (b) => ({ steer: b.pos.y > 0.9 ? steer : 0 }), { speed: 11, at: { x: -3.5 - 3 * Math.sin(yaw), z: 50 - 3 * Math.cos(yaw), yaw }, each: (b) => { most = Math.max(most, b.sim.load / 9.81); if (b.grounded) turned += b.rates.turn * DT; } });
+    return { crashed: bike.crashed, most, turned };
+  };
+  const [left, none, right] = [-0.3, 0, 0.3].map(up);
+  assert.ok([left, none, right].every(({ crashed, most }) => !crashed && most > 1.8), JSON.stringify([left, none, right]));
+  assert.ok(left.turned < none.turned - 0.35 && right.turned > none.turned + 0.35, `${left.turned}, ${none.turned}, ${right.turned}`);
+});
+
 test('in the air the body only makes a flip faster or slower: nothing starts, stops or turns it round there', () => {
   const [open, still, folded] = [1, 0, -1].map((air) => flip({ air: () => air }).turned);
   assert.ok(open < still - 0.5 && still < folded - 0.5, `${open}, ${still}, ${folded}`);
