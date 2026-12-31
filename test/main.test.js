@@ -10,7 +10,7 @@ const answers = { getParameter: 8, getProgramParameter: true, getActiveUniform: 
 const pretend = (own) => new Proxy(own, { get: (o, n) => (n in o ? o[n] : /^[A-Z]/.test(n) ? n : () => (n === 'getExtension' ? pretend({}) : answers[n] ?? {})) });
 function page(stored = {}, change = () => {}) {
   const heard = {}, frames = [], els = {}, errors = [];
-  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
+  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1, 2].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
   const window = { console: { ...console, error: (e) => errors.push(e) }, setTimeout, clearTimeout, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 700, screen: { width: 1200, height: 700 }, performance, navigator: { getGamepads: () => [] },
     document: { hidden: false, getElementById: (id) => (ids.has(id) ? els[id] ??= el() : null), createElement: el, addEventListener() {} }, addEventListener: (t, f) => { (heard[t] ??= []).push(f); }, requestAnimationFrame: (f) => frames.push(f), localStorage: { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; }, removeItem(key) { delete stored[key]; } }, location: { reload() { window.reloads++; } }, reloads: 0 };
   window.window = window; change(window);
@@ -66,6 +66,15 @@ test("the player's map is built and named; one that cannot be used is not, and t
   stored = { [KEY]: text }; ({ window } = page(stored, (w) => { w.document.createElement = () => { throw new Error('too much'); }; }));
   for (let i = 0; i < 300 && !window.reloads; i++) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual([window.reloads, stored[TRIED], stored[KEY] === text], [1, 'too much', true], 'a start that fails goes back to the original map');
+});
+
+test('laps are timed on the circuit, not in the pause menu, and the playground shows no clock', async () => {
+  const lot = page(); await lot.ready(); lot.run(5); assert.ok(!lot.els.lap.className?.includes('on'));
+  const { window, els, errors, ready, key, run } = page({ 'motard-map': 'circuit' }), shows = () => els.lap.children[0].textContent;
+  await ready(); run(5); assert.deepEqual([els.lap.className, shows()], ['hud on', '0:00.0']);
+  key('KeyW'); run(200); const { time } = window.__game.laps; assert.ok(time > 1 && time < 3.3 && shows() === `0:0${time.toFixed(1)}`, `${time} ${shows()}`);
+  key('Escape'); run(100); assert.ok(els.menu.open && window.__game.laps.time - time < 0.1);
+  assert.deepEqual(errors, []);
 });
 
 test('the built page saves its map to the letter', async () => {

@@ -51,6 +51,8 @@ One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round o
 - The tyres carry dirt on to the asphalt: the first metres after it are slippery.
 - **Jumps** like about 50 km/h, the bumps 40, with the body a little forward.
 
+The clock starts at the chequered line. Top right you see the lap you are on, the last one with its gap to the best, and the best, which the browser remembers. A short cut makes the lap not count; going wide, jumping or crashing does not, but the clock runs on until you are back. **B** twice goes to the start for a new lap. The small track of the playground has the same clock.
+
 ## The playground
 
 You start in the middle, with the first ramps, the slalom and a skid pad. To the right of the start lies a row of logs, kerbs, sleepers and tyres, all lower than half a wheel: ride over them at any speed, with some gas. Seen from the start:
@@ -87,7 +89,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, controls |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |

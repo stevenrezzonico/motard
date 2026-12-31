@@ -5,6 +5,7 @@ import { bare, createCones, walls, SPAWN } from './world.js';
 import { cover, land, rise } from './terrain.js';
 import { createInput } from './input.js';
 import { createStunts, updateStunts } from './stunts.js';
+import { clock, createLaps, gapText } from './laps.js';
 import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
 import { createMenu } from './menu.js';
@@ -33,8 +34,8 @@ function createHud() {
   const arc = (from, to, r) => `M${point(from, r)}A${r} ${r} 0 0 0 ${point(to, r)}`;
   $('pitchTrack').setAttribute('d', arc(-90, 90, 31));
   $('pitchSweet').setAttribute('d', arc(...BALANCE, 31) + arc(-BALANCE[1], -BALANCE[0], 31));
-  const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push');
-  return (bike, now, connected, sound) => {
+  const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push'), lap = $('lap'), [lapTime, lapLast, lapBest] = lap.children;
+  return (bike, now, laps, connected, sound) => {
     const lean = Math.round(bike.lean * DEG), pitch = Math.round(bike.pitch * DEG);
     set(speed, 'text', String(Math.round(bike.vel.length() * 3.6)));
     set($('gear'), 'text', String(bike.gear));
@@ -49,6 +50,12 @@ function createHud() {
     if (danger > 0.35) set(push, 'transform', `rotate(${Math.round(Math.atan2(slide * Math.sign(bike.lean) - tip, loop - bars) * DEG)} 33 33)`); // from the top: the way the body has to go
     if (now) { set(stuntName, 'text', now.name); set(stuntDetail, 'text', now.detail); }
     set(stunt, 'class', now ? `hud on ${now.kind}` : 'hud');
+    if (laps) {
+      set(lap, 'class', `hud${laps.running || laps.home ? ' on' : ''}${laps.running && laps.cut ? ' cut' : ''}`);
+      set(lapTime, 'text', clock(laps.running ? laps.time : 0, 1));
+      set(lapLast, 'text', laps.last === null ? '' : `Last ${clock(laps.last)}${laps.gap === null ? '' : `  ${gapText(laps.gap)}`}`);
+      set(lapBest, 'text', laps.best === null ? '' : `Best ${clock(laps.best)}`);
+    }
     set($('pad'), 'class', connected ? 'hud on' : 'hud');
     set($('sound'), 'text', SOUND[sound]);
   };
@@ -93,7 +100,7 @@ function createRespawn() {
 function start() {
   const settings = load();
   wear(settings);
-  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn();
+  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const label = createLabel(), sound = createSound(), studio = createStudio(scene, model);
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
@@ -136,6 +143,7 @@ function start() {
   function reset(at) {
     resetBike(bike, at);
     stunts = createStunts();
+    laps?.put(bike, at === SPAWN);
     if (at === SPAWN) createCones().forEach((c, i) => Object.assign(cones[i], c));
     scene.snapCamera();
   }
@@ -148,12 +156,13 @@ function start() {
     stepBike(bike, controls, dt);
     stepCones(cones, bike, dt);
     respawn.update(bike, dt);
+    laps?.update(bike, dt);
     if (controls.mute) sound.toggle();
     if (controls.pause) menu.open();
     const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
     sound.update(bike, cones, events, dt);
     if (Math.abs(bike.speed) > 4) $('help').classList.toggle('off', true); // add() would touch the page every time
-    hud(bike, now, controls.connected, sound.state);
+    hud(bike, (!bike.crashed && laps?.say) || now, laps, controls.connected, sound.state);
     model.update(bike, dt);
   }
 
@@ -176,7 +185,7 @@ function start() {
 
   /** For scripts and tests: game.drive = (bike) => ({ throttle: 1 }) overrides the controls; pause and step by hand. */
   const game = {
-    bike, cones, scene, model, reset, drive: null, paused: false,
+    bike, cones, laps, scene, model, reset, drive: null, paused: false,
     step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); scene.render(bike, model.head, dt); },
   };
   scene.whole.then(() => { window.__game = game; requestAnimationFrame(frame); }).catch(fail);

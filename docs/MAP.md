@@ -228,7 +228,7 @@ They bring their paint with them, and some the things that belong there.
 | Type | Fields | If left out |
 |---|---|---|
 | `track` | a closed lap. `points`: 4 to 100 places it goes through, 4 m apart or more; `width` 5 to 16. It gets kerbs, and walls of tyres outside its tight corners. `at` may be left out: then the points are places on the lot. `dirt`: up to 4 stretches of dirt as `[from, to]`, both the number of a point, the first being 0; `banks`: 0 to 2.5, how high the outside of tight corners on dirt is, which then get no tyres | needed, 8, none, 0 |
-| `grid` | the start of a race: `at` is the middle of its line, `yaw` the way they go; `width` 5 to 16 | 8 |
+| `grid` | the start of a race: `at` is the middle of its line, `yaw` the way they go. The first one that lies on a track takes the lap times; `width` 5 to 16 | 8 |
 | `strip` | for wheelies. `at` is its start, `yaw` the way; `length` 20 to 300, `width` 3 to 16, `box` 5 to 40: the box behind it to end a stoppie in | 150, 7, 14 |
 | `circles` | for drifting. `radii`: the inner and the outer one, 2 to 60; `cones`: 0 to 24 between them; `gates`: 0 to 12 pairs of cones | needed, 0, 0 |
 | `lane` | where one rides into something. `at` is its end, `yaw` the way; `width` 1 to 40; `text`, up to 12 letters | needed, none |

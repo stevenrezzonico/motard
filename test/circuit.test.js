@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.motardMap = 'circuit';
-const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js');
+const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js'), { createLaps } = await import('../src/laps.js');
 
 test('its name is enough to play it, and its file is a map as well', () => {
   assert.deepEqual([CHOSEN, TROUBLE], ['circuit', null]);
@@ -18,12 +18,12 @@ test('one lap of asphalt and dirt with hills, corners of all kinds and jumps', (
 });
 
 for (const [name, pace, most] of [['careful', 0.6, 125], ['quick', 0.85, 108]]) test(`a ${name} rider gets round`, { concurrency: true }, () => {
-  const bike = createBike(MAP.start), rider = createRider({ pace }); let t = 0, gone = 0, last = -1, air = 0, far = 0;
-  while (gone < line.length && t < most) {
-    stepBike(bike, rider(bike), 1 / 60); t += 1 / 60;
+  const bike = createBike(MAP.start), rider = createRider({ pace }), laps = createLaps(MAP); let t = 0, gone = 0, last = -1, air = 0, far = 0;
+  while (laps.last === null && t < most) {
+    stepBike(bike, rider(bike), 1 / 60); laps.update(bike, 1 / 60); t += 1 / 60;
     if (last >= 0) gone += (rider.at - last + line.length) % line.length;
     last = rider.at; if (!bike.grounded) air += 1 / 60; far = Math.max(far, Math.hypot(bike.pos.x - line[last].x, bike.pos.z - line[last].z));
     assert.ok(!bike.crashed, `${bike.crashed} at ${bike.pos.x.toFixed(0)}, ${bike.pos.z.toFixed(0)} after ${t.toFixed(1)} s`);
   }
-  assert.ok(gone >= line.length, `only ${gone} of ${line.length} places in ${most} s`); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
+  assert.ok(gone >= line.length - 3 && laps.last > 80 && laps.last < t, `${gone} of ${line.length} places in ${t} s, a lap of ${laps.last} s`); assert.equal(laps.cut, false); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
 });
