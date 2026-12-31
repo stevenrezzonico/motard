@@ -26,7 +26,7 @@ const KICKER = { x: 24, z: -25, yaw: 0 };
 function delayed(by) {
   const seen = [];
   return (b) => {
-    seen.push({ pitch: b.pitch, pitchRate: b.rates.pitch, lean: b.lean, leanRate: b.rates.lean, tip: b.risk.tip, loop: b.risk.loop, bars: b.risk.bars, loose: b.loose });
+    seen.push({ pitch: b.pitch, pitchRate: b.rates.pitch, lean: b.lean, leanRate: b.rates.lean, tip: b.risk.tip, loop: b.risk.loop, bars: b.risk.bars, loose: b.loose, tuck: b.tuck });
     return seen[Math.max(0, seen.length - 1 - Math.round(by / DT))];
   };
 }
@@ -284,7 +284,25 @@ test('a bike that falls while sliding sideways flips over its tires, one that fo
   assert.ok(folded.end === 'lowside' && folded.roll < 90, `folded: ${folded.end}, ${folded.roll} degrees`);
 });
 
-test('in a corner the body inside gives grip and a tighter line, outside it costs both, and it catches a slide', () => {
+test('leaned over, half the front brake holds wherever the body is, and letting go in time saves a front that slides', () => {
+  const brake = (steer, speed, sway, act) => ride(4.5, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer, sway, ...(t > 1.5 ? act(b, t - 1.5) : { throttle: Math.max(0, Math.min(0.6, 0.35 + 0.35 * (speed - b.speed))) }) }; }, { speed }).bike.crashed;
+  for (const speed of [9, 16, 25]) for (const sway of [-1, 0, 1]) {
+    assert.equal(brake(0.6, speed, sway, () => ({ frontBrake: 0.5 })), null, `half the lever, ${speed} m/s, body ${sway}`);
+    assert.equal(brake(1, speed, sway, () => ({ frontBrake: 0.35 })), null, `a third of it at full lean, ${speed} m/s, body ${sway}`);
+    assert.equal(brake(1, speed, sway, () => ({ frontBrake: 1 })), 'lowside', `a full grab at full lean, ${speed} m/s, body ${sway}`);
+    let late = null; const look = delayed(0.2);
+    assert.equal(brake(1, speed, sway, (b, t) => { const { tuck } = look(b); if (tuck > 0.15) late = t; return { frontBrake: late === null ? 0.8 : 0 }; }), null, `let go 0.2 s after it slides, ${speed} m/s, body ${sway}`);
+  }
+});
+
+test('each tyre holds sideways what it carries: at the same lean the bike turns as tightly with the weight forward, back or in the middle', () => {
+  for (const speed of [8, 14, 22]) {
+    const [front, middle, back] = [speed > 20 ? 0.5 : 1, 0, -1].map((weight) => { let turned = 0; const r = ride(3, (b) => { b.pos.set(0, b.pos.y, -30); return { steer: 1, weight, throttle: Math.max(0, Math.min(0.6, 0.3 + 0.35 * (speed - b.speed))) }; }, { speed, each: (b, t) => { if (t > 1.5) turned += Math.hypot(b.vel.x, b.vel.z) * b.rates.turn * DT / 1.5 / 9.81; } }); assert.equal(r.bike.crashed, null); return turned; });
+    assert.ok(middle > 1 && Math.abs(front / middle - 1) < 0.1 && Math.abs(back / middle - 1) < 0.05, `${speed} m/s: ${front}, ${middle}, ${back} g`);
+  }
+});
+
+test('in a corner the body inside gives grip and a tighter line, outside it only turns wider, and it catches a slide', () => {
   const corner = (seconds, extra) => { let turned = 0; const r = ride(seconds, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer: 1, throttle: 0.2, ...extra(b, t) }; }, { speed: 14, each: (b, t) => { if (t > 1) turned += b.rates.turn * DT; } }); return { ...r, turned }; };
   const [inside, centred, outside] = [1, 0, -1].map((sway) => corner(2.5, () => ({ sway })).turned);
   assert.ok(inside > centred * 1.06 && outside < centred * 0.92, `${inside}, ${centred}, ${outside} rad`);
@@ -647,16 +665,16 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0, wetSlide: 1, plough: 0 }; // some of them run through puddles, which were only looks then
-  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed. Change them only together with a deliberate retune.
+  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed, all but the first when each tyre began to hold what it carries. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), 'tipped over',
-      [-0.029549325, 0.313632201, -39.090876212, -0.513358846, -0.729513038, 0.311786348, 0.327204363, 0.958903035, 0.028753145]],
+      [-0.051935941, 0.313662085, -39.133749819, -0.509987934, -0.725818156, 0.317306087, 0.335286681, 0.935023443, 0.02907734]],
     [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), 'over the bars',
-      [0.484919991, 0.315388576, -54.059795748, -0.621253339, -0.78326792, 0.022282979, 0.006254904, 0.186210332, 0.014663737]],
+      [0.306832193, 0.317760091, -54.091071841, -0.621613426, -0.783258375, 0.007828507, 0.006463868, 0.447707498, 0.015291206]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,
-      [-27.621085752, 0.509496922, -38.810842997, -0.268025267, -0.712017346, 0.220116838, 0.610526275, 15.967059348, 0.999999973]],
+      [-26.1983997, 0.509450626, -36.439428902, -0.251529994, -0.666173108, 0.238870356, 0.660217393, 15.879070976, 0.999999973]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
-      [-13.705350377, 0.568386319, -30.893233737, -0.147691557, -0.605165543, 0.195983312, 0.757332431, 7.552438398, 0.232053792]],
+      [-14.550952177, 0.560464074, -31.566495085, -0.156218509, -0.600133787, 0.209891272, 0.755897393, 7.971687861, 0.209349338]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
       [23.84522467, 0.314121707, 10.649192577, -0.671625719, -0.632798723, 0.173578108, 0.344028066, 4.78932969, 0.305499444]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
@@ -681,6 +699,7 @@ test('water: the brakes take longer, a lean that holds on the dry goes down, and
   assert.equal(slide(DRY, () => ({ steer: 1, throttle: 0.2 }), 2, 12).crashed, null);
   assert.equal(slide(WET, () => ({ steer: 1, throttle: 0.2 }), 2, 12).crashed, 'lowside');
   assert.equal(slide(WET, () => ({ steer: 0.3, throttle: 0.2 }), 2, 12).crashed, null);
+  for (const act of [{ throttle: 0.6 }, { throttle: 0.2, frontBrake: 0.3 }]) assert.equal(slide(WET, (b, t) => ({ steer: 0.3, ...(t > 0.8 ? act : { throttle: 0.2 }) }), 2, 9).crashed, null, 'a gentle turn with some gas or brake');
   const pad = FEATURES.find((f) => f.type === 'pad' && f.width === 3), { bike } = ride(0.5, () => ({}), { speed: 5, at: { x: pad.x, z: pad.z + 10, yaw: 0 }, each: (b) => assert.equal(b.wheels.rear.wet, 0) });
   assert.equal(bike.crashed, null);
 });

@@ -46,7 +46,7 @@ If something in the file is wrong, the game says where, for example `objects[0].
 One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round over a crest, through a chicane, over a second crest along the far fence and off the asphalt: a tabletop, a double, a banked corner, a row of bumps, another banked corner and a last jump. Then asphalt again, up to a hairpin on top of a hill, down through fast bends and back on to the straight.
 
 - **Asphalt** climbs and falls with the hills: brake before a crest, not on it.
-- **Dirt** has three quarters of the grip. The bike steps out sooner, but more slowly, so slide it on the gas. A locked front wheel still throws you off.
+- **Dirt** has three quarters of the grip. The bike steps out sooner, but more slowly, and grips almost as well while it slides, so slide it on the gas. A locked front wheel still throws you off.
 - **Grass** holds less than that and slows you down.
 - The tyres carry dirt on to the asphalt: the first metres after it are slippery.
 - **Jumps** like 50 to 55 km/h, the bumps 40, with the body in the middle: too far forward, and you go over the bars on landing.
@@ -66,7 +66,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
-Puddles are slippery: half the grip, less still at speed, and a locked front wheel is gone at once. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. Wheels, bike and rider all set rings going on the water. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
+Puddles are slippery: a little more than half the grip, less still at speed, and a locked front wheel is gone at once. A gentle turn with some gas or brake holds there, a steep lean does not. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. Wheels, bike and rider all set rings going on the water. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.
 
 And the stunt park, where the walls are ridden too. Speed presses the bike against them; without it, you fall off.
 

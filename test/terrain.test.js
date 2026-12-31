@@ -73,6 +73,13 @@ test('dirt and grass hold a bike less in a corner and slow it down more, and dir
   assert.ok(mud[5] > 0.5 && mud.at(-1) < 0.4);
 });
 
+test('on dirt a slide follows the gas, and shutting it does not throw the rider', () => {
+  const slide = (gas, v, steer) => { let most = 0; const b = ride({ x: 120, z: 80, yaw: 0, v }, {}, 0); for (let t = 0; t < 5 && !b.crashed; t += 1 / 60) { b.pos.x = 120; b.pos.z = 80; stepBike(b, { steer, throttle: gas(t, b) }, 1 / 60); if (t > 1.5) most = max(most, b.slide * 57.3); } return { most, end: b.crashed }; };
+  const [some, more] = [0.45, 0.75].map((gas) => slide((t) => (t > 1 ? gas : 0.3), 9.7, 0.75));
+  assert.ok(!some.end && !more.end && more.most > some.most + 10, `${JSON.stringify([some, more])}`);
+  let shut = false; const { end } = slide((t, b) => { shut ||= b.slide > 0.62; return shut ? 0 : t > 1 ? 1 : 0.3; }, 21, 0.7); assert.ok(shut && end === null, `${shut}, ${end}`);
+});
+
 test('a bike rides over the hill, stands on its slope and lies on it after a fall', () => {
   let low = 9, high = 0; const over = ride({ x: -60 - 45 * sin(PI / 6), z: 60 - 45 * cos(PI / 6), yaw: PI / 6, v: 16 }, { throttle: 0.4, weight: 0.3 }, 4.5, ({ pos }) => { const y = pos.y - rise(pos.x, pos.z); low = Math.min(low, y); high = max(high, y); });
   assert.ok(!over.crashed && low > 0.5 && high < 1, `${low} to ${high} m above the ground, ${over.crashed}`);
