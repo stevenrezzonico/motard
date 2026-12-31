@@ -7,7 +7,7 @@ import { readMap } from '../src/map.js';
 
 const { PI, cos, sin, abs } = Math, R = 100, stored = {};
 globalThis.localStorage = { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; } };
-const round = (more = {}, yaw = 0) => readMap(JSON.stringify({ format: 'motard-map', version: 1, name: 'Round', start: { at: [R, -9] }, objects: [{ type: 'grid', at: [R, 0], yaw }, { type: 'track', width: 8, points: Array.from({ length: 24 }, (_, i) => [R * cos(i * PI / 12), R * sin(i * PI / 12)]) }], ...more }));
+const ROUND = (more = {}, yaw = 0) => JSON.stringify({ format: 'motard-map', version: 1, name: 'Round', start: { at: [R, -9] }, objects: [{ type: 'grid', at: [R, 0], yaw }, { type: 'track', width: 8, points: Array.from({ length: 24 }, (_, i) => [R * cos(i * PI / 12), R * sin(i * PI / 12)]) }], ...more }), round = (...a) => readMap(ROUND(...a));
 /** Rides from one angle to another (degrees, 0 at the line) at 20 m/s; r: how far from the middle of the circle. */
 function ride(laps, from, to, { r = R, dt = 1 / 60, crashed = false } = {}) {
   const a = from * PI / 180, b = to * PI / 180, whole = abs(b - a) * r / 20;
@@ -36,6 +36,13 @@ test('a short cut does not count, a wide line, a jump and a way back do', () => 
   ride(laps, 5, 361); assert.ok(laps.last > 0, 'the next one does');
   laps = fresh(); ride(laps, -5, 60); ride(laps, 60, 90, { r: 112 }); ride(laps, 90, 361); assert.ok(laps.last > 0, 'wide over the grass');
   laps = fresh(); ride(laps, -5, 60); ride(laps, 60, 30); ride(laps, 30, 361); near(laps.last, LAP * 420 / 360, 0.02);
+});
+
+test('a jump that was passed on the grass is missing from the lap; one that was flown over is not', () => {
+  delete stored['motard-laps']; const { objects } = JSON.parse(ROUND()), jump = { type: 'mound', at: [0, R], yaw: -90, width: 8, shape: [{ bend: 8, angle: 20 }, { flat: 5 }, { down: 5 }] };
+  const laps = createLaps(round({ version: 2, objects: [...objects, jump] }));
+  ride(laps, -5, 80); ride(laps, 80, 100, { r: 108 }); assert.ok(!laps.cut, 'still beside it'); ride(laps, 100, 361); assert.deepEqual([laps.last, laps.say.name], [null, 'LAP NOT COUNTED']);
+  ride(laps, 1, 200); ride(laps, 200, 260, { r: 108 }); ride(laps, 260, 361); assert.ok(laps.last > 0, 'wide somewhere else');
 });
 
 test('to and fro over the line is no lap, and backwards round neither', () => {

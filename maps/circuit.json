@@ -23,7 +23,7 @@
     { "type": "hill", "at": [90, -98], "size": [64, 72], "height": 2.4 },
     { "type": "mound", "shape": "tabletop", "at": [-80, -28], "yaw": 90, "width": 9.5 },
     { "type": "mound", "shape": "takeoff", "at": [-48, -28], "yaw": 90, "width": 9.5, "note": "a double: over the gap, or roll through it" },
-    { "type": "mound", "shape": "landing", "at": [-35, -28], "yaw": 90, "width": 9.5 },
+    { "type": "mound", "shape": "landing", "at": [-36, -28], "yaw": 90, "width": 9.5 },
     { "type": "mound", "shape": "whoop", "at": [-18, -70], "yaw": -90, "width": 9.5, "repeat": { "count": 7, "step": [-4.6, 0] } },
     { "type": "mound", "shape": "finish", "at": [-68, -118], "yaw": 90, "width": 9.5 },
     { "type": "area", "at": [119, -20], "size": [16, 96], "ground": "asphalt", "note": "the paddock" },

@@ -1,4 +1,4 @@
-// Lap times. The clock starts at the line of a grid that lies on a track and goes on until that line comes again. A lap over the jumps counts; one that leaves out a part of the track does not.
+// Lap times. The clock starts at the line of a grid that lies on a track and goes on until that line comes again. A lap over the jumps counts; one that leaves out a jump or another part of the track does not.
 const STORE = 'motard-laps';
 const SIDE = 1, SPARE = 5, LEFT = 15, SHOW = 3; // m beside the track that are still on it; m a way beside the track may be shorter than the track; s off the track until the clock goes away; s a message stays
 const { abs, hypot } = Math;
@@ -15,7 +15,10 @@ const nearest = (places, x, z) => places.reduce((a, p) => (hypot(p.x - x, p.z - 
 function course({ objects }) {
   for (const { type, x, z, yaw } of objects) if (type === 'grid') for (const { type: kind, line, long, width } of objects) if (kind === 'track') {
     const p = nearest(line, x, z), [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    if (hypot(p.x - x, p.z - z) < width / 2) return { line, long, half: width / 2 + SIDE, x, z, sin, cos, way: p.tx * sin + p.tz * cos < 0 ? -1 : 1 };
+    if (hypot(p.x - x, p.z - z) < width / 2) {
+      const half = width / 2 + SIDE, jumps = objects.filter((o) => o.type === 'mound').map((o) => [o, nearest(line, o.x, o.z)]).filter(([o, q]) => hypot(q.x - o.x, q.z - o.z) < half).map(([, q]) => q.s);
+      return { line, long, half, jumps, x, z, sin, cos, way: p.tx * sin + p.tz * cos < 0 ? -1 : 1 };
+    }
   }
   return null;
 }
@@ -28,11 +31,12 @@ function keep(name, best) { try { localStorage.setItem(STORE, JSON.stringify({ .
 export function createLaps(map) {
   const c = course(map);
   if (!c) return null;
-  const { line, long, half } = c, name = `${map.name} ${long.toFixed(1)}`, stored = kept()[name], start = nearest(line, map.start.x, map.start.z); // another track under the same name has a best lap of its own
+  const { line, long, half, jumps } = c, name = `${map.name} ${long.toFixed(1)}`, stored = kept()[name], start = nearest(line, map.start.x, map.start.z); // another track under the same name has a best lap of its own
   const s = { running: false, time: 0, cut: false, last: null, best: stored > 0 ? stored : null, gap: null, say: null, home: hypot(start.x - map.start.x, start.z - map.start.z) < half };
   let x = 0, z = 0, ahead = 0, place = null, on = false, gone = 0, beside = 0, away = 0, show = 0; // ahead: m past the line; place: of the track, where the bike last was on it; gone: m of the track since the line; beside: m ridden off the track
 
   const say = (title, detail, kind = 'done') => { s.say = { name: title, detail, kind }; show = SHOW; };
+  const along = (from, to) => (((to - from) * c.way + 1.5 * long) % long) - long / 2; // m from one place of the track to another, the shorter way round
   const past = () => (x - c.x) * c.sin + (z - c.z) * c.cos;
   function finish() {
     if (s.cut || gone > 1.5 * long) return say('LAP NOT COUNTED', 'a part of the track is missing');
@@ -53,9 +57,9 @@ export function createLaps(map) {
       const k = on ? line.indexOf(place) : 0, near = nearest(on ? [-3, -2, -1, 0, 1, 2, 3].map((i) => line[(k + i + line.length) % line.length]) : line, x, z), was = on;
       on = hypot(near.x - x, near.z - z) < half;
       if (!on) { beside += moved; if ((away += dt) > LEFT) s.running = false; return; }
-      const way = place ? (((near.s - place.s) * c.way + 1.5 * long) % long) - long / 2 : 0;
+      const way = place ? along(place.s, near.s) : 0, missed = !was && way > 0 && jumps.some((s) => along(place.s, s) > 0 && along(s, near.s) > 0);
       gone += way; place = near; away = 0;
-      if (!was && way > beside + SPARE && s.running && !s.cut) { s.cut = true; say('SHORT CUT', 'this lap does not count', 'warn'); }
+      if ((missed || (!was && way > beside + SPARE)) && s.running && !s.cut) { s.cut = true; say('SHORT CUT', 'this lap does not count', 'warn'); }
       beside = 0;
 
       if (!(before < 0 && ahead >= 0 && abs((x - c.x) * c.cos - (z - c.z) * c.sin) < half)) return;

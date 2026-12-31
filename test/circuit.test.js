@@ -17,10 +17,11 @@ test('one lap of asphalt and dirt with hills, corners of all kinds and jumps', (
   for (const p of line) { let near = 99; for (const q of line) { const way = Math.abs(p.s - q.s); if (Math.min(way, long - way) > 40) near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z)); } assert.ok(near > 15, `two parts of it are ${near} m apart at ${p.x}, ${p.z}`); }
 });
 
-for (const [name, pace, most] of [['careful', 0.6, 125], ['quick', 0.85, 108]]) test(`a ${name} rider gets round`, { concurrency: true }, () => {
+for (const [name, pace, most, body] of [['careful', 0.6, 125, { sway: 0, weight: 0 }], ['quick', 0.85, 108]]) test(`a ${name} rider gets round`, { concurrency: true }, () => {
   const bike = createBike(MAP.start), rider = createRider({ pace }), laps = createLaps(MAP); let t = 0, gone = 0, last = -1, air = 0, far = 0;
   while (laps.last === null && t < most) {
-    stepBike(bike, rider(bike), 1 / 60); laps.update(bike, 1 / 60); t += 1 / 60;
+    stepBike(bike, { ...rider(bike), ...body }, 1 / 60); // the careful one never moves the body
+    laps.update(bike, 1 / 60); t += 1 / 60;
     if (last >= 0) gone += (rider.at - last + line.length) % line.length;
     last = rider.at; if (!bike.grounded) air += 1 / 60; far = Math.max(far, Math.hypot(bike.pos.x - line[last].x, bike.pos.z - line[last].z));
     assert.ok(!bike.crashed, `${bike.crashed} at ${bike.pos.x.toFixed(0)}, ${bike.pos.z.toFixed(0)} after ${t.toFixed(1)} s`);
