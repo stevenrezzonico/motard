@@ -185,6 +185,16 @@ test('through the 180 on the high wall the camera stays out of the concrete, cle
   }
 });
 
+test('no camera is lifted onto the top of the high wall, whichever way the bike stands in its bend', () => {
+  const p = PARK.find((q) => q.name === 'wall');
+  for (const mode of CAMERAS.filter((name) => name !== 'trackside')) for (const [out, turn] of [[2, 0], [4, 0], [4, 1.6], [4, -1.6], [5, 3.1]]) {
+    const view = createCamera(), bike = createBike({ x: p.x + out * p.sin, z: p.z + out * p.cos, yaw: p.yaw + turn }), head = { position: bike.pos, visible: true };
+    while (mode !== 'chase' && view.cycle() !== mode);
+    for (let i = 0; i < 40; i++) { stepBike(bike, {}, 1 / 60); view.update(bike, head, 1 / 60); }
+    assert.ok(view.camera.position.y < bike.pos.y + 11, `${mode}, ${out} m in, turned ${turn}: the eye is ${view.camera.position.y} m up`);
+  }
+});
+
 test('a camera that keeps its distance does not go through the track of the loop', () => {
   for (const mode of ['far', 'side']) {
     const view = createCamera(), bike = createBike({ x: -82.2, z: -34, yaw: 0.16 }), head = { position: bike.pos, visible: true };

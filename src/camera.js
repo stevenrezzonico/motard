@@ -67,11 +67,12 @@ export function createCamera() {
   /** How far to go towards a goal in this frame; all the way after a change of camera. */
   const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
 
-  /** How much of the way from the bike to a point is free of containers and of the rock round the void: 1 for all of it. */
+  /** How much of the way from the bike to a point is free of containers, of the high wall and of the rock round the void: 1 for all of it. */
   function sight(pos, x, y, z) {
     for (let i = 0.15; i < 1.01; i += 0.05) { // up to the camera itself: the steps do not add up to 1 exactly
       const px = lerp(pos.x, x, i), py = lerp(pos.y, y, i), pz = lerp(pos.z, z, i);
-      if (hidden(px, py, pz) || (py < -4 && heightAt(px, pz) > py)) return i - 0.1;
+      const over = heightAt(px, pz) - py;
+      if (hidden(px, py, pz) || over > 8 || (py < -4 && over > 0)) return i - 0.1;
     }
     return 1;
   }
@@ -186,7 +187,7 @@ export function createCamera() {
         near += (free - near) * k(free < near ? 25 : 3);
         if (near < 0.999) { camera.position.lerp(target, 1 - near); camera.position.y += 1.3 * (1 - near); } // and higher, or it would end up inside the bike
       }
-      if (name !== 'trackside') keepOut(0.3); // out of an upright wall first, or it would be lifted onto the top of it
+      if (name !== 'trackside') keepOut(0.7); // out of an upright wall first, or it would be lifted onto the top of it
       // Lift the camera until its line to the bike clears the ramps.
       let need = 0;
       for (let i = 0.25; i <= 1; i += 0.25) {
