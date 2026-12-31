@@ -18,7 +18,8 @@ export const TUNING = {
   topSpeed: 36, // m/s
   engineBrake: 1.6, // off the throttle at full rpm, m/s²
   clutchKick: 20, // extra drive when a revving clutch is dumped, m/s²
-  clutchTwist: 2, // chassis kick-up from the same dump, rad/s² per m/s²
+  clutchPush: 0.3, // share of it that pushes the bike along: a flywheel holds no more than about 1 m/s
+  clutchTwist: 3.5, // chassis kick-up from the same dump, rad/s² per m/s²
   frontBrake: 13, // full lever, m/s²
   rearBrake: 6.5,
   grip: 1.3, // sideways friction coefficient; lengthways is 10 % higher (the ellipse)
@@ -342,12 +343,12 @@ function engine(bike, T, speed, dt) {
   // Revving against the clutch stores flywheel energy; letting go spends it in about a quarter of a second.
   const held = inp.clutch > 0.5;
   sim.flywheel += ((held ? bike.throttle : 0) - sim.flywheel) * min(1, (held ? 8 : 5) * dt);
-  sim.kick = engaged * T.clutchKick * sim.flywheel * sqrt(bike.throttle * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1]);
+  sim.kick = engaged * T.clutchKick * sim.flywheel * sqrt(bike.throttle) * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1];
   const revs = max(0.15, (0.15 + 0.85 * bike.throttle) * inp.clutch + min(1, wheelRpm) * engaged);
   bike.rpm += (revs - bike.rpm) * min(1, 8 * dt);
   const push = T.enginePower * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1] * driveCurve(max(wheelRpm, 0.35));
   const coast = T.engineBrake * min(1, wheelRpm) * (1 - min(1, bike.throttle * 6)) * clamp(speed, -1, 1);
-  return engaged * (push * bike.throttle * (sim.shift > 0 ? 0.5 : 1) - coast) + sim.kick;
+  return engaged * (push * bike.throttle * (sim.shift > 0 ? 0.5 : 1) - coast) + T.clutchPush * sim.kick;
 }
 
 function ground(bike, T, riderMove, dt) {
@@ -666,7 +667,9 @@ function air(bike, T, dt) {
   quat.copy(a.ref).multiply(dq.setFromAxisAngle(WHIP_AXIS, a.whip * T.whipAngle));
   bike.w.addScaledVector(tmp2.copy(WHIP_AXIS).applyQuaternion(quat), a.whipRate * T.whipAngle);
 
-  bike.loose = bike.tuck = bike.slide = 0;
+  bike.loose = max(0, bike.loose - 3 * dt); // as fast as with that wheel off the ground: a hop does not mend a slide
+  bike.tuck = max(0, bike.tuck - 3 * dt);
+  bike.slide = 0;
   warn(bike, 0, 0, 0, 0, dt);
   bike.speed = vel.dot(bike.F);
   bike.pitch = asin(clamp(bike.F.y, -1, 1));
@@ -683,7 +686,7 @@ function air(bike, T, dt) {
 
 // relative to the centre of mass
 const HARD_POINTS = [{ up: 0.8, forward: -0.1, reason: 'landed on your head' }, { up: 0.42, forward: 0.42, reason: 'over the bars' }, { up: 0.25, forward: -0.905, reason: 'looped out' }];
-const BUMPERS = [{ up: -0.34, forward: HALF, radius: 0.3 }, { up: -0.34, forward: -HALF, radius: 0.3 }, { up: 0.15, forward: 0, radius: 0.28 }, { up: 0.8, forward: -0.1, radius: 0.16 }];
+const BUMPERS = [{ up: -0.34, forward: HALF, radius: 0.3 }, { up: -0.34, forward: -HALF, radius: 0.3 }, { up: 0.15, forward: 0, radius: 0.28 }, { up: 0.8, forward: -0.1, radius: 0.16 }, { up: 0.42, forward: 0.42, radius: 0.1 }];
 const at = (bike, up, forward, out) => out.copy(bike.U).multiplyScalar(up).addScaledVector(bike.F, forward);
 const arm = V(), wall = V();
 let bumped; // the bike `bump` is about
@@ -693,7 +696,7 @@ function bodyContacts(bike) {
   const { pos, vel } = bike;
   for (const { up, forward, reason } of HARD_POINTS) {
     const p = at(bike, up, forward, tmp).add(pos);
-    if (contact(p.x, p.y, p.z, c).d < 0) return crash(bike, reason);
+    if (contact(p.x, p.y, p.z, c).d < 0 && !(c.on?.thin && vel.x * c.x + vel.y * c.y + vel.z * c.z >= 0)) return crash(bike, reason); // through a shell from its outside, `bump` holds the bike
   }
   const belly = at(bike, -0.27, 0, tmp).add(pos);
   if (contact(belly.x, belly.y, belly.z, c).d < 0) {

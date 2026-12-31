@@ -135,7 +135,7 @@ export function parkWalls({ holes, pieces }, x, y, z, r, hit) {
         nearest(q, y);
         if (abs(near.past) > r || near.d > r || near.d < -p.thin - r) continue;
         const beside = (V - p.slope * near.s) / wide, over = max(0, abs(beside) - p.width / 2);
-        if (near.d > (over ? r - 0.1 : 0)) continue; // on the side one rides on, the tyres deal with it; they roll over a low step
+        if (near.d > (over ? min(r - 0.1, 0.1) : 0)) continue; // on the side one rides on, the tyres deal with it; they roll over a low step
         const out = near.d - clamp(near.d, -p.thin, 0), l = Math.hypot(out, over);
         if (l >= r) continue;
         const nu = near.nu, ny = near.ny;

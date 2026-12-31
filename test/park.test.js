@@ -130,6 +130,16 @@ test('the pipe can be ridden up and round', () => {
   assert.ok(bike.crashed === null && low < 0.3 && named.some((n) => n.startsWith('FULL PIPE')), `${bike.crashed}, ${low}, ${named}`);
 });
 
+test('the edges of the pipe are no wall for who comes in on its lane', () => {
+  const lane = LANES.find((l) => l.text === 'PIPE'), aside = lane.width / 2 - 0.05;
+  for (const off of [-aside, aside]) for (const v of [4, 8, 14]) { const { bike } = ride({ x: 80 + off, z: -68, yaw: PI }, v, () => ({ throttle: 0.1 }), 14 / v); assert.ok(bike.crashed === null && bike.pos.z < -72, `${off} m aside, ${v} m/s: ${bike.crashed} at ${bike.pos.z}`); }
+});
+
+test('who touches the loop with the bars from outside at walking pace stops, and does not go over them', () => {
+  const p = get('loop'), yaw = 2.59, bike = ride({ x: p.x - 1.59 - 1.5 * sin(yaw), z: p.z + 5.96 - 1.5 * cos(yaw), yaw }, 2.8, () => ({ throttle: 0.06 }), 5).bike;
+  assert.ok(bike.crashed === null && hypot(bike.pos.x - p.x, bike.pos.z - p.z) < 9, `${bike.crashed} at ${bike.pos.toArray()}`);
+});
+
 test('over the void: with speed across, without down', () => {
   const lane = { x: 60, z: -88, yaw: -PI / 2 }, over = ride(lane, 19, () => ({ throttle: 0.4 }), 6);
   assert.ok(over.bike.crashed === null && over.bike.pos.x < -10 && over.named.includes('VOID JUMP done'), `${over.bike.crashed} at ${over.bike.pos.toArray()}, ${over.named}`);
