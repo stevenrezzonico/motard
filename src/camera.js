@@ -76,6 +76,12 @@ export function createCamera() {
     return 1;
   }
 
+  /** Moves the camera out of whatever it stands in or too near to, if that is as steep as this: the upward part of its normal. */
+  function keepOut(steep) {
+    contact(camera.position.x, camera.position.y, camera.position.z, ground);
+    if (ground.d < 0.4 && ground.y <= steep) camera.position.addScaledVector(spot.set(ground.x, ground.y, ground.z), 0.4 - ground.d);
+  }
+
   /** Puts the trackside camera ahead of the bike, on whichever side is free. */
   function standAhead(pos) {
     const far = 9 + pace * 0.9;
@@ -109,11 +115,12 @@ export function createCamera() {
   function update(bike, head, dt) {
     let jumped = snap;
     time = dt;
-    const { pos, vel, R } = bike, flat = hypot(vel.x, vel.z);
+    const { pos, vel, R, F } = bike, flat = hypot(vel.x, vel.z);
     const name = mode === 'helmet' && bike.crashed ? 'chase' : mode, view = VIEWS[name];
     head.visible = name !== 'helmet';
     // Follow the bike's heading, and the travel direction only at speed, so a fast drift shows its angle; rolling back must not turn the view round.
-    const follow = bike.crashed ? 1 : bike.speed < 0 && bike.grounded ? 0 : smoothstep(flat, 4, 12), rl = hypot(R.x, R.z) || 1; // the axle gives the heading: the nose has none in a vertical wheelie
+    const dive = !bike.grounded && bike.speed > 0 ? smoothstep(-F.y, 0, 0.3) * smoothstep(flat, 1, 4) : 0; // nose down beside a wall the axle would put the camera into the wall
+    const follow = bike.crashed ? 1 : bike.speed < 0 && bike.grounded ? 0 : max(dive, smoothstep(flat, 4, 12)), rl = hypot(R.x, R.z) || 1; // the axle gives the heading: the nose has none in a vertical wheelie
     const hx = lerp(R.z / rl, vel.x / (flat || 1), follow), hz = lerp(-R.x / rl, vel.z / (flat || 1), follow);
     crash += ((bike.crashed ? 1 : 0) - crash) * k(1.6);
     tilt(bike, dt);
@@ -179,6 +186,7 @@ export function createCamera() {
         near += (free - near) * k(free < near ? 25 : 3);
         if (near < 0.999) { camera.position.lerp(target, 1 - near); camera.position.y += 1.3 * (1 - near); } // and higher, or it would end up inside the bike
       }
+      if (name !== 'trackside') keepOut(0.3); // out of an upright wall first, or it would be lifted onto the top of it
       // Lift the camera until its line to the bike clears the ramps.
       let need = 0;
       for (let i = 0.25; i <= 1; i += 0.25) {
@@ -187,10 +195,7 @@ export function createCamera() {
       }
       lift += (min(need, 5) - lift) * k(need > lift ? 14 : 3);
       camera.position.y = max(camera.position.y + lift * (1 - wall), heightAt(camera.position.x, camera.position.z) + 0.3);
-      if (wall) { // not into the wall either
-        contact(camera.position.x, camera.position.y, camera.position.z, ground);
-        if (ground.d < 0.4) camera.position.addScaledVector(spot.set(ground.x, ground.y, ground.z), 0.4 - ground.d);
-      }
+      if (wall) keepOut(1);
       camera.lookAt(look, name === 'trackside' ? Y : top.copy(Y).lerp(up, wall));
     }
     camera.fov = fov += (want - fov) * k(6);

@@ -166,6 +166,25 @@ test('back down the high wall the camera stays behind the bike and keeps it in t
   }
 });
 
+test('through the 180 on the high wall the camera stays out of the concrete, clear of the bike, and keeps it in the picture', () => {
+  for (const side of [1, -1]) for (const [slant, v, steer, sway] of [[0.1, 13.5, 0.6, 0], [0.1, 14.5, 0.65, 0], [0.05, 12.5, 0.9, 0.9], [0.15, 13.5, 0.9, 0.9]]) {
+    const p = PARK.find((q) => q.name === 'wall'), yaw = p.yaw + slant * side, across = -15 * side, view = createCamera();
+    const bike = createBike({ x: p.x + across * p.cos - 14 * Math.sin(yaw), z: p.z - across * p.sin - 14 * Math.cos(yaw), yaw }), head = { position: bike.pos, visible: true };
+    bike.speed = bike.sim.wheelSpeed = v; bike.gear = 2; bike.vel.set(v * Math.sin(yaw), 0, v * Math.cos(yaw));
+    let dive = 0;
+    for (let i = 0; i < 300 && !bike.crashed; i++) {
+      const wall = bike.pos.y > 1 && (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos > 3;
+      stepBike(bike, { throttle: bike.pos.y < 1.5 ? 0.4 : 0, steer: wall && bike.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }, 1 / 60); view.update(bike, head, 1 / 60);
+      const eye = view.camera.position, to = bike.pos.clone().sub(eye), far = to.length(), at = `${slant * side}, ${v} m/s, ${i}, ${bike.pos.y.toFixed(1)} m up`;
+      if (bike.F.y < -0.5) dive++;
+      if (bike.pos.y < 4) continue;
+      assert.ok(!hidden(eye.x, eye.y, eye.z) && far > 1.8 && far < 8, `${at}: the eye at ${eye.toArray()}, ${far} m from the bike`);
+      assert.ok(to.divideScalar(far).dot(new Vector3(0, 0, -1).applyQuaternion(view.camera.quaternion)) > 0.85, `${at}: the bike leaves the picture`);
+    }
+    assert.ok(!bike.crashed && dive > 10, `${bike.crashed}, ${dive}`);
+  }
+});
+
 test('a camera that keeps its distance does not go through the track of the loop', () => {
   for (const mode of ['far', 'side']) {
     const view = createCamera(), bike = createBike({ x: -82.2, z: -34, yaw: 0.16 }), head = { position: bike.pos, visible: true };
