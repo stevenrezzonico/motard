@@ -144,7 +144,7 @@ export function createSound() {
       if (dive > 0.5) voices.hit('splash', clamp(dive / 12, 0.15, 1), t);
       if (knock) voices.hit('cone', clamp(knock / 8, 0.2, 1), t);
       if (bike.crashed === 'into the void' && !events.length && stop > 8) voices.hit('crash', 1, t); // the wreck comes down
-      for (const e of events) if (e.reason === 'into the void') continue; else if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp(e.impact / 7, 0.15, 1), t);
+      for (const e of events) if (e.reason === 'into the void') continue; else if (e.type === 'crash') voices.hit('crash', clamp(hypot(bike.vel.x, bike.vel.y, bike.vel.z) / 12, 0.35, 1), t); else voices.hit('land', clamp((e.impact ?? 0) / 7, 0.15, 1), t); // a foot put down is a soft one
     },
   };
 }

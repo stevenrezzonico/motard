@@ -79,7 +79,7 @@ test('silent until the player acts, then every value is a number; mute is rememb
   assert.deepEqual([made.length, made[0]?.state], [1, 'running'], 'from inside the key, or Safari stays silent');
   for (let i = 0; i < 90; i++) frame();
   Object.assign(cones[0], { awake: true }); b.vel.set(0, 0, 9);
-  frame([{ type: 'land', airTime: 1, impact: 5, turned: 0 }, { type: 'crash', reason: 'lowside' }]);
+  frame([{ type: 'land', airTime: 1, impact: 5, turned: 0 }, { type: 'dab' }, { type: 'crash', reason: 'lowside' }]);
   assert.deepEqual([made.length, sound.state], [1, 'on']);
   sound.toggle();
   assert.deepEqual([sound.state, made[0].state, createSound().state], ['muted', 'suspended', 'muted']);

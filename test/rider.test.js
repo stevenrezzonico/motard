@@ -29,8 +29,8 @@ function misses(bike, chassis) {
 function hold(state) {
   const bike = createBike(), rider = createRider(), chassis = new Matrix4();
   bike.quat.setFromAxisAngle(Y, 0.7).multiply(new Quaternion().setFromAxisAngle(Z, state.lean ?? 0)).multiply(new Quaternion().setFromAxisAngle(X, -(state.pitch ?? 0)));
-  const { compression = TUNING.suspensionSag, ...rest } = state;
-  Object.assign(bike, { speed: 3 }, rest);
+  const { compression = TUNING.suspensionSag, foot = 0, ...rest } = state;
+  Object.assign(bike, { speed: 3 }, rest); bike.sim.foot = foot;
   bike.wheels.front.compression = bike.wheels.rear.compression = compression;
   const radius = 0.24 * Math.cos(bike.lean) + 0.07, hub = new Vector3(0, -0.34, -0.74).applyQuaternion(bike.quat);
   bike.pos.set(5, radius - hub.y, -3); bike.wheels.rear.pos.copy(hub).add(bike.pos); // standing on flat ground
@@ -90,7 +90,7 @@ test('hands stay on the grips and boots on the pegs in every riding pose', () =>
 });
 
 test('only the inside foot leaves its peg, and neither boot goes into the ground', () => {
-  for (const [state, free] of [[{ lean: 0.85, speed: 9 }, 'R'], [{ lean: -0.85, speed: 9 }, 'L'], [{ speed: 0 }, 'L'], [{ speed: 0, sway: 1 }, 'R']]) {
+  for (const [state, free] of [[{ lean: 0.85, speed: 9 }, 'R'], [{ lean: -0.85, speed: 9 }, 'L'], [{ speed: 0 }, 'L'], [{ speed: 0, sway: 1 }, 'R'], [{ speed: 2, lean: 0.35, sway: -1, foot: 0.6 }, 'R'], [{ speed: 2, lean: -0.35, foot: 0.6 }, 'L']]) {
     const { bike, chassis } = hold(state), [handL, footL, handR, footR] = misses(bike, chassis);
     assert.ok(Math.max(handL, handR, free === 'L' ? footR : footL) < 0.005);
     assert.ok((free === 'L' ? footL : footR) > 0.2);

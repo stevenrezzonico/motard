@@ -82,6 +82,7 @@ export function updateStunts(s, bike, events, dt) {
   }
   if (bike.grounded) s.air = null;
 
+  if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count
   const kind = bike.wheelie ? 'WHEELIE' : bike.stoppie ? 'STOPPIE' : null;
   if (kind && (!s.kind || s.kind === kind)) {
     if (!s.kind) s.clutchUp = kind === 'WHEELIE' && bike.sim.kick > 2;

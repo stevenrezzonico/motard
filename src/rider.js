@@ -124,8 +124,8 @@ export function createRider() {
     squat += (clamp(((wf.compression + wr.compression) / 2 - TUNING.suspensionSag) / 0.15, 0, 1) - squat) * ease;
     const level = bike.grounded && abs(bike.pitch) < 0.3;
     legOut += ((level && abs(bike.speed) > 4 ? clamp((abs(tilt) - 0.45) / 0.25, 0, 1) * sign(tilt) : 0) - legOut) * ease; // motard style: inside leg out, > 0 the right one
-    footDown += ((level && abs(bike.speed) < 0.6 ? 1 : 0) - footDown) * ease;
-    rightDown += ((sway > 0.3 ? 1 : 0) - rightDown) * ease; // the left foot, unless the body is on the right
+    footDown += ((level && (abs(bike.speed) < 0.6 || bike.sim.foot) ? 1 : 0) - footDown) * (bike.sim.foot ? 1 - exp(-dt / 0.05) : ease); // to catch a falling bike it has to be quick
+    rightDown += (((bike.sim.foot ? tilt > 0 : sway > 0.3) ? 1 : 0) - rightDown) * (footDown < 0.05 ? 1 : ease); // the left foot, unless the bike falls to the right or the body is there
 
     const side = -sway, hang = sway * sway, f = max(weight, 0), b = max(-weight, 0) * (1 - 0.4 * hang) * (1 - 0.6 * footDown); // as far back as the far arm and a foot on the ground allow
     const seated = 1 - 0.7 * max(footDown, -sway * legOut); // with a foot on the ground, or out on the other side, only the upper body hangs off

@@ -88,3 +88,9 @@ test('a ride on a wall: the loop counts only all the way round, others by their 
   on('bank', 0.4, 0.6, s); on(null, 1, 0.3, s); on('bank', 0.4, 0.6, s);
   assert.deepEqual([on(null, 1, 0.5, s)].map(({ name, detail, kind }) => [name, detail, kind]), [['WALL RIDE', '1.2 s', 'done']]);
 });
+
+test('a foot on the ground ends the stunt: it shows, and the wheelie does not count', () => {
+  const s = createStunts(), b = { ...bike(), wheelie: true }; run(s, b, 1.5); assert.match(run(s, b, 0.05).name, /WHEELIE/);
+  b.wheelie = false; assert.equal(run(s, b, 0.05, [{ type: 'dab' }]).name, 'FOOT DOWN');
+  assert.equal(run(s, b, 1).name, 'FOOT DOWN'); assert.equal(run(s, b, 2), null);
+});
