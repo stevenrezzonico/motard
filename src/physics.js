@@ -389,7 +389,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
   // ---- steering: bars at walking pace, lean at speed ----
   // In the bends of the park, in a dip and on a crest the bike weighs more, or less, than on the level, and turns as much tighter for the same lean.
   // Walls and slopes pull it downhill as well: too slow to press itself against them, it has to stand up straight on them, which costs the grip.
-  const park = front.on || rear.on || front.slope || rear.slope, slope = park ? T.wallPull * g * S.y : 0, weight = park ? clamp(front.N + rear.N, 0.3 * g, 6 * g) : g, down = sim.load += (weight - sim.load) * (weight === g ? 1 : min(1, T.loadEase * dt));
+  const park = front.on || rear.on || front.slope || rear.slope || n.y < 0.97, slope = park ? T.wallPull * g * S.y : 0, weight = park ? clamp(front.N + rear.N, 0.3 * g, 6 * g) : g, down = sim.load += (weight - sim.load) * (weight === g ? 1 : min(1, T.loadEase * dt));
   const tight = tan(T.steerLock) / WHEELBASE, curvature = inp.steer / hypot(1 / tight, v * v / (down * tan(T.maxLean)));
   // On the rear wheel the bike pivots on that tire: steered it comes round slowly, leaned into the turn as well it swings.
   const stick = sign(inp.steer) * sqrt(abs(inp.steer)), tilted = onFront ? smoothstep(-pitch, 0.1, 0.35) * max(smoothstep(inp.front, 0, 0.2), smoothstep(sim.solo, 0.3, 0.8)) : onRear ? smoothstep(pitch, 0.15, 0.45) : 0;
@@ -698,7 +698,7 @@ function air(bike, T, riderMove, dt) {
   const ease = min(1, T.airHold * control * dt);
   a.trim += (level - a.trim) * ease;
   a.w.x = -(a.spin + a.trim) / (1 - folded * (folded > 0 ? T.tuck : T.stretch)) + T.airLean * riderMove / dt; // local +X points left, so nose up is negative
-  a.w.y += (-T.airSettle * twist - a.w.y) * ease;
+  if (upright) a.w.y += (-T.airSettle * twist - a.w.y) * ease; // else, on its side off a wall, it goes on turning as it left the ground
   a.w.z += ((upright ? T.airSettle * asin(clamp(rightY, -1, 1)) : 0) - a.w.z) * ease;
   a.turned -= a.w.x * dt;
   rotate(a.ref, bike.w.copy(a.w).applyQuaternion(a.ref), dt);

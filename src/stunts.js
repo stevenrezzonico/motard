@@ -8,7 +8,7 @@ const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', wall: '
 const seconds = (t) => `${t.toFixed(1)} s`;
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
-export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, done: null, doneTime: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, done: null, doneTime: 0 });
 
 function finish(s, name, detail) {
   s.done = { name, detail, kind: 'done' };
@@ -16,11 +16,12 @@ function finish(s, name, detail) {
 }
 
 const flips = (turned) => Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI)); // take-off and landing slopes eat part of a turn
-function airStunt({ turned, whip, over }, time) {
-  if (over) { const [name, detail] = airStunt({ turned, whip }, time) ?? ['AIR', seconds(time)]; return [name === 'AIR' ? 'VOID JUMP' : `${name} OVER THE VOID`, detail]; }
+function airStunt({ turned, whip, over, half }, time) {
+  if (over) { const [name, detail] = airStunt({ turned, whip, half }, time) ?? ['AIR', seconds(time)]; return [name === 'AIR' ? 'VOID JUMP' : `${name} OVER THE VOID`, detail]; }
   const n = flips(turned), flip = turned > 0 ? 'BACKFLIP' : 'FRONTFLIP';
   if (n > 0) return [n > 1 ? `${flip} x${n}` : flip, seconds(time)];
   if (Math.abs(turned) > 1.9) return [flip, `${Math.round(Math.abs(turned) * DEG)}°`];
+  if (half > 1.9) return ['WALL 180', `${Math.round(half * DEG)}°`];
   if (whip > 0.45) return ['WHIP', `${Math.round(whip * 60)}°`];
   return time > 0.45 ? ['AIR', seconds(time)] : null;
 }
@@ -69,13 +70,22 @@ function warn(s, { risk }) {
   return worst === 'tip' ? (risk.tip > 0 ? LEFT : RIGHT) : ADVICE[worst];
 }
 
+/** How far the nose has come round since it pointed up the wall most, rad: the 180 is up the wall nose first and down it nose first. */
+function halfTurn(s, { F, grounded, wheels: { front, rear } }) {
+  const wheel = rear.on ? rear : front;
+  if (grounded && !(wheel.on && wheel.n.y < STEEP && wheel.n.y > -0.2)) s.nose = null; // on the flat again, or on the way over the top of a loop
+  else if (grounded && F.y > (s.nose?.y ?? 0.5)) s.nose = { x: F.x, y: F.y, z: F.z };
+  return s.nose ? Math.acos(Math.max(-1, Math.min(1, F.x * s.nose.x + F.y * s.nose.y + F.z * s.nose.z))) : 0;
+}
+
 /** Call once per frame. Returns { name, detail, kind } with kind 'active' | 'done' | 'warn' | 'crash', or null. */
 export function updateStunts(s, bike, events, dt) {
   if (bike.crashed) {
     Object.assign(s, createStunts());
     return { name: bike.crashed.toUpperCase(), detail: 'B / R to reset', kind: 'crash' };
   }
-  if (bike.air) s.air = { turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };
+  const half = halfTurn(s, bike);
+  if (bike.air) s.air = { half, turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };
   if (s.air && events.some((e) => e.type === 'land')) {
     const landed = airStunt(s.air, s.air.time);
     if (landed) finish(s, landed[0], 'landed');

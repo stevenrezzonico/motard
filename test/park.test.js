@@ -92,6 +92,19 @@ test('the high wall: up without gas and back down on both wheels, the faster the
   assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));
 });
 
+test('the high wall: carved with the stick, the bike goes on turning in the air and comes down nose first; both sticks bring it round from more angles', () => {
+  const p = get('wall'), turn = (side, slant, v, steer, sway) => {
+    const yaw = p.yaw + side * slant, across = -15 * side;
+    const { bike, named } = ride({ x: p.x + across * p.cos - 14 * sin(yaw), z: p.z - across * p.sin - 14 * cos(yaw), yaw }, v, (b) => { const wall = b.pos.y > 1 && (b.pos.x - p.x) * p.sin + (b.pos.z - p.z) * p.cos > 3; return { throttle: b.pos.y < 1.5 ? 0.4 : 0, steer: wall && b.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }; }, 5);
+    return { crashed: bike.crashed, half: named.includes('WALL 180 done'), out: bike.F.x * p.sin + bike.F.z * p.cos };
+  };
+  for (const side of [1, -1]) {
+    for (const [slant, v, steer] of [[0.05, 13.5, 0.7], [0.1, 13.5, 0.6], [0.1, 14.5, 0.65], [0.15, 12.5, 0.55]]) { const r = turn(side, slant, v, steer, 0); assert.ok(!r.crashed && r.half && r.out < 0, `stick alone, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
+    for (const [slant, v] of [[0.05, 12.5], [0.15, 13.5], [0.3, 15.5]]) { const r = turn(side, slant, v, 0.9, 0.9); assert.ok(!r.crashed && r.out < 0, `both sticks, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
+  }
+  assert.ok(turn(1, 0.35, 16.7, 0, 0).crashed, 'up at an angle and no turn: it lands across the slope');
+});
+
 test('the high wall is upright to the millimetre, and higher than the bike can climb, flat out and however the gas is held', () => {
   const p = get('wall'), front = [6, 35, p.y1 - 0.1].map((y) => { const c = contact(p.x + p.sin * 5.5, y, p.z + p.cos * 5.5, {}); return [c.d, c.x, c.y, c.z].map((v) => +v.toFixed(6) + 0); });
   assert.deepEqual(front, Array(3).fill([0.5, 0 - p.sin, 0, 0 - p.cos]));

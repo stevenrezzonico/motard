@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStunts, updateStunts } from '../src/stunts.js';
 
-const bike = (extra = {}) => ({ crashed: null, air: null, airTime: 0, grounded: true, wheelie: false, stoppie: false, pitch: 0, speed: 8, tuck: 0, loose: 0, slide: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 }, rates: { turn: 0 }, sim: { kick: 0 }, pos: { x: 0, y: 0.65, z: -60 }, wheels: { front: { on: null }, rear: { speed: 8, on: null } }, ...extra });
+const bike = (extra = {}) => ({ crashed: null, air: null, airTime: 0, grounded: true, F: { x: 0, y: 0, z: 1 }, wheelie: false, stoppie: false, pitch: 0, speed: 8, tuck: 0, loose: 0, slide: 0, risk: { tip: 0, loop: 0, bars: 0, slide: 0 }, rates: { turn: 0 }, sim: { kick: 0 }, pos: { x: 0, y: 0.65, z: -60 }, wheels: { front: { on: null }, rear: { speed: 8, on: null } }, ...extra });
 const run = (s, b, seconds, events = []) => { let out; for (let t = 0; t < seconds; t += 0.05) { out = updateStunts(s, b, events, 0.05); events = []; } return out; };
 
 test('wheelie: shown while up, reported when down, and a short bounce does not end it', () => {
@@ -87,6 +87,15 @@ test('a ride on a wall: the loop counts only all the way round, others by their 
   const s = createStunts();
   on('bank', 0.4, 0.6, s); on(null, 1, 0.3, s); on('bank', 0.4, 0.6, s);
   assert.deepEqual([on(null, 1, 0.5, s)].map(({ name, detail, kind }) => [name, detail, kind]), [['WALL RIDE', '1.2 s', 'done']]);
+});
+
+test('wall 180: up the wall nose first and down it nose first; back down on the rear wheel, or over the top of a loop, is none', () => {
+  const on = (y, F) => bike({ F, wheels: { front: { on: null }, rear: { on: { name: 'wall' }, n: { y } } } }), up = { x: 0.2, y: 0.98, z: 0 }, down = { x: 0.4, y: -0.9, z: 0 };
+  const turn = (s, F, turned = 0.3) => { run(s, bike({ F, grounded: false, air: { turned, whipMax: 0 }, airTime: 1.2 }), 0.2); return run(s, on(0.5, F), 0.05, [{ type: 'land' }]) && s.done?.name; };
+  const s = createStunts(); run(s, on(0, up), 0.5); assert.equal(turn(s, down), 'WALL 180'); assert.equal(s.done.detail, 'landed');
+  const back = createStunts(); run(back, on(0, up), 0.5); assert.equal(turn(back, up), 'AIR');
+  const flip = createStunts(); run(flip, on(0, up), 0.5); assert.equal(turn(flip, down, 3), 'BACKFLIP');
+  const loop = createStunts(); run(loop, on(0, up), 0.3); run(loop, on(-1, { x: 0, y: 0, z: -1 }), 0.3); assert.equal(turn(loop, down), 'AIR');
 });
 
 test('a foot on the ground ends the stunt: it shows, and the wheelie does not count', () => {
