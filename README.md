@@ -1,6 +1,6 @@
 # Motard
 
-A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, burnouts, slides, 360s, ramps and crashes on a 320 m lot.
+A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, burnouts, slides, 360s, ramps and crashes on a 320 m playground, and a supermoto circuit with asphalt, dirt, hills and jumps.
 
 ![The Motard 450 on the lot](docs/motard.jpg)
 
@@ -29,19 +29,29 @@ A slow wheelie in small circles: roll at walking pace, pop the clutch with the w
 
 Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each, and there are six exhausts: single, megaphone, dual, under the tail, two under the tail, and low. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for whoever rides it: four helmets (motocross, road, enduro, open with goggles and a scarf), race suit, T-shirt or hoodie, race suit, shorts or jeans, race gloves, light ones or bare hands, cross boots, high sneakers or skate shoes. Every piece goes with every other, "Whole outfit" puts on one from head to toe, and bare skin takes a tone of its own.
 
-The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. The browser remembers them.
+The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. **Map** chooses between the playground and the circuit. The browser remembers them.
 
 ## Your own maps
 
-A map is one text file: where you start, what stands on the lot and what is painted on it. Ramps, loops, bowls, pools, pits, banks, containers, cones and tracks may stand anywhere, at any angle.
+A map is one text file: where you start, what stands on the lot and what is painted on it. Ramps, loops, bowls, pools, pits, banks, containers, cones, tracks, hills and jumps of earth may stand anywhere, at any angle.
 
-1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save** under "Map" in the settings: that gives you the file of the map you are riding on.
+1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save** under "World" in the settings: that gives you the file of the map you are riding on.
 2. Change it in any text editor. [`docs/MAP.md`](docs/MAP.md) lists all pieces, shapes, materials and paints, with their limits.
 3. Press **Load** and choose the file, or drop it on the game. The game starts again with it, and the browser remembers it.
 
-If something in the file is wrong, the game says where, for example `objects[0].width: must be a number from 1 to 40`, and keeps the map you had. **Original** goes back to the lot below. To share a map, send its file.
+If something in the file is wrong, the game says where, for example `objects[0].width: must be a number from 1 to 40`, and keeps the map you had. **Map** in the settings goes back to the game's own. To share a map, send its file.
 
-## The lot
+## The circuit
+
+One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round over a crest, through a chicane, over a second crest along the far fence and off the asphalt: a tabletop, a double, a banked corner, a row of bumps, another banked corner and a last jump. Then asphalt again, up to a hairpin on top of a hill, down through fast bends and back on to the straight.
+
+- **Asphalt** climbs and falls with the hills: brake before a crest, not on it.
+- **Dirt** has three quarters of the grip. The bike steps out sooner, but more slowly, so slide it on the gas. A locked front wheel still throws you off.
+- **Grass** holds less than that and slows you down.
+- The tyres carry dirt on to the asphalt: the first metres after it are slippery.
+- **Jumps** like about 50 km/h, the bumps 40, with the body a little forward.
+
+## The playground
 
 You start in the middle, with the first ramps, the slalom and a skid pad. To the right of the start lies a row of logs, kerbs, sleepers and tyres, all lower than half a wheel: ride over them at any speed, with some gas. Seen from the start:
 
@@ -71,7 +81,7 @@ Browsers keep a page silent until you press a key or a button; then the engine s
 
 ## How it is made
 
-The game's own lot is a map file too, [`maps/lot.json`](maps/lot.json); `map.js` reads and checks every map.
+The game's own maps are map files too, [`maps/lot.json`](maps/lot.json) and [`maps/circuit.json`](maps/circuit.json); `map.js` reads and checks every map.
 
 Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The parts of the bike and their colours are one table, `BIKE` in `livery.js`, the rider's another, `RIDER`; the shapes of its plastics are the points in `styles.js`, and `test/styles.test.js` turns each from lock to lock; the cuts of the clothes are in `clothes.js`; `settings.js` puts the player's own choice into them.
 
@@ -80,6 +90,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `physics.js`, `world.js`, `park.js`, `stunts.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, controls |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
+| `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `sound.js` | engine, tyres, wind and impacts |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |

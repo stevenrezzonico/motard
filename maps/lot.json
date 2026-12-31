@@ -1,9 +1,9 @@
 {
   "format": "motard-map",
   "version": 1,
-  "name": "The lot",
+  "name": "Playground",
   "author": "Motard",
-  "note": "The map the game comes with. docs/MAP.md says what everything means. Metres and degrees; at is [x, z]; yaw 0 looks along +z (north), 90 along +x (east).",
+  "note": "The map the game starts with. docs/MAP.md says what everything means. Metres and degrees; at is [x, z]; yaw 0 looks along +z (north), 90 along +x (east).",
   "size": 320,
   "start": { "at": [0, -66], "yaw": 0 },
   "fence": [{ "side": "east", "from": 14, "to": 78 }],

@@ -7,7 +7,7 @@ let heard = {}, reloads = 0, starts = 0;
 Object.assign(globalThis, { document: {}, localStorage: kept, location: { reload: () => { reloads++; } }, addEventListener: (type, f) => { heard[type] = f; } });
 const start = () => { heard = {}; return import(`../src/stored.js?${starts++}`); }; // a fresh one, as on a page that loads again
 
-test('a map is played from the next start on, until the original one is asked for', async () => {
+test('a map is played from the next start on, until the first one is asked for', async () => {
   const first = await start();
   assert.deepEqual([first.own, first.refused], [null, null]);
   assert.ok(first.play('my map') && reloads === 1);

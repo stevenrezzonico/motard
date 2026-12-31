@@ -1,11 +1,11 @@
-// The map of the player's own: the text of its file, kept in the browser and read before anything else, for the world is built from it while the modules load. Another map therefore starts the page anew.
+// The map the player chose: the name of one of the game's own, or the text of a file, kept in the browser and read before anything else, for the world is built from it while the modules load. Another map therefore starts the page anew.
 const STORE = 'motard-map', TRIED = 'motard-map-tried'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
 const read = (key) => { try { return globalThis.document ? localStorage.getItem(key) : null; } catch { return null; } };
 const write = (key, text) => { try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); return true; } catch { return false; } }; // full, or a browser that stores nothing
 
 /** Why the stored map did not start last time, or null. */
 export const refused = read(TRIED);
-/** The text of the player's map, or null. A helper of crew.js and a test get theirs as `motardMap`. */
+/** The player's map, or null. A helper of crew.js and a test get theirs as `motardMap`. */
 export const own = globalThis.motardMap ?? (refused === null ? read(STORE) : null);
 
 let trying = own !== null && !!globalThis.document && !globalThis.motardMap;
@@ -25,7 +25,7 @@ export function giveUp(why) {
 }
 /** Tries the stored map once more: it may have been the browser's fault, or that of an older game. */
 export const again = () => play(read(STORE));
-/** Starts the page anew with the map of this text, or with the game's own for null. Returns false if the browser does not store it. */
+/** Starts the page anew with the map of this text or name, or with the first one for null. Returns false if the browser does not store it. */
 export function play(text) {
   if (!write(STORE, text)) return false;
   trying = false;

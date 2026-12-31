@@ -214,7 +214,7 @@ export function createSmoke(gl, quality) {
   const rand = rng(3), some = (k) => (rand() - 0.5) * 2 * k, between = (a, b) => a + (b - a) * rand();
   const puffs = Array.from({ length: COUNT }, () => ({ p: new Vector3(), v: new Vector3(), age: 1, life: 0, floor: 0, small: 0, grow: 0, dense: 0, rise: 0, turn: 0, spin: 0, cloud: 0, kind: 0, r: 0, thick: 0, sun: 0, sky: 0, far: 0, size: 0, x: 0, y: 0, w: 0, h: 0 }));
   const order = [...puffs], data = new Float32Array(COUNT * 12), bikeAt = new Vector3(), contact = new Vector3(), slip = new Vector3(), nothing = new Float32Array(4);
-  const tyres = ['rear', 'front'].map((name) => ({ name, last: new Vector3(), owed: 0, burn: 0, heat: 0 }));
+  const tyres = ['rear', 'front'].map((name) => ({ name, last: new Vector3(), owed: 0, dug: 0, burn: 0, heat: 0 }));
   const UP = new Vector3(0, 1, 0);
   const cell = (v, size) => max(0, min(size, floor((v * 0.5 + 0.5) * size)));
   let next = 0, live = 0, wheels = null, packed = 0, looked = 0, owed = 0, beaten = 0, plunged = 0, nearest = 0;
@@ -282,6 +282,13 @@ export function createSmoke(gl, quality) {
     if (!s) return;
     s.v.copy(vel).multiplyScalar(0.3).addScaledVector(t, -0.12 * v * rand()).addScaledVector(n, 0.12 * v * rand()); s.v.x += some(0.08 * v); s.v.z += some(0.08 * v);
     look(s, 0, MIST, 0.9, 0.12, 0.6, 0.9 * deep, -0.4);
+  }
+  /** Dry earth that a wheel throws up at `contact`; much: 0 to 1, by how fast it rolls and how much it slides. */
+  function trail({ n, t }, vel, much) {
+    const s = start(contact.x, contact.y, contact.z);
+    if (!s) return;
+    s.v.copy(slip).multiplyScalar(0.05 + 0.22 * rand()).addScaledVector(vel, 0.1).addScaledVector(n, 0.4 + 1.4 * much * rand()).addScaledVector(t, -0.6 * rand()); s.v.x += some(0.5); s.v.z += some(0.5);
+    look(s, 0, DUST, 1.6 + 1.6 * much, 0.16 + 0.1 * much, 0.6 + 0.5 * much, 0.2 + 1.5 * much, 0.18);
   }
   function dust({ pos, n }, much) {
     for (let i = (4 + 8 * much) / FEW; i > 0; i--) {
@@ -361,7 +368,7 @@ export function createSmoke(gl, quality) {
       for (const s of puffs) if (s.age < s.life) move(s, dt);
       for (const tyre of tyres) {
         const wheel = wheels[tyre.name], { t, n } = wheel, along = vel.dot(t);
-        const rub = wheel.grounded && !wheel.wet ? wheel.slip * smoothstep(max(abs(wheel.speed), abs(along)), 0.5, 5) * min(1, wheel.N / 5) : 0, locked = along > 1.5 && wheel.speed < along * 0.9;
+        const hard = 1 - wheel.soil - wheel.turf, rub = wheel.grounded && !wheel.wet ? hard * wheel.slip * smoothstep(max(abs(wheel.speed), abs(along)), 0.5, 5) * min(1, wheel.N / 5) : 0, locked = along > 1.5 && wheel.speed < along * 0.9;
         slip.copy(vel).addScaledVector(n, -vel.dot(n)).addScaledVector(t, -wheel.speed);
         tyre.heat = min(1, tyre.heat * exp(-dt * (1 / COOL + 3 * wheel.wet)) + sqrt(rub * slip.length()) * (locked ? SKID : 1) / HEAT * dt); // water cools it at once
         const burn = rub * smoothstep(tyre.heat, WARM, 1);
@@ -373,6 +380,8 @@ export function createSmoke(gl, quality) {
         }
         const v = max(abs(wheel.speed), vel.length());
         if (wheel.deep > 0.1) for (tyre.owed += 60 / FEW * smoothstep(v, 3, 14) * dt; tyre.owed >= 1; tyre.owed--) mist(wheel, vel, v);
+        const loose = (wheel.soil + 0.12 * wheel.turf) * min(1, wheel.N / 5) * min(1, 0.3 * smoothstep(v, 6, 24) + 0.12 * slip.length()); // earth flies off where a tyre slides, and a little wherever it rolls fast
+        if (loose > 0.03) for (tyre.dug += RATE * (0.12 + 0.6 * loose) * dt; tyre.dug >= 1; tyre.dug--) trail(wheel, vel, loose);
         tyre.burn = burn;
         tyre.last.copy(contact);
       }

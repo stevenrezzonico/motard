@@ -1,4 +1,4 @@
-// The marks tyres leave on the ground: black ones where they slide, and wet ones after a puddle, which a wreck and its rider leave as well. Each wheel lays a strip of short pieces; all of a kind share one ring of
+// The marks tyres leave on the ground: black ones where they slide, tracks in dirt and grass, and wet ones after a puddle, which a wreck and its rider leave as well. Each wheel lays a strip of short pieces; all of a kind share one ring of
 // a buffer on the graphics card, where the newest take the place of the oldest. A piece holds both its ends, so neighbours meet without a gap or an overlap.
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS, program } from './gl.js';
@@ -8,8 +8,9 @@ import { Vector3, hypot, smoothstep } from './math.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
+import { COVERED, FAR } from './terrain.js';
 import { WATER_GLSL } from './water.js';
-import { contact, heightAt } from './world.js';
+import { LOT, contact, heightAt } from './world.js';
 
 const { abs, ceil, exp, floor, max, min, sqrt } = Math;
 const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
@@ -64,7 +65,13 @@ void main() {
   // smoother than asphalt, so the tops of the stones shine a little against the sun: GGX with a roughness of .85
   vec3 middle = normalize(uSun.xyz - normalize(way));
   float sun = max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n), nh = max(dot(n, middle), 0.), lh = dot(uSun.xyz, middle), q = 1. - .48 * nh * nh, f = 1. - lh;
-  vec3 light = envDiffuse(n) * (uFog.w * .03) + uSunColor.rgb * (sun * (.0095 + (.04 + .96 * f * f * f * f * f) * max(.02 + .1 * stones, 0.) / (q * q * max(lh * lh, .05))));
+  vec3 light = envDiffuse(n) * (uFog.w * .03) + uSunColor.rgb * (sun * (.0095 + (.04 + .96 * f * f * f * f * f) * max(.02 + .1 * stones, 0.) / (q * q * max(lh * lh, .05))));${COVERED ? `
+  vec2 edge = textureLod(uDetail, vec3(vWorld.xz * ${(0.5 / LOT).toFixed(8)} + .5, ${DETAIL.cover}), 0.).rg - .5;
+  float earth = 1. - smoothstep(-.01, .01, edge.x), clods = texture(uDetail, vec3(vWorld.xz / 1.3, ${DETAIL.dirt})).r - .6; // no rubber there: the ground is pressed down, damp and dark, with the blocks of the tread in it
+  vec3 pressed = mix(vec3(.062, .056, .018), vec3(.098, .058, .032), smoothstep(-.02, .02, edge.y)) * (1. + .7 * clods);
+  float blocks = .8 + .2 * smoothstep(-.3, .3, sin(vMark.z * 52. + 2. * abs(vMark.x)));
+  light = mix(light, pressed * (envDiffuse(n) * uFog.w + uSunColor.rgb * (sun * .318)), earth);
+  there = mix(there, vMark.w * (1. - smoothstep(.55, 1., abs(vMark.x) + .8 * clods)) * blocks * clamp(1. - 1.2 * clods, .3, 1.), earth);` : ''}
   light = haze(light, way, distance);
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
 }`;
@@ -251,7 +258,7 @@ export function createSkids(gl, quality) {
     if (!touch(wheel, R)) { stop(t); t.touching = false; return; }
     if (!t.touching) { t.touching = true; at.copy(p); return; }
     const far = way.subVectors(p, at).length(), along = way.dot(wheel.t), aside = sqrt(max(0, far * far - along * along));
-    const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * (1 - wheel.wet) * hypot(wheel.speed * dt - along, aside); // metres of rubbing; a wheel with little weight on it leaves little, a wet one nothing
+    const slid = smoothstep(wheel.slip, 0.02, 0.3) * min(1, wheel.N / 4) * (1 - wheel.wet) * hypot(wheel.speed * dt - along, aside) + (wheel.soil + 0.5 * wheel.turf) * min(1, wheel.N / 4) * 0.11 * far; // metres of rubbing; a wheel with little weight on it leaves little, a wet one nothing, and one that only rolls presses its track into dirt
     if (count - t.slot >= COUNT / 2) stop(t); // or others would overwrite its open piece
     if (!t.on) {
       if (slid < 0.05 * dt) { at.copy(p); return; }

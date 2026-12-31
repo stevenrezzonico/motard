@@ -13,14 +13,15 @@ export function soundOf(bike, clock, gear = bike.gear) {
   const { rpm, sim, vel, pos, crashed, ragdoll, wheels: { front, rear } } = bike, speed = hypot(vel.x, vel.y, vel.z);
   const cut = sim.shift > 0 || (rpm > 0.985 && clock * 17 % 1 < 0.5), load = cut || crashed ? 0 : bike.throttle;
   const turns = IDLE * min(1, rpm / IDLING) + (ceiling(gear) - IDLE) * max(0, rpm - IDLING) / (1 - IDLING); // 1/min
-  const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
+  const earth = min(1, max(front.soil + front.turf, rear.soil + rear.turf)); // dirt and grass do not squeal: they rumble and hiss
+  const skid = (wheel) => (wheel.grounded && !crashed ? (1 - wheel.wet) * (1 - wheel.soil - wheel.turf) * wheel.slip * smoothstep(max(abs(wheel.speed), speed), 0.5, 5) : 0);
   const wash = (wheel) => wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16); // the water it throws
   const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && contact(pos.x, pos.y, pos.z, under).d < 1.2;
   return {
     engine: smoothstep(rpm, 0.03, 0.12) * (cut ? 0.25 : 0.26 + 0.24 * min(1, rpm) + 0.5 * load), fire: max(3, turns / 120), load, // a four-stroke single fires every other turn
     pops: !crashed && bike.throttle < 0.12 && rpm > 0.45 ? 14 * (min(1, rpm) - 0.4) : 0,
     skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
-    roll: rolling, wash: crashed ? max(...[bike, ragdoll].map((b) => b.deep * smoothstep(hypot(b.vel.x, b.vel.z), 0.5, 8))) : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
+    roll: min(1, rolling + earth * (0.25 * min(1, speed / 12) + 0.35 * max(rear.slip, front.slip) * smoothstep(max(abs(rear.speed), speed), 0.5, 5))), earth, wash: crashed ? max(...[bike, ragdoll].map((b) => b.deep * smoothstep(hypot(b.vel.x, b.vel.z), 0.5, 8))) : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
     scrape: bike.scrape ? min(1, 0.35 + speed / 12) : flat ? 0.8 * (1 - 0.7 * bike.deep) * smoothstep(speed, 0.5, 9) : 0,
   };
 }
@@ -83,7 +84,7 @@ function createVoices(ctx, out) {
       glide(pulse.frequency, s.fire, t, 0.015); glide(engine.gain, 0.95 * s.engine, t, 0.012);
       glide(tone.frequency, 650 + 900 * min(1, s.fire / 92) + 5200 * s.load, t); glide(rushing.gain, 0.25 + 0.9 * s.load, t); glide(drive.gain, 0.55 + 0.75 * s.load, t);
       glide(skid.gain, 0.055 * s.skid, t, 0.05); for (const { tune, node } of tones) glide(node.frequency, s.whine * tune, t, 0.06); glide(howl.frequency, s.whine * 1.6, t, 0.06);
-      glide(roll.gain, 0.08 * s.roll, t); glide(hum.frequency, 120 + 420 * s.roll, t);
+      glide(roll.gain, (0.08 + 0.1 * s.earth) * s.roll, t); glide(hum.frequency, (120 + 420 * s.roll) * (1 - 0.45 * s.earth), t);
       glide(wash.gain, 0.05 * s.wash, t, 0.05);
       glide(wind.gain, 0.1 * s.wind, t, 0.1); glide(air.frequency, 320 + 600 * s.wind, t, 0.1);
       glide(scrape.gain, 0.085 * s.scrape, t, 0.02);

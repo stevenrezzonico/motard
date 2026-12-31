@@ -1,11 +1,13 @@
 // What sets one patch of the lot apart from the next: paving lanes, repairs, cracks, oil, rubber, dust. Worked out per pixel from its place, so it never repeats.
 // Two layers of the detail texture are made for this file alone: detail/lot.js, the whole lot from above, and detail/cracks.js.
 import { DETAIL, strongest } from './look.js';
+import { COVERED, FAR, HILLY } from './terrain.js';
 import { CORE, LOT } from './world.js';
 
 const float = (v) => v.toFixed(5), CRAZED = 1.3; // metres one tile of the cracks covers
 export const CRACKED = 8.3;
 const sharp = (at, layer, tile) => `textureGrad(uDetail, vec3((${at}) / ${float(tile)}, ${DETAIL[layer]}), dx / ${float(tile)}, dy / ${float(tile)})`; // with the pixel's true footprint
+const turned = (layer, tile) => `textureGrad(uDetail, vec3(p.yx / ${float(tile)}, ${DETAIL[layer]}), dx.yx / ${float(tile)}, dy.yx / ${float(tile)}).rbga`; // the same laid the other way, so that both together do not repeat
 
 export const DICE = `
 vec3 dice(vec2 at) { // three random numbers per cell
@@ -22,21 +24,42 @@ export const START = `
   // paving lanes: along z in the middle and at the sides, along x at both ends
   bool turned = away.y > ${float(CORE)} && away.x < ${float(CORE)};
   vec2 q = turned ? p.yx : p;
-  float lane = q.x / 3.7 + .37 + .008 * broad, run = floor(lane), tone = 1.06 + .1 * broad + .1 * fine;`;
+  float lane = ${COVERED ? '.5' : 'q.x / 3.7 + .37 + .008 * broad'}, run = floor(lane), tone = 1.06 + .1 * broad + .1 * fine;`; // where there is grass, the asphalt is a track of one pour
+
+/** Mixes grass and dirt in, as far as a place is made of them. px: metres of ground in a pixel. grass, soil: readings of their detail, tone and tilt. */
+const LAND = (rich) => `
+  vec2 edge = (textureLod(uDetail, vec3(p * ${float(0.5 / LOT)} + .5, ${DETAIL.cover}), max(0., distance * .012 - 1.)).rg - .5) * ${float(2 * FAR)};
+  float px = min(length(dx) + length(dy), 4.), tuft = grass.r - .55, clod = soil.r - .6;
+  float hard = smoothstep(-.06 - px, .06 + px, edge.x + .1 * tuft + .04 * fine - .02);
+  if (hard < 1.) {
+    // the asphalt ends in a strip of bare earth, and the grass comes and goes at the edge of the dirt
+    float bared = max(edge.y + .5 * fine + .9 * tuft, min(edge.x, .1) + .34 + .22 * fine + .7 * tuft), brown = smoothstep(-.12 - px, .12 + px, bared);
+    float dry = clamp(.42 + .34 * broad - .2 * fine + .5 * smoothstep(-1.6, 0., max(edge.x, edge.y)), 0., 1.), blade = grass.r * (grass.r * (grass.r * .3053 + .6822) + .0125) * 1.5;
+    vec3 green = mix(vec3(.082, .142, .026), vec3(.27, .245, .075), dry * dry) * (.86 + .16 * broad + .1 * fine) * blade;
+    // ridden earth is pressed flat and darker; beside the line it lies loose and light
+    float ridden = smoothstep(.12, .8, rubber), crumb = soil.r * (soil.r * (soil.r * .3053 + .6822) + .0125) * 1.75;
+    vec3 brownish = mix(vec3(.315, .205, .118), vec3(.165, .102, .058), clamp(ridden * .85 + .16 * broad, 0., 1.)) * (.92 + .12 * fine) * crumb;
+    vec3 land = mix(green, brownish, brown);
+    albedo = mix(land, albedo, hard);
+    rough = mix(mix(.96, mix(.97, .84, ridden), brown), rough, hard);
+    vec2 tilt = mix((grass.gb * 2. - 1.) * 1.1, (soil.gb * 2. - 1.) * mix(1.25, .55, ridden), brown);
+    normal = normalize(mix(own + vec3(tilt.x, 0., tilt.y) * ${rich ? '1.' : '.7'}, normal, hard));
+    rubber *= hard; dust *= hard;
+  }`;
 
 /**
- * void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal): for ground surfaces only; paint: this is painted. mark: for the strips of marks.js, which know themselves how worn they are.
- * It runs inside a branch: read textures with textureLod or textureGrad.
+ * void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own): for ground surfaces only; paint: this is painted. mark: for the strips of marks.js, which know themselves how worn they are.
+ * own: the normal of the mesh, without its detail. It runs inside a branch: read textures with textureLod or textureGrad.
  */
 export const GROUND_GLSL = (quality, mark) => quality.hdr ? `${DICE}
-void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal) {${START}
+void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
   // what one pixel covers on level ground, along the picture's two axes
   vec3 ray = (world - uEye.xyz) / distance;
   float pixel = 2. * distance * uSize.w, stretch = distance / max(uEye.y - world.y, .1);
   vec2 dx = pixel * uSize.y * uSize.z * (uRight.xz + ray.xz * uRight.y * stretch), dy = pixel * (uUp.xz + ray.xz * uUp.y * stretch), size = abs(dx) + abs(dy) + 1e-4;
 
-  vec3 paved = dice(vec2(run, floor(q.y / 53. + run * .37)));
-${mark ? '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { // the stripes on a ramp, worn from the tops of the grains; what is painted on the ground belongs to marks.js
+  vec3 paved = ${COVERED ? 'vec3(.5, .3, .7)' : 'dice(vec2(run, floor(q.y / 53. + run * .37)))'};
+${mark ? HILLY ? '' : '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { // the stripes on a ramp, worn from the tops of the grains; what is painted on the ground belongs to marks.js
     vec4 stone = ${sharp('p', 'asphalt', 1.5)};
     vec2 tilt = stone.gb * 2. - 1.;
     stone.a = sqrt(sqrt(max(pow(stone.a, 4.) - ${float(strongest(DETAIL.asphalt) ** 2)} * dot(tilt, tilt), 0.))); // without the bumps counted into it
@@ -61,7 +84,7 @@ ${mark ? '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { 
   vec2 cell = floor(p / 19.);
   vec3 odds = dice(cell + 40.);
   vec3 oil = vec3((odds.yz - .5) * 17., .1 + .5 * odds.x); // a stain in each square without a repair, and one in most parking bays
-  if (odds.x > .62) {
+  if (odds.x > ${COVERED ? '.85' : '.62'}) {
     oil.z = 0.;
     vec3 more = dice(cell + 80.);
     vec2 reach = odds.y > .75 ? vec2(.32, 8.) : mix(vec2(.5, .6), vec2(1.5, 3.), more.xy);
@@ -87,7 +110,7 @@ ${mark ? '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { 
   }
 
   oil.xy = p - (cell + .5) * 19. - oil.xy;
-  if (p.y < ${float(-LOT + 10)} && away.x < 78.) {
+  if (${COVERED ? 'false' : `p.y < ${float(-LOT + 10)} && away.x < 78.`}) {
     vec2 bay = floor(p / 3.);
     vec3 drop = dice(bay + 7.);
     oil = vec3(p - (bay + .3 + .4 * drop.yz) * 3., drop.x < .6 ? .1 + .5 * drop.x : 0.);
@@ -103,9 +126,12 @@ ${mark ? '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { 
   rough = mix(rough, .7, max(tar, rubber * .7));
   dust = smoothstep(.05, .95, dust * (1.15 + .15 * fine - .15 * grain));
   albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);
-  rough = mix(rough, .95, dust);
+  rough = mix(rough, .95, dust);${COVERED && !mark ? `
+  vec4 grass = .62 * ${sharp('p', 'grass', 3.1)} + .38 * ${turned('grass', 1.17)}, soil = .6 * ${sharp('p', 'dirt', 3.7)} + .4 * ${turned('dirt', 1.31)};${LAND(true)}` : ''}
 }` : `
-void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal) {${START}
+void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
   albedo *= (paint ? ${mark ? '1.' : '.8'} : tone + .2 * fract(run * .618) - .1) * (1. - .58 * rubber);
-  albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);
+  albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);${COVERED && !mark ? `
+  vec2 dx = vec2(distance * .002), dy = dx;
+  vec4 grass = textureLod(uDetail, vec3(p / 3.1, ${DETAIL.grass}), max(0., log2(distance * .3))), soil = textureLod(uDetail, vec3(p / 3.7, ${DETAIL.dirt}), max(0., log2(distance * .3)));${LAND(false)}` : ''}
 }`;

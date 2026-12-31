@@ -1,7 +1,7 @@
 // The pause menu with its settings page, and room for the bike's and the rider's pages of garage.js: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
 import { createGarage } from './garage.js';
 import { BIKE, RIDER } from './livery.js';
-import { MAP, MINE, TROUBLE } from './map.js';
+import { CHOSEN, HOUSE, MAP, TROUBLE } from './map.js';
 import { give, take } from './mapfile.js';
 import { clean, cleanName, cleanNumber } from './settings.js';
 import { again, play } from './stored.js';
@@ -11,7 +11,7 @@ const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the 
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. */
 export function createMenu(settings, change, studio, show) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe')], shows = ['', '', 'bike', 'rider'], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), graphics = $('graphics'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe')], shows = ['', '', 'bike', 'rider'], name = $('name'), number = $('number'), swing = $('swing'), volume = $('volume'), graphics = $('graphics'), map = $('map'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
   let held = '', wait = 0;
 
   const editors = Object.entries({ garage: BIKE, wardrobe: RIDER }).map(([id, groups]) => createGarage(id, groups, box, PALETTE, studio, () => settings, (chosen) => apply({ ...settings, ...chosen })));
@@ -36,10 +36,12 @@ export function createMenu(settings, change, studio, show) {
   function step(el, by) {
     if (editor()?.step(el, by)) return;
     if (el === number) { apply({ ...settings, number: String((+settings.number + by + 1000) % 1000) }); fill(); } else if (el === volume) { volume.stepUp(by); louder(); } else if (el === graphics) {
-      graphics.selectedIndex = (graphics.selectedIndex + by + graphics.options.length) % graphics.options.length;
+      turn(graphics, by);
       apply({ ...settings, graphics: graphics.value });
+    } else if (el === map) { turn(map, by); choose();
     }
   }
+  const turn = (list, by) => { list.selectedIndex = (list.selectedIndex + by + list.options.length) % list.options.length; };
   function move(by) {
     const all = stops(), at = all.indexOf(document.activeElement);
     all[(at + by + all.length) % all.length].focus();
@@ -53,13 +55,18 @@ export function createMenu(settings, change, studio, show) {
   swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
   volume.addEventListener('input', louder);
   graphics.addEventListener('change', () => apply({ ...settings, graphics: graphics.value }));
-  const file = $('mapFile'), tell = (why) => { $('mapNote').textContent = why || (MINE || TROUBLE === null ? `Now: ${MAP.name}. A new map starts the game again.` : `Your map could not be used: ${TROUBLE}`); };
+  const file = $('mapFile'), tell = (why) => { $('mapNote').textContent = why || (TROUBLE === null ? 'Another map starts the game again.' : `Your map could not be used: ${TROUBLE}`); };
   file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]).then(tell); file.value = ''; }); // emptied, or the same file could not be chosen again once it is mended
   $('loadMap').addEventListener('click', () => file.click());
   $('saveMap').addEventListener('click', give);
-  $('firstMap').addEventListener('click', () => { if (!play(null)) tell('This browser does not let the page forget a map.'); });
+  const option = (value, textContent) => Object.assign(document.createElement('option'), { value, textContent });
+  for (const [name, { name: text }] of Object.entries(HOUSE)) map.append(option(name, text));
+  if (!CHOSEN) map.append(option('', MAP.name));
+  map.value = CHOSEN ?? '';
+  const choose = () => { if (map.value !== (CHOSEN ?? '') && !play(map.value)) { map.value = CHOSEN ?? ''; tell('This browser does not let the page store a map.'); } };
+  map.addEventListener('change', choose);
   $('sameMap').addEventListener('click', again);
-  $('firstMap').hidden = !MINE && TROUBLE === null; $('sameMap').hidden = TROUBLE === null;
+  $('sameMap').hidden = TROUBLE === null;
   $('resume').addEventListener('click', () => box.close());
   for (const i of [1, 2, 3]) doors[i].addEventListener('click', () => open(pages[i]));
   for (const id of ['back', 'garageDone', 'wardrobeDone']) $(id).addEventListener('click', back);

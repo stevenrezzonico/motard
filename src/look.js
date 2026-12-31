@@ -7,7 +7,7 @@ export const SUN_COLOR = 0xffe5c2, SUN_POWER = 5, ENV_POWER = 0.75, EXPOSURE = 0
 export const FOG = 0xb9cbd9, FOG_DENSITY = 0.0017; // the haze: also the colour of the sky at the horizon; squared exponential
 
 /** Layers of the detail texture: R tone, G and B the normal's x and y, A roughness; in the last two, which are full of holes, A is what is there. lot and cracks are read by ground-look.js, litter.js and marks.js, puddles by water.js; they say what the channels mean. Each is made in detail/<name>.js. */
-export const DETAIL = Object.fromEntries(['asphalt', 'concrete', 'grass', 'cladding', 'wood', 'metal', 'anodized', 'paint', 'sheet', 'rubber', 'leather', 'cloth', 'jersey', 'tread', 'lot', 'cracks', 'puddles', 'leaves', 'wire'].map((name, i) => [name, i]));
+export const DETAIL = Object.fromEntries(['asphalt', 'concrete', 'grass', 'cladding', 'wood', 'metal', 'anodized', 'paint', 'sheet', 'rubber', 'leather', 'cloth', 'jersey', 'tread', 'lot', 'cracks', 'puddles', 'dirt', 'cover', 'leaves', 'wire'].map((name, i) => [name, i]));
 
 // layer + tile: detail texture and the metres one tile covers; bump: strength of its normals; tone: how much of its tone and roughness count.
 // fuzz: how much light the fibres of cloth, or the grain of leather, catch at the edges.

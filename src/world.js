@@ -1,9 +1,10 @@
 // The stunt playground, as the map has it, plus exact contact queries. No DOM, no rendering.
-// Metres, Y up, yaw 0 faces +Z. Ground is y = 0. Ramps are 2D profiles (u forward, y up) extruded across their width.
+// Metres, Y up, yaw 0 faces +Z. Ground is y = 0, but for the hills of terrain.js: all but tyres and cones stands where it is level. Ramps are 2D profiles (u forward, y up) extruded across their width.
 
 import { LOT, MAP } from './map.js';
 import { clamp, hypot } from './math.js';
 import { FEET, HOLES, PARK, POSTS, inside, parkContact, parkHeight, parkWalls, spread } from './park.js';
+import { HILLY, land, rise } from './terrain.js';
 
 export { LOT };
 export const CORE = 80; // half size of its middle: the lanes of asphalt turn there
@@ -32,13 +33,13 @@ for (let i = 0; i < N_EDGE; i++) {
 
 export const TIRE = { radius: 0.31, width: 0.19 };
 /** Stacks of tires: solid cylinders. */
-export const STACKS = all('stack').map(({ x, z }) => ({ x, z, n: 3 }));
-for (const { line, width } of TRACKS) line.forEach((p, i) => { // and walls of them outside the tight corners of a track, one touching the next
-  if (abs(p.bend) < 0.06) return;
+export const STACKS = all('stack').map(({ x, z }) => ({ x, y: rise(x, z), z, n: 3 }));
+for (const { line, width, banks } of TRACKS) line.forEach((p, i) => { // and walls of them outside the tight corners of a track, one touching the next
+  if (abs(p.bend) < 0.06 || (p.dirt && banks)) return; // a banked corner holds the bike by itself
   const q = line[(i + 1) % line.length], out = Math.sign(p.bend) * (width / 2 + 3);
   for (let t = 0; t < 1; t += 0.02) {
-    const last = STACKS.at(-1) ?? { x: LOT, z: LOT }, [px, pz, tx, tz] = ['x', 'z', 'tx', 'tz'].map((k) => p[k] + (q[k] - p[k]) * t), s = { x: px - tz * out, z: pz + tx * out, n: 3, wall: true };
-    if (max(abs(s.x), abs(s.z)) < LOT - 1.2 && hypot(s.x - last.x, s.z - last.z) > 2 * TIRE.radius + 0.01 && line.every((o) => hypot(o.x - s.x, o.z - s.z) > width / 2 + 2) && !HOLES.some((h) => inside(h, s.x, s.z).d > -0.4)) STACKS.push(s);
+    const last = STACKS.at(-1) ?? { x: LOT, z: LOT }, [px, pz, tx, tz] = ['x', 'z', 'tx', 'tz'].map((k) => p[k] + (q[k] - p[k]) * t), s = { x: px - tz * out, y: 0, z: pz + tx * out, n: 3, wall: true };
+    if (max(abs(s.x), abs(s.z)) < LOT - 1.2 && hypot(s.x - last.x, s.z - last.z) > 2 * TIRE.radius + 0.01 && line.every((o) => hypot(o.x - s.x, o.z - s.z) > width / 2 + 2) && !HOLES.some((h) => inside(h, s.x, s.z).d > -0.4)) { s.y = rise(s.x, s.z); STACKS.push(s); }
   }
 });
 
@@ -53,7 +54,7 @@ export const CONTAINERS = all('container').map(({ x, z, yaw, size, color, floor,
 export const CONE_HEIGHT = 0.5;
 /** Loose cones as rigid bodies for physics.js; they stay asleep until something hits them. */
 export const createCones = () => MAP.cones.map(([x, z]) => ({
-  pos: { x, y: 0.13, z }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, w: { x: 0, y: 0, z: 0 }, wet: 0, deep: 0, plunge: 0, awake: false,
+  pos: { x, y: rise(x, z) + 0.13, z }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, w: { x: 0, y: 0, z: 0 }, wet: 0, deep: 0, plunge: 0, awake: false,
 }));
 
 export const SPAWN = MAP.start;
@@ -62,7 +63,7 @@ export const SPAWN = MAP.start;
 const CELL = 4, SIDE = 2 * LOT / CELL, REACH = 0.6, cells = new Array(SIDE * SIDE).fill(null);
 const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity })),
   ...FEET.map(([x, z, halfV, halfU, top, yaw]) => ({ x, z, sin: sin(yaw), cos: cos(yaw), y: -Infinity, halfU, halfV, top, reach: hypot(halfU, halfV) + REACH }))];
-const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, z, n: high / TIRE.width }))]; // a post is as thick as a tire
+const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, y: 0, z, n: high / TIRE.width }))]; // a post is as thick as a tire
 const ALL = { features: FEATURES, low: LOW, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
 const cell = (v) => Math.floor((v + LOT) / CELL), around = (x, z) => (abs(x) < EDGE && abs(z) < EDGE ? cells[cell(x) * SIDE + cell(z)] : ALL);
 function list(kind, item, x, z, halfX, halfZ) {
@@ -98,9 +99,10 @@ function profileHeight(f, u) {
  */
 export function contact(x, y, z, out) {
   out.d = y; out.x = 0; out.y = 1; out.z = 0; out.on = null;
+  if (HILLY && (rise(x, z) || land.x || land.z)) { const k = 1 / hypot(1, hypot(land.x, land.z)); out.d = (y - land.y) * k; out.x = -land.x * k; out.y = k; out.z = -land.z * k; } // so gentle that the sheet right below is near enough
   const near = around(x, z);
   if (!near) return out;
-  let best = abs(y);
+  let best = abs(out.d);
   for (const b of near.low) {
     const dx = x - b.x, dz = z - b.z, s = b.sin, c = b.cos, u = dx * s + dz * c, v = dx * c - dz * s;
     const eu = u - clamp(u, -b.halfU, b.halfU), ev = v - clamp(v, -b.halfV, b.halfV), far = hypot(eu, ev);
@@ -142,10 +144,10 @@ export function contact(x, y, z, out) {
   return near.park ? parkContact(near.park, x, y, z, out, best) : out;
 }
 
-/** Top of the ramp at (x, z), 0 beside them. */
+/** Height of the ground at (x, z), or of the ramp or whatever one rides on there. */
 export function heightAt(x, z) {
   const near = around(x, z);
-  let h = 0;
+  let h = rise(x, z);
   if (near) for (const b of near.low) { const dx = x - b.x, dz = z - b.z; if (abs(dx * b.sin + dz * b.cos) <= b.halfU && abs(dx * b.cos - dz * b.sin) <= b.halfV) h = max(h, b.h); }
   if (near) for (const f of near.features) {
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;
@@ -153,6 +155,9 @@ export function heightAt(x, z) {
   }
   return near?.park ? parkHeight(near.park, x, z, h) : h;
 }
+
+/** Whether nothing one rides on stands at (x, z): there is the bare ground. */
+export const bare = (x, z) => heightAt(x, z) === rise(x, z);
 
 /** The edge of the lot, across one axis. */
 function edge(p, r, sx, sz, hit) {
@@ -179,7 +184,7 @@ export function walls(x, y, z, r, hit) {
   }
   for (const t of near.stacks) {
     const dx = x - t.x, dz = z - t.z, l = hypot(dx, dz) || 1e-6;
-    if (l < r + TIRE.radius && y < t.n * TIRE.width) hit(dx / l, 0, dz / l, r + TIRE.radius - l);
+    if (l < r + TIRE.radius && y < t.y + t.n * TIRE.width) hit(dx / l, 0, dz / l, r + TIRE.radius - l);
   }
   for (const f of near.features) { // sides and back of the ramps
     const dx = x - f.x, dz = z - f.z, s = f.sin, c = f.cos;

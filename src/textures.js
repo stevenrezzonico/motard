@@ -21,13 +21,15 @@ import wire from './detail/wire.js';
 import puddles from './detail/puddles.js';
 import jersey from './detail/jersey.js';
 import tread from './detail/tread.js';
+import dirt from './detail/dirt.js';
+import cover from './detail/cover.js';
 
 const { min, max, sqrt } = Math;
 /**
  * bump: strength of the normals; tone: 0..255 as [at tone 0, per tone]; rough: 0..1 as [at zero, per height, per tone].
  * fill(h, t, rand, there): adds to the height and the tone field, both N by N and 0 before; a fourth field says what is there (1) and what is a hole (0).
  */
-const RECIPES = { asphalt, concrete, grass, cladding, wood, metal, anodized, paint, sheet, rubber, leather, cloth, jersey, tread, lot, cracks, puddles, leaves, wire };
+const RECIPES = { asphalt, concrete, grass, cladding, wood, metal, anodized, paint, sheet, rubber, leather, cloth, jersey, tread, lot, cracks, puddles, dirt, cover, leaves, wire };
 
 /** Packs row y of one layer, a texel per write: tone, normal and roughness from the two fields. Only the tone can pass 255, of the brightest blades, leaves and lugs. */
 function pack(h, t, there, out, y, bump, t0, t1, r0, rh, rt, counted) {
@@ -48,6 +50,7 @@ export function createLayers(names) {
   const data = new Uint8Array(N * N * 4 * names.length);
   const h = new Float32Array(N * N), t = new Float32Array(N * N), there = new Float32Array(N * N);
   names.forEach((name, i) => {
+    if (RECIPES[name].raw) return RECIPES[name].raw(new Uint32Array(data.buffer, i * N * N * 4, N * N));
     const { seed, bump, tone: [t0, t1], rough: [r0, rh, rt], fill } = RECIPES[name], holes = fill.length > 3, counted = strongest(DETAIL[name]) ** 2;
     fill(h.fill(0), t.fill(0), rng(seed), there.fill(0));
     const out = new Uint32Array(data.buffer, i * N * N * 4, N * N);

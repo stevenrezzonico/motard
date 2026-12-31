@@ -1,6 +1,6 @@
-# Motard maps, version 1
+# Motard maps, version 2
 
-A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own map is such a file too: [`maps/lot.json`](../maps/lot.json). [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
+A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own maps are such files too: [`maps/lot.json`](../maps/lot.json) and [`maps/circuit.json`](../maps/circuit.json), a race track with hills and dirt. [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
 
 ## A small map
 
@@ -23,7 +23,7 @@ A map is one JSON file. It says where you start, what stands on the lot and what
 
 ## Rules
 
-- **Units.** Metres and degrees. The ground is at height 0.
+- **Units.** Metres and degrees. The ground is at height 0, but for hills and mounds.
 - **Places.** `at` is `[x, z]`. The middle of the lot is `[0, 0]`; +z is north, +x is east.
 - **Turns.** `yaw` 0 looks north, 90 east, 180 south, -90 west. It is 0 if left out.
 - **Size.** The lot is 320 by 320 m, so both numbers go from -160 to 160. All that stands on it stays within 158 m of the middle. Fence, stands, buildings and sky are the same for every map.
@@ -39,11 +39,12 @@ A map is one JSON file. It says where you start, what stands on the lot and what
 | Field | What it is | If left out |
 |---|---|---|
 | `format` | always `"motard-map"` | needed |
-| `version` | always `1` | needed |
+| `version` | `2`; `1` is enough for a map without `ground`, hills, mounds, areas and dirt | needed |
 | `name` | up to 40 letters | needed |
 | `author` | up to 40 letters | empty |
 | `size` | only `320` so far | 320 |
 | `start` | `{ "at": [x, z], "yaw": 0 }` | needed |
+| `ground` | what lies where nothing else does: `asphalt` or `grass` | `asphalt` |
 | `materials` | names for materials, see below | none |
 | `shapes` | names for shapes, see below | none |
 | `objects` | what stands on the lot | none |
@@ -73,7 +74,15 @@ Every map has `concrete`, `wood` and `film` (plywood with a brown skin). Your ow
 "materials": { "red ply": { "surface": "film", "color": "#8a3324" } }
 ```
 
-Dirt, wear and the marks of tyres come by themselves. A material changes only the look, never the grip.
+Dirt, wear and the marks of tyres come by themselves. A material changes only the look, never the grip. The ground does: see below.
+
+## The ground
+
+Asphalt, dirt and grass look different and ride different. Dirt has three quarters of the grip of dry asphalt: a wheel slides sooner, but steps out more slowly. Grass has 60 % and holds the bike back. A tyre carries dirt with it and has a little less grip on the first metres of asphalt after it.
+
+`ground` says what the whole lot is made of. A `track` lays its asphalt and dirt over that, an `area` a patch of its own, and `mound` and banked corners are always dirt. Where things overlap, the track lies on top of the areas, and mounds on top of the track.
+
+Hills and mounds may lie on and under anything that is flat: tracks, areas, paint, grids. Cones and stacks of tyres may stand on them. Everything else needs level ground.
 
 ## Objects
 
@@ -165,6 +174,29 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 | `size` | `[across, along yaw]`, 3 to 200 each | needed |
 | `depth` | 10 to 60 | 40 |
 
+### Hills and earth
+
+**`hill`**: a round, smooth one, oval if its two sizes differ. `at` is its top. Hills that overlap add up.
+
+| Field | Values | If left out |
+|---|---|---|
+| `size` | `[across, along yaw]`, 10 to 300 each | needed |
+| `height` | 0.2 to 12, and no slope steeper than 30 degrees: 0.19 of the shorter size at most | needed |
+
+**`mound`**: a jump of earth with sloping sides. `at` is the middle of its foot, `yaw` the way over it. All its corners are rounded a little.
+
+| Field | Values | If left out |
+|---|---|---|
+| `shape` | a shape or its name. It comes down to the ground again and is nowhere steeper than 45 degrees | needed |
+| `width` | 2 to 40, of its top; the sides come on top of that | needed |
+
+**`area`**: a patch of ground. `at` is its middle.
+
+| Field | Values | If left out |
+|---|---|---|
+| `size` | `[across, along yaw]`, 2 to 316 each | needed |
+| `ground` | `asphalt` or `dirt` | needed |
+
 ### Low things to ride over
 
 `at` is the middle; one rides over them along `yaw`.
@@ -195,7 +227,7 @@ They bring their paint with them, and some the things that belong there.
 
 | Type | Fields | If left out |
 |---|---|---|
-| `track` | a closed lap. `points`: 4 to 100 places it goes through, 4 m apart or more; `width` 5 to 16. It gets kerbs, and walls of tyres outside its tight corners. `at` may be left out: then the points are places on the lot | needed, 8 |
+| `track` | a closed lap. `points`: 4 to 100 places it goes through, 4 m apart or more; `width` 5 to 16. It gets kerbs, and walls of tyres outside its tight corners. `at` may be left out: then the points are places on the lot. `dirt`: up to 4 stretches of dirt as `[from, to]`, both the number of a point, the first being 0; `banks`: 0 to 2.5, how high the outside of tight corners on dirt is, which then get no tyres | needed, 8, none, 0 |
 | `grid` | the start of a race: `at` is the middle of its line, `yaw` the way they go; `width` 5 to 16 | 8 |
 | `strip` | for wheelies. `at` is its start, `yaw` the way; `length` 20 to 300, `width` 3 to 16, `box` 5 to 40: the box behind it to end a stoppie in | 150, 7, 14 |
 | `circles` | for drifting. `radii`: the inner and the outer one, 2 to 60; `cones`: 0 to 24 between them; `gates`: 0 to 12 pairs of cones | needed, 0, 0 |
@@ -249,6 +281,7 @@ There are groups in `objects` and in `paint`, up to 4 inside each other.
 | cones, with those of the circles | 44 |
 | holes: bowls, pools and pits | 12 |
 | tracks | 2 |
+| hills, mounds and areas | 100 |
 | grids, strips, circles and lanes | 50 |
 | logs, kerbs, sleepers and rows of tyres | 100 |
 
@@ -256,4 +289,4 @@ A map that takes long to draw is played with a warning: 85 full pipes of 100 m d
 
 ## Later versions
 
-A file of version 1 will work in every later game. What is on this page keeps its meaning. New types and fields come with a new version number, and an older game says that a map is too new for it instead of guessing.
+A file of version 1 or 2 will work in every later game. What is on this page keeps its meaning. New types and fields come with a new version number, and an older game says that a map is too new for it instead of guessing.

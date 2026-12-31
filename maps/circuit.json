@@ -1,0 +1,38 @@
+{
+  "format": "motard-map",
+  "version": 2,
+  "name": "Supermoto circuit",
+  "author": "Motard",
+  "size": 320,
+  "ground": "grass",
+  "start": { "at": [143.3, -44], "yaw": 0 },
+  "shapes": {
+    "tabletop": [{ "bend": 9, "angle": 18 }, { "straight": 2 }, { "flat": 7 }, { "down": 6 }],
+    "takeoff": [{ "bend": 8, "angle": 20 }, { "straight": 1.6 }, { "down": 3.2 }],
+    "landing": [{ "to": [3.4, 1] }, { "flat": 1 }, { "down": 6 }],
+    "whoop": [{ "to": [1.7, 0.42] }, { "down": 1.7 }],
+    "finish": [{ "bend": 10, "angle": 19 }, { "straight": 2.4 }, { "flat": 9 }, { "down": 7 }]
+  },
+  "objects": [
+    { "type": "track", "width": 9, "points": [[141, -112], [141, -66], [141, -20], [141, 30], [141, 76], [135, 104], [112, 121], [80, 124], [48, 124], [20, 117], [3, 99], [-3, 76], [-17, 60], [-37, 60], [-50, 76], [-59, 99], [-78, 118], [-102, 121], [-122, 107], [-128, 80], [-128, 48], [-128, 14], [-127, -8], [-117, -24], [-98, -28], [-66, -28], [-34, -28], [-4, -28], [13, -36], [18, -50], [11, -64], [-6, -70], [-38, -70], [-70, -70], [-98, -72], [-113, -82], [-116, -98], [-106, -113], [-88, -118], [-56, -118], [-22, -118], [10, -118], [34, -110], [46, -90], [47, -60], [47, -28], [49, 2], [55, 28], [60, 48], [70, 57], [80, 48], [84, 28], [92, 4], [97, -24], [96, -52], [87, -76], [81, -98], [88, -122], [106, -138], [128, -135]], "dirt": [[24, 40]], "banks": 1.3, "note": "one lap, clockwise; dirt from point 24 to point 40, with banked corners" },
+    { "type": "grid", "at": [141, -40], "width": 9 },
+    { "type": "hill", "at": [64, 124], "yaw": 90, "size": [66, 90], "height": 3.2, "note": "the crest of the north straight" },
+    { "type": "hill", "at": [70, 66], "size": [100, 100], "height": 5, "note": "the hairpin on the hill" },
+    { "type": "hill", "at": [-128, 46], "size": [58, 72], "height": 3.4, "note": "the crest of the back straight" },
+    { "type": "hill", "at": [-24, 88], "size": [80, 74], "height": 3 },
+    { "type": "hill", "at": [90, -98], "size": [64, 72], "height": 2.4 },
+    { "type": "mound", "shape": "tabletop", "at": [-80, -28], "yaw": 90, "width": 9.5 },
+    { "type": "mound", "shape": "takeoff", "at": [-48, -28], "yaw": 90, "width": 9.5, "note": "a double: over the gap, or roll through it" },
+    { "type": "mound", "shape": "landing", "at": [-35, -28], "yaw": 90, "width": 9.5 },
+    { "type": "mound", "shape": "whoop", "at": [-18, -70], "yaw": -90, "width": 9.5, "repeat": { "count": 7, "step": [-4.6, 0] } },
+    { "type": "mound", "shape": "finish", "at": [-68, -118], "yaw": 90, "width": 9.5 },
+    { "type": "area", "at": [119, -20], "size": [16, 96], "ground": "asphalt", "note": "the paddock" },
+    { "type": "area", "at": [148, 112], "size": [18, 60], "ground": "dirt", "note": "run-off outside the first corner" },
+    { "type": "barrier", "at": [131, -64], "paint": ["red", "white"], "repeat": { "count": 22, "step": [0, 3.1] } },
+    { "type": "container", "at": [115, -50], "color": "blue", "text": "PIT 1" },
+    { "type": "container", "at": [115, -34], "color": "red", "text": "PIT 2" },
+    { "type": "container", "at": [115, -18], "color": "sand", "text": "PIT 3" },
+    { "type": "container", "at": [115, -2], "color": "green", "text": "PIT 4" },
+    { "type": "container", "at": [115, 14], "color": "grey", "text": "RACE CONTROL" }
+  ]
+}

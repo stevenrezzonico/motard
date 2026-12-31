@@ -5,6 +5,7 @@
 import { Vector3, Quaternion, clamp, hypot, smoothstep } from './math.js';
 import { wetness } from './detail/puddles.js';
 import { DEEPEST } from './park.js';
+import { COVERED, HILLY, cover, land as hill, rise } from './terrain.js';
 import { contact, walls, SPAWN } from './world.js';
 
 export const WHEELBASE = 1.48, WHEEL_RADIUS = 0.31, COM_HEIGHT = 0.65, SUSPENSION_TRAVEL = 0.25;
@@ -26,6 +27,9 @@ export const TUNING = {
   waterDrag: 0.0015, // each wheel ploughs through it: m/s² per (m/s)²
   dryTime: 0.9, dryWay: 9, // s and m in which a tire loses two thirds of its wetness on dry ground
   wetSlide: 0.6, plough: 0.05, dripTime: 1.5, // a wreck or its rider in a puddle: the share of the friction that is left, how hard deep water holds back what slides through it, 1/m, and s in which two thirds of it run off
+  soilGrip: 0.74, turfGrip: 0.6, soilSoft: 0.5, // share of the grip there is on dirt and on grass, and by how much slower a rear steps out there: earth gives way little by little
+  soilDrag: 0.5, turfDrag: 1.1, soilRough: 0.012, // how much both hold a rolling bike back, m/s², and how high dirt is uneven, m
+  mudSlip: 0.08, cleanWay: 13, // grip that dirt on a tire costs on the asphalt after it, and m in which a tire loses two thirds of it
   slideGrip: 0.9, // grip left in a straight skid; leaned over it is `leanSlideGrip`
   leanSlideGrip: 0.65,
   leanDrive: 0.72, fastLeanDrive: 0.48, // share of the rear's lengthways grip left at full lean, slow and above 20 m/s
@@ -112,13 +116,14 @@ const makeWheel = () => ({
   grounded: false, compression: 0, spin: 0, speed: 0, slip: 0, pos: V(), // pos: hub in the world
   n: V(0, 1, 0), t: V(0, 0, 1), arm: V(), N: 0, impact: 0, // contact, internal
   wet: 0, deep: 0, // 0..1: water on the tire, and how deep it stands in a puddle
+  soil: 0, turf: 0, mud: 0, slope: false, // 0..1: how much of what it stands on is dirt and grass, and how much dirt sticks to it; whether it stands on a hill
   on: null, face: V(), bend: V(), // the piece of park.js it rolls on, which way that looks there, and how this turns from step to step
 });
 
 /** Upright, stationary, both wheels down. Lean > 0 is to the right, pitch > 0 is nose up. */
 export function createBike(at = SPAWN) {
   const bike = { // one literal: filled in later, an object this big turns into a slow hash table
-    pos: V(at.x, (at.y ?? 0) + COM_HEIGHT, at.z), vel: V(), w: V(),
+    pos: V(at.x, (at.y ?? rise(at.x, at.z)) + COM_HEIGHT, at.z), vel: V(), w: V(),
     quat: new Quaternion().setFromAxisAngle(V(0, 1, 0), at.yaw),
     F: V(), U: V(), R: V(), // body axes: forward, up, right
     lean: 0, pitch: 0, rates: { lean: 0, pitch: 0, turn: 0 }, // against the ground; turn > 0 is to the right
@@ -268,15 +273,17 @@ function probe(bike, wheel, isFront, T, dt) {
   // With the bike on end the strut lies flat and could not carry it: let it give a little towards the ground anyway.
   const upright = strut.dot(cn), along = max(0.2, upright), give = (along - upright) * (previous - T.suspensionSag);
   wheel.pos.addScaledVector(cn, give);
-  let compression = previous + (radius - c.d - give) / along;
+  let compression = previous + (radius - c.d - give + (wheel.soil && T.soilRough * wheel.soil * uneven(wheel.pos.x, wheel.pos.z))) / along;
   wheel.grounded = compression > 0;
   wheel.on = wheel.grounded ? c.on : null;
   if (!wheel.grounded) {
     wheel.compression = max(0, previous - 6 * dt);
-    wheel.N = wheel.slip = wheel.deep = 0;
+    wheel.N = wheel.slip = wheel.deep = wheel.soil = wheel.turf = 0; wheel.slope = false;
     return;
   }
-  soak(wheel, low, vel.length(), T, dt);
+  soak(wheel, low && c.y === 1, vel.length(), T, dt);
+  wheel.slope = low && c.y !== 1;
+  if (COVERED) dig(wheel, low, vel.length(), T, dt);
   wheel.arm.copy(wheel.pos).sub(pos).addScaledVector(cn, -radius);
   const pivot = tmp.crossVectors(wheel.arm, cn);
   let closing = -(vel.dot(cn) + pivot.dot(w));
@@ -300,9 +307,18 @@ function probe(bike, wheel, isFront, T, dt) {
   wheel.compression = compression;
 }
 
-/** Whether the surface `contact` found below p is the ground of the lot: only there water stands. */
-const lowest = (p) => !c.on && c.y === 1 && abs(p.y - c.d) < 0.02;
-/** Water gets on a tire at once, and off again as it rolls. low: it stands on the ground of the lot, for ramps, pads and the park rise out of the wet. */
+/** Whether the surface `contact` found below p is the bare ground. */
+const lowest = (p) => !c.on && (HILLY ? abs((p.y - rise(p.x, p.z)) / hypot(1, hypot(hill.x, hill.z)) - c.d) < 0.02 : c.y === 1 && abs(p.y - c.d) < 0.02);
+/** What the ground is made of under a tire, and how much of it the tire carries on. */
+function dig(wheel, low, speed, T, dt) {
+  const { soil, turf } = cover(wheel.pos.x, wheel.pos.z);
+  wheel.soil = low ? soil : 0; wheel.turf = low ? turf : 0;
+  wheel.mud = max(wheel.soil, 0.5 * wheel.turf, wheel.mud * (1 - min(1, dt * speed / T.cleanWay)));
+  if (wheel.mud < 0.01) wheel.mud = 0;
+}
+/** The bumps of ridden dirt, -1 to 1. */
+const uneven = (x, z) => (sin(2.1 * x + 1.3 * z) + sin(3.7 * z - 1.9 * x + 1) + sin(4.3 * x + 0.7 * z + 2)) / 3;
+/** Water gets on a tire at once, and off again as it rolls. low: it stands on the level ground of the lot, for ramps, pads and the park rise out of the wet. */
 function soak(wheel, low, speed, T, dt) {
   const level = low ? wetness(wheel.pos.x, wheel.pos.z) : -1, film = smoothstep(level, -0.5, 0.05);
   wheel.deep = smoothstep(level, -0.05, 0.6);
@@ -310,7 +326,7 @@ function soak(wheel, low, speed, T, dt) {
   if (wheel.wet < 0.01) wheel.wet = 0;
 }
 /** Share of its grip a tire has left. */
-const gripLeft = ({ wet, deep }, speed, T) => (1 - (1 - T.wetGrip) * wet) * (1 - T.planing * deep * smoothstep(speed, T.planeFrom, T.planeFull));
+const gripLeft = ({ wet, deep, soil, turf, mud }, speed, T) => (1 - (1 - T.wetGrip) * wet) * (1 - T.planing * deep * smoothstep(speed, T.planeFrom, T.planeFull)) * (1 - (1 - T.soilGrip) * soil - (1 - T.turfGrip) * turf - T.mudSlip * mud * (1 - soil - turf));
 
 const redline = (gear, T) => GEAR_TOP[gear - 1] * T.topSpeed * OVERREV;
 const driveCurve = (rpm) => (rpm > 1.02 ? 0 : 0.7 + 1.1 * rpm - 0.8 * rpm * rpm);
@@ -358,9 +374,9 @@ function ground(bike, T, riderMove, dt) {
   rearForce = min(rearForce + ROLLING, most) * sign(v);
 
   // ---- steering: bars at walking pace, lean at speed ----
-  // In the bends of the park the bike weighs more, or less, than on the level, and turns as much tighter for the same lean.
-  // Its walls pull it downhill as well: too slow to press itself against them, it has to stand up straight on them, which costs the grip.
-  const park = front.on || rear.on, slope = park ? T.wallPull * g * S.y : 0, weight = park ? clamp(front.N + rear.N, 0.3 * g, 6 * g) : g, down = sim.load += (weight - sim.load) * (weight === g ? 1 : min(1, T.loadEase * dt));
+  // In the bends of the park, in a dip and on a crest the bike weighs more, or less, than on the level, and turns as much tighter for the same lean.
+  // Walls and slopes pull it downhill as well: too slow to press itself against them, it has to stand up straight on them, which costs the grip.
+  const park = front.on || rear.on || front.slope || rear.slope, slope = park ? T.wallPull * g * S.y : 0, weight = park ? clamp(front.N + rear.N, 0.3 * g, 6 * g) : g, down = sim.load += (weight - sim.load) * (weight === g ? 1 : min(1, T.loadEase * dt));
   const tight = tan(T.steerLock) / WHEELBASE, curvature = inp.steer / hypot(1 / tight, v * v / (down * tan(T.maxLean)));
   // On one wheel the bike pivots on that tire: steered it comes round slowly, leaned into the turn as well it swings.
   const stick = sign(inp.steer) * sqrt(abs(inp.steer)), tilted = onFront ? smoothstep(-pitch, 0.1, 0.35) : onRear ? smoothstep(pitch, 0.15, 0.45) : 0;
@@ -395,7 +411,7 @@ function ground(bike, T, riderMove, dt) {
   const share = (s) => (s > 1 ? (1 + (slideGrip - 1) * min(1, (s - 1) * 2)) / s : 1);
   const sideSlip = (w) => clamp(-(side + rates.turn * w.arm.dot(w.t)) / ((speed + 1.2) * T.slipAngle), -1.2, 1.2);
   let rearSide = 0, frontSide = 0, donut = 0, settles = 2;
-  vel.multiplyScalar(1 - T.waterDrag * (front.deep + rear.deep) * flat * dt);
+  vel.multiplyScalar(1 - (T.waterDrag * (front.deep + rear.deep) * flat + (T.soilDrag * (front.soil + rear.soil) + T.turfDrag * (front.turf + rear.turf)) / (2 * max(flat, 1))) * dt);
   sim.overDrive = 0;
   // Full throttle lights the rear tire up when the front brake holds the bike, or when it is steered hard without weight on the back.
   // It keeps smoking until the throttle closes or the bike runs away.
@@ -426,7 +442,7 @@ function ground(bike, T, riderMove, dt) {
     const sliding = smoothstep(over, T.looseFrom, T.looseFull) * risk;
     const skid = 0.35 + 0.35 * smoothstep(asked, 0.25, 0.65) + 0.6 * smoothstep(asked, 0.7, 0.85) * smoothstep(flat, 12, 17) - 0.4 * into; // where a locked rear settles: beyond 1 it goes down
     if (locked) settles = skid; else settles += (power - settles) * hung;
-    const grows = locked ? T.skidRate * clamp(2 * (skid - bike.loose), 0, 1) : T.looseRate / wetRear * (1 - 0.5 * donut);
+    const grows = locked ? T.skidRate * clamp(2 * (skid - bike.loose), 0, 1) : T.looseRate / wetRear * (1 - 0.5 * donut) * (1 - T.soilSoft * (rear.soil + rear.turf));
     const free = grows * sliding - (T.looseCatch + (T.spinCatch - T.looseCatch) * sliding) * bike.loose - T.bodyCatch * max(0, into);
     bike.loose += (free + ((power > bike.loose ? T.gasRate : T.gasCatch) * (power - bike.loose) - free) * hung) * dt;
     bike.loose = max(0, bike.loose);
@@ -759,7 +775,7 @@ function freeBody(b, kind, dt, T = TUNING) {
     fp.set(b.pos.x, b.pos.y, b.pos.z).add(fr);
     contact(fp.x, fp.y, fp.z, c);
     if (c.d < r && c.d > -DEEPEST) {
-      const level = lowest(fp) ? wetness(fp.x, fp.z) : -1, wet = smoothstep(level, -0.5, 0.05), under = smoothstep(level, -0.05, 0.6), hit = touch(c.x, c.y, c.z, r - c.d, tire, 1 - (1 - T.wetSlide) * wet);
+      const level = c.y === 1 && lowest(fp) ? wetness(fp.x, fp.z) : -1, wet = smoothstep(level, -0.5, 0.05), under = smoothstep(level, -0.05, 0.6), hit = touch(c.x, c.y, c.z, r - c.d, tire, 1 - (1 - T.wetSlide) * wet);
       film = max(film, wet); deep = max(deep, under);
       if (hit > 1) b.plunge += hit * under;
     }
@@ -846,7 +862,7 @@ function limp(wheel, dt) {
   wheel.speed *= 1 - dt;
   wheel.compression = max(0.02, wheel.compression - dt);
   wheel.grounded = false;
-  wheel.slip = wheel.deep = 0; // or a wreck out of a puddle would splash on
+  wheel.slip = wheel.deep = wheel.soil = wheel.turf = 0; // or a wreck out of a puddle would splash on
 }
 
 /** Knocks cones over and moves the awake ones. */

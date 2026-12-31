@@ -14,6 +14,7 @@ import { rings } from './rings.js';
 import { earlyShaders, shadowShaders, surfaceShaders } from './shaders.js';
 import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
+import { rise } from './terrain.js';
 import { createMirror } from './water.js';
 
 /** world, movers: Builder meshes. detail: createDetail(). These three may also be promises: until the last one is kept, draw() leaves the page as it is. art: the canvas from createArt(). quality: a row of quality.js. */
@@ -199,7 +200,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
         const x = e[row], y = e[4 + row], z = e[8 + row], k = 1 / (x * x + y * y + z * z), o = 36 + row * 4;
         frame[o] = x * k; frame[o + 1] = y * k; frame[o + 2] = z * k;
       }
-      frame[39] = dt; frame[43] = camera.near;
+      frame[39] = dt; frame[43] = camera.near; frame[51] = rise(focus.x, focus.z);
       frame[44] = e[3]; frame[45] = e[7]; frame[46] = e[11]; frame[47] = camera.far;
       frame[60] = width; frame[61] = height; frame[62] = 1 / width; frame[63] = 1 / height;
       const send = (buffer, data) => { gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); };

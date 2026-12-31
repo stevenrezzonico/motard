@@ -25,7 +25,7 @@ test('every layer repeats without a seam, is not flat and is not clamped', () =>
   const { size, layers, data } = detail;
   assert.equal(layers, Object.keys(DETAIL).length);
   assert.equal(data.length, size * size * 4 * layers);
-  for (const [name, layer] of Object.entries(DETAIL)) for (let c = 0; c < 4; c++) {
+  for (const [name, layer] of Object.entries(DETAIL)) if (name !== 'cover') for (let c = 0; c < 4; c++) { // that one is a map of the lot, see terrain.test.js
     const get = (x, y) => data[(layer * size * size + y * size + x) * 4 + c], { inside, edge } = steps(size, get);
     let ends = 0, sum = 0;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const v = get(x, y); sum += v; ends += v === 0 || (v === 255 && c < 3); }

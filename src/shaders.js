@@ -11,6 +11,7 @@ import { GROUND_GLSL } from './ground-look.js';
 import { DETAIL } from './look.js';
 import { MARK_FS, MARK_VS } from './marks.js';
 import { WHEEL_RADIUS } from './physics.js';
+import { HILLY } from './terrain.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
 import { WATER_GLSL } from './water.js';
@@ -192,7 +193,7 @@ ${cut ? '' : `  float grain = sqrt(sqrt(max(detail.w, 1e-4)));
   float curve = max(bend.x, max(bend.y, bend.z)), flood = 0.; // small round things glitter less
   float rough = min(vLook.z${cut ? '' : ' * mix(1., grain, vLook.y)'} + curve, 1.), metal = vLook.w;
 ${mirrored ? '' : `  if (vMore.w > 0.) {
-    groundLook(world, dist, vMore.w > 1.5, albedo, rough, n);
+    groundLook(world, dist, vMore.w > 1.5, albedo, rough, n, own);
     soak(world, dist, albedo, rough, n, flood);
   }
 `}  float a = rough * rough, nl = dot(n, uSun.xyz), nv = max(dot(n, v), 1e-3), lv = dot(uSun.xyz, v);
@@ -207,10 +208,11 @@ ${mirrored ? '' : `  if (vMore.w > 0.) {
 ${rich(quality, mirrored) ? `  // The ground next to a moving thing sends up warm sunlight, or little where shadow lies. The baked sky has one plain ground for all places.
   float ground = 1.;
   if (vSky.a > .5) {
-    vec2 aside = own.xz * (world.y * .5 + .2), round = vec2(world.y + .5, world.y * .5); // four places in a square on the ground, wide enough to see past its own shadow
+    float up = world.y${HILLY ? ' - uSun.w' : ''};
+    vec2 aside = own.xz * (up * .5 + .2), round = vec2(up + .5, up * .5); // four places in a square on the ground, wide enough to see past its own shadow
     float lit = 0.;
-    for (int i = 0; i < 4; i++) { lit += shadowTap(sunPlace(vec3(world.x + aside.x + round.x, 0., world.z + aside.y + round.y), ${NEAR(quality)}), ${NEAR(quality)}, vec2(0)) * .25; round = vec2(-round.y, round.x); }
-    lit = max(lit, clamp(world.y * .5 - 1., 0., 1.));
+    for (int i = 0; i < 4; i++) { lit += shadowTap(sunPlace(vec3(world.x + aside.x + round.x, ${HILLY ? 'uSun.w' : '0.'}, world.z + aside.y + round.y), ${NEAR(quality)}), ${NEAR(quality)}, vec2(0)) * .25; round = vec2(-round.y, round.x); }
+    lit = max(lit, clamp(up * .5 - 1., 0., 1.));
     vec3 plain = envDiffuse(vec3(0, -1, 0)) * uFog.w, there = (envDiffuse(vec3(0, 1, 0)) * uFog.w + uSunColor.rgb * (uSun.y / PI * lit)) * .13;
     around += (there - plain) * (.5 - .5 * own.y);
     ground = there.g / max(plain.g, 1e-3);

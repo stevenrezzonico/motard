@@ -1,8 +1,9 @@
 {
   "format": "motard-map",
-  "version": 1,
+  "version": 2,
   "name": "Everything twice",
   "start": { "at": [0, -120], "yaw": 20 },
+  "ground": "grass",
   "materials": {
     "green ply": { "surface": "film", "color": "#3c5a46" },
     "red slab": { "surface": "concrete", "color": "#a65846" },
@@ -19,6 +20,9 @@
   },
   "fence": [{ "side": "north", "from": -80, "to": 80 }],
   "objects": [
+    { "type": "hill", "at": [-90, 50], "yaw": 25, "size": [40, 50], "height": 3 },
+    { "type": "mound", "at": [-140, -40], "yaw": 80, "width": 5, "shape": [{ "bend": 9, "angle": 22 }, { "flat": 3 }, { "down": 4 }], "repeat": { "count": 2, "step": [18, 0] } },
+    { "type": "area", "at": [40, 40], "yaw": 15, "size": [60, 30], "ground": "dirt" },
     { "type": "bowl", "at": [-105, 95], "yaw": 35 },
     { "type": "bowl", "at": [-60, 118], "yaw": 100, "radius": 11, "length": 14 },
     { "type": "pool", "at": [100, 100], "yaw": -140 },

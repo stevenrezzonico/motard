@@ -23,7 +23,7 @@ layout(std140) uniform Frame {
   vec4 uRight;     // from the middle of the picture to its right edge, 1 m in front of the eye; w: seconds the last picture stood
   vec4 uUp;        // the same to its upper edge; w: near plane
   vec4 uAhead;     // the way the camera looks; w: far plane
-  vec4 uSun;       // direction towards the sun
+  vec4 uSun;       // direction towards the sun; how high the ground lies under the bike
   vec4 uSunColor;  // linear, times its power; w: exposure
   vec4 uFog;       // linear colour of the haze at the horizon; w: strength of the sky light
   vec4 uSize;      // of the main picture: width, height, 1 / width, 1 / height

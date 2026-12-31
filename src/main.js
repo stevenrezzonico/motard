@@ -1,14 +1,15 @@
 // Ties it together: input -> physics -> stunts -> HUD, sound and picture, once per frame.
 import { up } from './crew.js';
 import { createBike, resetBike, stepBike, stepCones } from './physics.js';
-import { createCones, heightAt, walls, SPAWN } from './world.js';
+import { bare, createCones, walls, SPAWN } from './world.js';
+import { cover, land, rise } from './terrain.js';
 import { createInput } from './input.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
 import { createMenu } from './menu.js';
 import { load, save, wear } from './settings.js';
-import { MAP, MINE, TROUBLE } from './map.js';
+import { CHOSEN, MAP, TROUBLE } from './map.js';
 import { take } from './mapfile.js';
 import { giveUp, play, works } from './stored.js';
 import { createBikeModel } from './bike.js';
@@ -71,7 +72,7 @@ function createLabel() {
 /** Remembers where the bike last rode upright on open ground, to put it back there after a crash. */
 function createRespawn() {
   let spots = [], wait = 0, sinceReset = 9;
-  const open = ({ x, z }) => { let free = heightAt(x, z) === 0; walls(x, 0.5, z, 2.2, () => { free = false; }); return free; };
+  const open = ({ x, z }) => { let free = bare(x, z) && cover(x, z).turf < 0.5; walls(x, rise(x, z) + 0.5, z, 2.2, () => { free = false; }); return free && Math.hypot(land.x, land.z) < 0.12; };
   return {
     update(bike, dt) {
       sinceReset += dt;
@@ -117,7 +118,7 @@ function start() {
   const graphics = createGraphics(scene, { choice: settings.graphics, card: cardName(), area: Math.max(innerWidth * innerHeight, screen.width * screen.height), density: devicePixelRatio || 1 }, menu.drawing);
   const still = () => bike.vel.length() < 0.3 && bike.sim.wheelSpeed < 0.5 && !bike.wheelie && !bike.stoppie;
 
-  if (MINE) scene.whole.then(() => { const heavy = scene.weight > HEAVY; label.say(MAP.name, heavy ? 'A heavy map. If the game runs badly, choose Fast graphics in the settings.' : MAP.author && `by ${MAP.author}`, heavy ? 10 : 5); }); else if (TROUBLE !== null) label.say('Your map could not be used', `This is the original one. ${TROUBLE}`, 15);
+  if (CHOSEN !== 'playground') scene.whole.then(() => { const heavy = scene.weight > HEAVY; label.say(MAP.name, heavy ? 'A heavy map. If the game runs badly, choose Fast graphics in the settings.' : CHOSEN ? '' : MAP.author && `by ${MAP.author}`, heavy ? 10 : 5); }); else if (TROUBLE !== null) label.say('Your map could not be used', `This is the playground. ${TROUBLE}`, 15);
   addEventListener('dragover', (e) => e.preventDefault()); // or the browser opens the file in place of the game
   addEventListener('drop', (e) => {
     e.preventDefault();
@@ -188,7 +189,7 @@ function fail(error) {
   const box = $('error');
   box.style.display = 'grid';
   box.textContent = `The game could not start: ${error.message}. Restart the browser, turn on hardware acceleration in its settings, or try another one.`;
-  if (MINE) box.append(Object.assign(document.createElement('button'), { textContent: 'Play the original map', onclick: () => play(null) }));
+  if (CHOSEN !== 'playground') box.append(Object.assign(document.createElement('button'), { textContent: 'Play the playground', onclick: () => play(null) }));
 }
 
 if (globalThis.document) up.then(start).catch(fail); // the helpers of crew.js have no page

@@ -1,0 +1,29 @@
+// The supermoto circuit: a map of the game's own, chosen by its name, that a careful and a quick rider get round.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.motardMap = 'circuit';
+const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js');
+
+test('its name is enough to play it, and its file is a map as well', () => {
+  assert.deepEqual([CHOSEN, TROUBLE], ['circuit', null]);
+  assert.deepEqual(readMap(source()).objects.length, MAP.objects.length);
+});
+
+test('one lap of asphalt and dirt with hills, corners of all kinds and jumps', () => {
+  const dirt = line.filter((p) => p.dirt).length / line.length, high = line.filter((p) => !p.dirt).map((p) => rise(p.x, p.z)), steep = line.map((p) => { rise(p.x, p.z); return p.dirt ? 0 : Math.abs(land.x * p.tx + land.z * p.tz); });
+  assert.ok(long > 1400 && long < 1800, `${long} m`); assert.ok(dirt > 0.2 && dirt < 0.35, `${dirt} of it is dirt`);
+  assert.ok(Math.max(...high) > 3 && Math.max(...steep) > 0.08, `the asphalt climbs to ${Math.max(...high)} m, by ${Math.max(...steep)}`);
+  for (const p of line) { let near = 99; for (const q of line) { const way = Math.abs(p.s - q.s); if (Math.min(way, long - way) > 40) near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z)); } assert.ok(near > 15, `two parts of it are ${near} m apart at ${p.x}, ${p.z}`); }
+});
+
+for (const [name, pace, most] of [['careful', 0.6, 125], ['quick', 0.85, 108]]) test(`a ${name} rider gets round`, { concurrency: true }, () => {
+  const bike = createBike(MAP.start), rider = createRider({ pace }); let t = 0, gone = 0, last = -1, air = 0, far = 0;
+  while (gone < line.length && t < most) {
+    stepBike(bike, rider(bike), 1 / 60); t += 1 / 60;
+    if (last >= 0) gone += (rider.at - last + line.length) % line.length;
+    last = rider.at; if (!bike.grounded) air += 1 / 60; far = Math.max(far, Math.hypot(bike.pos.x - line[last].x, bike.pos.z - line[last].z));
+    assert.ok(!bike.crashed, `${bike.crashed} at ${bike.pos.x.toFixed(0)}, ${bike.pos.z.toFixed(0)} after ${t.toFixed(1)} s`);
+  }
+  assert.ok(gone >= line.length, `only ${gone} of ${line.length} places in ${most} s`); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
+});

@@ -8,7 +8,7 @@ import { Strips } from './marks.js';
 import { rng } from './noise.js';
 import { surfaceShaders } from './shaders.js';
 import { LANES, frame } from './park.js';
-import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, heightAt } from './world.js';
+import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, bare } from './world.js';
 
 const { PI, abs, ceil, cos, hypot, max, min, round, sin, sqrt } = Math, paints = {}, paint = (color) => paints[color] ??= mat('line', color); // each colour one object
 const [WHITE, GREY, YELLOW, ORANGE, RED, BLACK] = ['white', 'grey', 'yellow', 'orange', 'red', 'black'].map((name) => paint(PAINTS[name]));
@@ -34,7 +34,7 @@ export function addLines(g, quality) {
   function along(points, width, color, left) {
     let run = [];
     const end = () => { if (run.length > 1) g.strip(color, run, rand()); run = []; };
-    for (const [x, z] of points) if (heightAt(x, z)) end(); else run.push([x, z, left + between(-0.15, 0.15), LOW, width / 2]);
+    for (const [x, z] of points) if (!bare(x, z)) end(); else run.push([x, z, left + between(-0.15, 0.15), LOW, width / 2]);
     end();
   }
   /** Letters to be read by a rider coming along +z, their middle at (x, z). high: how high the ground is at a z. */
@@ -68,7 +68,7 @@ export function addLines(g, quality) {
       const at = frame(o), [wide, long] = o.count;
       for (let i = 0; i < wide; i++) for (let k = 0; k < long; k++) {
         const [x, z] = at(k * o.step, i * o.step);
-        if ((o.share < 1 && rand() >= o.share) || heightAt(x, z) || CIRCLES.some((c) => hypot(x - c.x, z - c.z) <= c.radii[1] + 1)) continue;
+        if ((o.share < 1 && rand() >= o.share) || !bare(x, z) || CIRCLES.some((c) => hypot(x - c.x, z - c.z) <= c.radii[1] + 1)) continue;
         const u = between(-0.08, 0.08), v = between(-0.08, 0.08), much = left(o.fresh), r = between(0.3, 0.42);
         there({ x, z, yaw: o.yaw }, () => { line([u - r, v], [u + r, v], 0.1, WHITE, much); line([u, v - r], [u, v + r], 0.1, WHITE, much); });
       }
@@ -109,9 +109,11 @@ export function addLines(g, quality) {
     const half = width / 2, beside = (p, out) => [p.x - p.tz * out, p.z + p.tx * out]; // out > 0: to the right
     lap.forEach((p, i) => {
       const q = lap[(i + 1) % lap.length], bend = max(abs(p.bend), abs(q.bend));
-      if (bend > 0.028) for (const s of [-1, 1]) { const left = between(0.6, 0.95); g.strip(i % 2 ? RED : WHITE, [[...beside(p, s * (half + 0.525)), left, LOW, 0.425], [...beside(q, s * (half + 0.525)), left, LOW, 0.425]], rand()); } // kerbs
+      if (bend > 0.028 && !p.dirt && !q.dirt) for (const s of [-1, 1]) { const left = between(0.6, 0.95); g.strip(i % 2 ? RED : WHITE, [[...beside(p, s * (half + 0.525)), left, LOW, 0.425], [...beside(q, s * (half + 0.525)), left, LOW, 0.425]], rand()); } // kerbs
     });
-    for (const s of [-1, 1]) along([...lap, lap[0]].map((p) => beside(p, s * half)), 0.16, WHITE, 0.75);
+    const start = max(0, lap.findIndex((p, i) => !p.dirt && lap.at(i - 1).dirt)), tar = [[]]; // the stretches of asphalt; with no dirt it is one, all the way round
+    for (let i = 0; i <= lap.length; i++) { const p = lap[(start + i) % lap.length]; if (!p.dirt) tar.at(-1).push(p); else if (tar.at(-1).length) tar.push([]); }
+    for (const s of [-1, 1]) for (const run of tar) along(run.map((p) => beside(p, s * half)), 0.16, WHITE, 0.75);
   }
   for (const o of MAP.objects) if (o.type === 'grid') there(o, () => { // a chequered line, and behind it eight places in two rows
     const n = 2 * round(o.width), out = o.width / 2 - 2.2;

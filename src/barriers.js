@@ -183,7 +183,7 @@ function addTyres(g, rand, fine) {
   STACKS.forEach((s, k) => {
     const last = STACKS[k - 1];
     if (s.wall) { if (!last?.wall || hypot(s.x - last.x, s.z - last.z) > 0.8) runs.push([]); runs.at(-1).push(s); }
-    g.in(mm(Tr(s.x, 0, s.z), Ry(fine ? rand() * 6 : (rand() * 8 | 0) * PI / 4)), () => any(!s.wall ? free : k / 5 & 1 ? white : red)(g));
+    g.in(mm(Tr(s.x, s.y, s.z), Ry(fine ? rand() * 6 : (rand() * 8 | 0) * PI / 4)), () => any(!s.wall ? free : k / 5 & 1 ? white : red)(g));
   });
   for (const run of runs) { // a strap holds each wall together, and boards on top show the way round the corner
     const n = run.length, last = n - 1, ways = run.map((_, i) => { const a = run[max(0, i - 1)], b = run[min(last, i + 1)]; return norm([b.x - a.x, 0, b.z - a.z]); });
@@ -191,9 +191,9 @@ function addTyres(g, rand, fine) {
     const at = (i, turn) => { const [x, , z] = ways[i], c = cos(turn * PI), s = sin(turn * PI); return [run[i], [x * s + z * c, 0, z * s - x * c]]; }, ends = [0.25, 0.5, 0.75];
     const loop = [...run.map((_, i) => at(i, 0)), ...ends.map((q) => at(last, q)), ...run.map((_, i) => at(last - i, 1)), ...ends.map((q) => at(0, 1 + q))];
     g.casts(false).shade(0.8);
-    net(g, 'cloth', loop.length, 1, (i, j) => { const [s, o] = loop[i % loop.length], r = TIRE.radius + 0.022; return [[s.x + o[0] * r, TIRE.width * 2.5 + (j - 0.5) * 0.038, s.z + o[2] * r], o, STRAP]; });
+    net(g, 'cloth', loop.length, 1, (i, j) => { const [s, o] = loop[i % loop.length], r = TIRE.radius + 0.022; return [[s.x + o[0] * r, s.y + TIRE.width * 2.5 + (j - 0.5) * 0.038, s.z + o[2] * r], o, STRAP]; });
     const inner = sign(ways[0][2] * ways[last][0] - ways[0][0] * ways[last][2]); // 1 when the wall bends to the left
-    for (const q of n > 14 ? [0.3, 0.7] : [0.5]) { const i = round(q * last), [x, , z] = ways[i]; g.in(mm(Tr(run[i].x, 0, run[i].z), Ry(atan2(z * inner, -x * inner))), () => board(g, rand, -inner)); }
+    for (const q of n > 14 ? [0.3, 0.7] : [0.5]) { const i = round(q * last), [x, , z] = ways[i]; g.in(mm(Tr(run[i].x, run[i].y, run[i].z), Ry(atan2(z * inner, -x * inner))), () => board(g, rand, -inner)); }
   }
 }
 

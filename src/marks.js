@@ -2,6 +2,7 @@
 import { ID, mm } from './builder.js';
 import { DETAIL, strongest } from './look.js';
 import { DECK, HOLES, inside } from './park.js';
+import { HILLY, bends, rise } from './terrain.js';
 import { LOT } from './world.js';
 
 const { hypot, max, min, round } = Math;
@@ -24,6 +25,12 @@ export function Strips() {
     });
     return all.filter((run) => run.length > 1);
   }
+  /** On a hill a strip needs a place every metre or so, or it would run through the ground. */
+  function follow(points) {
+    const at = points.map(([x, z]) => [M[0] * x + M[8] * z + M[12], M[2] * x + M[10] * z + M[14]]);
+    if (!at.some(([x, z], i) => bends(x, z, i ? hypot(x - at[i - 1][0], z - at[i - 1][1]) : 1))) return points;
+    return points.flatMap((p, i) => { const q = points[i + 1], m = q ? Math.ceil(hypot(q[0] - p[0], q[1] - p[1]) / 1.2) : 1; return Array.from({ length: m }, (_, k) => (k ? p.map((v, j) => v + (q[j] - v) * k / m) : p)); });
+  }
   const twice = (a) => { const b = new Uint32Array(a.length * 2); b.set(a); return b; };
   return {
     /** Runs fn inside a transform that keeps level what is level. */
@@ -32,7 +39,7 @@ export function Strips() {
      * Lays a strip along points [x, z, how much is left of it (0..1), y, half its width], in a paint made by look.js mat().
      * What the shader needs lies in the vertices: the normal is the way out to the side, U how far that is (-1 to 1 m), V a number of its own, the shade what is left.
      */
-    strip(paint, all, seed) { for (const points of runs(all) ?? [all]) this.lay(paint, points, seed); },
+    strip(paint, all, seed) { for (const points of runs(all) ?? [all]) this.lay(paint, HILLY ? follow(points) : points, seed); },
     lay({ surface, color }, points, seed) {
       const last = points.length - 1, tint = color >> 16 | color & 0xff00 | (color & 255) << 16, v = round(seed * 65535) << 16;
       while ((n + 2 * last + 2) * 7 > W.length) { W = twice(W); F = new Float32Array(W.buffer); I = twice(I); }
@@ -40,7 +47,7 @@ export function Strips() {
         const [x, z, left, y, half] = points[i], a = points[max(0, i - 1)], b = points[min(last, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]), ox = (b[1] - a[1]) / l, oz = (a[0] - b[0]) / l;
         for (const s of [1, -1]) {
           const o = n++ * 7, px = x + s * ox * half, pz = z + s * oz * half, away = 127 * s;
-          F[o] = M[0] * px + M[8] * pz + M[12]; F[o + 1] = y; F[o + 2] = M[2] * px + M[10] * pz + M[14];
+          F[o] = M[0] * px + M[8] * pz + M[12]; F[o + 2] = M[2] * px + M[10] * pz + M[14]; F[o + 1] = HILLY ? y + rise(F[o], F[o + 2]) : y;
           W[o + 3] = round((M[0] * ox + M[8] * oz) * away) & 255 | (round((M[2] * ox + M[10] * oz) * away) & 255) << 16;
           W[o + 4] = round((0.5 + s * half / 2) * 65535) | v;
           W[o + 5] = tint | round(max(0, min(1, left)) * 255) << 24; W[o + 6] = surface; // on bone 0, the world

@@ -37,12 +37,12 @@ if (!isMainThread) {
   const { default: test } = await import('node:test'), { default: assert } = await import('node:assert/strict'), { OBJECTS, PAINT } = await import('../src/map.js'), { readFileSync } = await import('node:fs');
   /** The world of a map; at: from where to feel it. */
   const world = (objects, at = { x: 0, z: 0, yaw: 0 }, profiles = ['fast'], more = {}) => new Promise((done, fail) => {
-    const map = JSON.stringify({ format: 'motard-map', version: 1, name: 'Test', start: { at: [-150, -150] }, ...more, objects });
+    const map = JSON.stringify({ format: 'motard-map', version: 2, name: 'Test', start: { at: [-150, -150] }, ...more, objects });
     new Worker(new URL(import.meta.url), { workerData: { map, at, profiles } }).once('message', done).once('error', fail);
   });
   const bend = [{ bend: 5, angle: 60 }], table = [{ bend: 9, angle: 30 }, { flat: 4 }, { down: 5 }], NEEDS = { // what they need besides a place
     ramp: { shape: table, width: 5, look: { deck: 'wood', number: '1', wheels: true, ruler: true } }, bank: { shape: bend, radius: 9, angle: 120 }, board: { shape: [{ bend: 6, angle: 120 }, { straight: 2 }], width: 4 }, pit: { size: [12, 9] }, block: { size: [2, 5] }, container: { text: 'MOTARD', size: 'short' },
-    track: { points: [[0, 0], [0, 40], [20, 50], [30, 10], [18, -12]] }, circles: { radii: [8, 18], cones: 5, gates: 6 }, lane: { width: 4, text: 'A-1' }, log: { height: 0.3 }, strip: { length: 40, box: 8 },
+    track: { points: [[0, 0], [0, 40], [20, 50], [30, 10], [18, -12]] }, circles: { radii: [8, 18], cones: 5, gates: 6 }, lane: { width: 4, text: 'A-1' }, log: { height: 0.3 }, strip: { length: 40, box: 8 }, hill: { size: [40, 60], height: 4 }, mound: { shape: [{ bend: 9, angle: 25 }, { flat: 4 }, { down: 5 }], width: 6 }, area: { size: [30, 20], ground: 'dirt' },
   };
   const near = (a, b, name) => a.felt.forEach((p, k) => { const q = b.felt[k]; assert.ok(p.length === q.length && p.every((v, i) => abs(v - q[i]) < 1e-6), `${name}, place ${k}: ${p} but ${q}`); });
 
@@ -62,7 +62,8 @@ if (!isMainThread) {
   for (let k = 0; k < 4; k++) test(`each thing alone on the lot, and the same when it is turned and moved, part ${k + 1}`, { concurrency: true }, async () => {
     for (const type of kinds.filter((_, i) => i % 4 === k)) {
       const thing = { type, ...NEEDS[type] }, [a, b] = await Promise.all([world([{ ...thing, at: [0, 0] }]), world([{ ...thing, at: [31.7, -18.4], yaw: 37 }], { x: 31.7, z: -18.4, yaw: 37 * PI / 180 }, ['high'])]);
-      assert.deepEqual([...a.wrong, ...b.wrong], [], type); near(a, b, type); assert.ok(abs(a.area - b.area) < 0.5, `${type}: ${a.area} or ${b.area} square metres of ground`);
+      assert.deepEqual([...a.wrong, ...b.wrong], [], type); if (type !== 'hill' && type !== 'mound') near(a, b, type); // those lie on a grid of their own, see terrain.test.js
+      assert.ok(abs(a.area - b.area) < 0.5, `${type}: ${a.area} or ${b.area} square metres of ground`);
     }
   });
 }

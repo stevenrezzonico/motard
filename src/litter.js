@@ -1,18 +1,20 @@
-// What grows and lies on the lot round the camera, in `ultra`: weeds in the joints, the cracks and at the foot of things, fallen leaves, loose stones.
+// What grows and lies on the lot round the camera, in `ultra`: weeds in the joints, the cracks and at the foot of things, or grass where the map has it, fallen leaves, loose stones.
 // The graphics card finds the places itself, for every picture anew, from the same maps the asphalt is drawn with: so all of it is always there, though it is nowhere stored.
 import { BLOCKS, program } from './gl.js';
 import { HAZE_GLSL } from './fog.js';
 import { CRACKED, DICE, START } from './ground-look.js';
+import { TOP } from './detail/cover.js';
 import { DETAIL, SUN } from './look.js';
-import { rng } from './noise.js';
+import { N, rng } from './noise.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
+import { COVERED, FAR, rise } from './terrain.js';
 import { HOLES, PARK, spread } from './park.js';
 import { BARRIERS, CONTAINERS, FEATURES, LOT, STACKS } from './world.js';
 
 const { cos, sin, PI } = Math, HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler2DArrayShadow;\n';
 const WEEDS = 0, LEAVES = 1, STONES = 2;
-const FIELDS = [[0.4, 124], [0.5, 100], [0.24, 80]]; // per kind: metres between places, and how many of them a side
+const FIELDS = [COVERED ? [0.19, 172] : [0.4, 124], [0.5, 100], [0.24, 80]]; // per kind: metres between places, and how many of them a side
 const bare = [...HOLES, ...PARK.map((p) => { const b = { x0: LOT, x1: -LOT, z0: LOT, z1: -LOT }; spread(p, (x, z) => { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }); return b; })];
 const vec2 = (x, z) => `vec2(${x.toFixed(4)}, ${z.toFixed(4)})`;
 /** Leaves a box bare: from its middle a along its yaw and b to either side. */
@@ -28,7 +30,22 @@ uniform int uKind;
 out vec4 vAt, vMore;
 /** How deep a place in one paving lane lies in a crack: see ground-look.js. */
 float crackAt(vec2 p, float broad, float fine, float bad) { return textureLod(uDetail, vec3((p + .9 * vec2(broad, fine)) / ${CRACKED.toFixed(1)}, ${DETAIL.cracks}), 0.).a * (.7 + .3 * bad) * step(.001, bad); }
-void find(vec3 world, float distance, vec2 cell) {${START}
+${COVERED ? `/** Height of the ground: detail/cover.js keeps it in two numbers, which cannot be blended before they are put together. */
+float high(vec2 p) {
+  vec2 at = p * ${(0.5 * N / LOT).toFixed(6)} + ${N / 2 - 0.5}, f = fract(at); ivec2 i = ivec2(floor(at)); vec4 h;
+  for (int k = 0; k < 4; k++) h[k] = dot(texelFetch(uDetail, ivec3(clamp(i + ivec2(k & 1, k >> 1), 0, ${N - 1}), ${DETAIL.cover}), 0).ba, vec2(256, 1)) * ${(255 * TOP / 65535).toFixed(8)};
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+` : ''}void find(vec3 world, float distance, vec2 cell) {${START}${COVERED ? `
+  vec2 edge = (textureLod(uDetail, vec3(p * ${(0.5 / LOT).toFixed(8)} + .5, ${DETAIL.cover}), 0.).rg - .5) * ${2 * FAR}.;
+  float made = max(edge.x, edge.y);
+  vAt.y += high(p);
+  if (uKind == ${WEEDS}) { // longer in tufts and where nobody rides, thin at the edge of the dirt
+    vAt.w *= step(made, -.1 - .5 * vMore.z) * (.34 + .16 * clamp(fine, -1., 1.) + .2 * smoothstep(1.2, 4., -made) + .5 * step(.93, vMore.y));
+    return;
+  }
+  vAt.w *= step(vMore.z, uKind == ${STONES} ? .05 + .5 * step(-.1, edge.y) + .35 * (step(-.9, edge.x) - step(0., edge.x)) : .06);
+  if (uKind == ${STONES} || edge.x < 0.) return;` : ''}
   if (uKind == ${LEAVES}) { vAt.w *= step(vMore.z, .11 + .7 * dust + .25 * max(fine, 0.)) * step(rubber, .5); return; }
   if (uKind == ${STONES}) { vAt.w *= step(vMore.z, .04 + .45 * dust + .1 * max(fine, 0.)) * step(rubber, .4); return; }
   float aside = (fract(lane + .5) - .5) * 3.7, wild = clamp(textureLod(uDetail, vec3(p * .011 + .3, ${DETAIL.lot}), 1.).g * 4.5 - 1.45 + dust, 0., 1.); // here they stand in rows, there hardly any
@@ -78,7 +95,7 @@ layout(location = 1) in vec4 aAt;
 layout(location = 2) in vec4 aMore;
 uniform int uKind;
 uniform float uFlat; // 1: its shadow on the ground
-out mediump vec3 vLight;
+${COVERED ? 'uniform sampler2DArray uDetail;\n' : ''}out mediump vec3 vLight;
 void main() {
   float size = aAt.w, w = dot(vec4(aAt.xyz, 1.), vec4(uViewProj[0].w, uViewProj[1].w, uViewProj[2].w, uViewProj[3].w)), far = uKind == ${WEEDS} ? 60. : uKind == ${LEAVES} ? 40. : 16.;
   size *= clamp((far - w) / (far * .3), 0., 1.);
@@ -88,7 +105,7 @@ void main() {
   float c = cos(aMore.w), s = sin(aMore.w), pixel = 2. * w * uSize.w * length(uUp.xyz), shade = 1., thin = 0.;
   vec3 p, n = vec3(0, 1, 0), tint;
   if (uKind == ${WEEDS}) { // aCorner: aside, along the blade, which blade
-    float t = aCorner.y, broad = step(.72, aMore.y); // some have broad leaves close to the ground
+    float t = aCorner.y, broad = step(${COVERED ? '.95' : '.72'}, aMore.y); // some have broad leaves close to the ground
     vec3 own = fract(aMore.xyz * 7.13 + aCorner.z * vec3(.618, .755, .57));
     float way = aMore.w + aCorner.z * 2.4 + own.x, lay = mix(.2 + .7 * own.y, 1.25, broad), tall = size * mix(.29, .14, broad) * (.45 + .55 * own.z);
     vec2 out2 = vec2(cos(way), sin(way)), gust = vec2(.8, .6) * (sin(uEye.w * 1.9 + dot(aAt.xz, vec2(.31, .22))) + .4 * sin(uEye.w * 5.1 + aAt.x * 3. + aCorner.z)) * (.1 - .07 * broad);
@@ -98,7 +115,10 @@ void main() {
     n = normalize(vec3(out2.x * lay, 1.2, out2.y * lay) + vec3(aside.x, 0, aside.y) * aCorner.x * .5);
     shade = .3 + .7 * t; thin = .75;
     float dry = smoothstep(.35, .8, fract(aMore.x * 3.7) * .6 + own.x * .5) * (1. - broad);
-    tint = mix(mix(vec3(.05, .1, .018), vec3(.12, .19, .032), t), vec3(.4, .3, .13), dry) * (.7 + .5 * own.z);
+    tint = mix(mix(vec3(.05, .1, .018), vec3(.12, .19, .032), t), vec3(.4, .3, .13), dry) * (.7 + .5 * own.z);${COVERED ? `
+    float worn = textureLod(uDetail, vec3(aAt.xz * ${(0.5 / LOT).toFixed(8)} + .5, ${DETAIL.lot}), 0.).g * 6. - 3.; // as green or as dry as the ground it stands on, see ground-look.js
+    tint = mix(tint, mix(vec3(.095, .165, .03), vec3(.31, .285, .09), clamp(.42 + .34 * worn, 0., 1.) * clamp(.42 + .34 * worn, 0., 1.)), .8) * (1.1 + .5 * t);
+    shade = .6 + .4 * t;` : ''}
   } else if (uKind == ${LEAVES}) { // aCorner: across, along, 1 off the rib
     vec2 at = aCorner.xy * size * vec2(.034, .048);
     float curl = (.25 + 1.1 * aMore.x) * dot(at, at) * 9., tilt = (aMore.y - .5) * .7;
@@ -120,8 +140,8 @@ void main() {
   int i = edgeOf(aAt.xyz, 0) < .47 ? 0 : edgeOf(aAt.xyz, 1) < .47 ? 1 : stillAt(aAt.xyz);
   float free = shadowTap(sunPlace(aAt.xyz + vec3(0, .03, 0), i), i, vec2(0));
   if (uFlat > 0.) {
-    world += vec3(${(-SUN.x / SUN.y).toFixed(4)}, 0, ${(-SUN.z / SUN.y).toFixed(4)}) * world.y;
-    world.y = .004;
+    world += vec3(${(-SUN.x / SUN.y).toFixed(4)}, 0, ${(-SUN.z / SUN.y).toFixed(4)}) * ${COVERED ? 'p.y' : 'world.y'};
+    world.y = ${COVERED ? 'aAt.y + ' : ''}.004;
     vLight = 1. - vec3(.72, .69, .62) * (free * clamp((22. - w) / 8., 0., 1.));
   } else {
     float nl = dot(n, uSun.xyz);
@@ -149,7 +169,7 @@ const MESHES = [
 /** Weeds along the foot of whatever stands on the lot: [x, y, z, size, three numbers of its own, turned] each. */
 export function atTheFeet() {
   const rand = rng(77), all = [];
-  const grow = (x, z, much) => { if (rand() < much) all.push(x, 0, z, 0.6 + rand() * rand(), rand(), rand(), rand(), rand() * 2 * PI); };
+  const grow = (x, z, much) => { if (rand() < much) all.push(x, rise(x, z), z, 0.6 + rand() * rand(), rand(), rand(), rand(), rand() * 2 * PI); };
   const along = (x0, z0, x1, z1, much) => {
     const long = Math.hypot(x1 - x0, z1 - z0), wave = rand() * 6;
     for (let s = rand() * 0.4; s < long; s += 0.05 + 0.15 * rand()) grow(x0 + (x1 - x0) * s / long, z0 + (z1 - z0) * s / long, much * (0.5 + 0.5 * sin(s * 0.8 + wave) * cos(s * 0.23)));
