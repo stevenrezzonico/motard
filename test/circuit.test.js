@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.motardMap = 'circuit';
+const { N } = await import('../src/noise.js'), { FAR } = await import('../src/terrain.js'), { LOT, TRACKS, kerbs } = await import('../src/world.js'), { default: ground } = await import('../src/detail/cover.js');
 const { lawn } = await import('../src/ground-look.js'), { PROFILES } = await import('../src/quality.js');
 const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js'), { createLaps } = await import('../src/laps.js');
 
@@ -28,6 +29,16 @@ for (const [name, pace, most, body] of [['careful', 0.6, 125, { sway: 0, weight:
     assert.ok(!bike.crashed, `${bike.crashed} at ${bike.pos.x.toFixed(0)}, ${bike.pos.z.toFixed(0)} after ${t.toFixed(1)} s`);
   }
   assert.ok(gone >= line.length - 3 && laps.last > 80 && laps.last < t, `${gone} of ${line.length} places in ${t} s, a lap of ${laps.last} s`); assert.equal(laps.cut, false); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
+});
+
+test('no blade of grass stands on a kerb: the picture of the ground has earth there', () => {
+  const layer = new Uint32Array(N * N), pieces = TRACKS.flatMap(kerbs), at = (i, j) => ((layer[j * N + i] >> 8 & 255) / 255 - 0.5) * 2 * FAR; ground.raw(layer);
+  const read = (x, z) => { const u = (x + LOT) * N / (2 * LOT) - 0.5, v = (z + LOT) * N / (2 * LOT) - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
+  assert.ok(pieces.length > 40, `${pieces.length}`);
+  for (const { ends: [[ax, az], [bx, bz]] } of pieces) for (const t of [0, 0.5, 1]) for (const aside of [-0.42, 0, 0.42]) {
+    const long = Math.hypot(bx - ax, bz - az), x = ax + (bx - ax) * t - (bz - az) / long * aside, z = az + (bz - az) * t + (bx - ax) / long * aside;
+    assert.ok(read(x, z) > -0.06, `${read(x, z)} at ${x}, ${z}`);
+  }
 });
 
 test('blades of grass stand round the camera from normal graphics on, thicker and farther with each profile, in two squares one in the other', () => {

@@ -21,7 +21,7 @@ const vec2 = (x, z) => `vec2(${x.toFixed(4)}, ${z.toFixed(4)})`;
 /** Leaves a box bare: from its middle a along its yaw and b to either side. */
 const none = (x, z, a, b, s = 0, c = 1) => `  if (all(lessThan(abs((p - ${vec2(x, z)}) * mat2(${vec2(s, c)}, ${vec2(c, -s)})), ${vec2(a, b)}))) vAt.w = 0.;`;
 const covered = [...FEATURES.map(({ x, z, sin: s, cos: c, length, width }) => none(x + s * length / 2, z + c * length / 2, length / 2, width / 2, s, c)), // nothing grows through a ramp
-  ...bare.map((b) => none((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.z1 - b.z0) / 2 + 1.2, (b.x1 - b.x0) / 2 + 1.2))].join('\n');
+  ...bare.map((b) => none((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.z1 - b.z0) / 2 + 1.2, (b.x1 - b.x0) / 2 + 1.2))].join('\n'); // shortcut: a box round each hole, so the corners beside a round or turned one stay bare; its outline, once a map of the game has one in the grass
 
 // One point per place. vAt: where, and how big, 0 for nothing; vMore: three numbers of its own, and how far it is turned. Of grass: where and how high, m; how steep the ground is along x and z, how dry the blades are, and a number of its own.
 const FIND_VS = `${HEAD}${BLOCKS}${DICE}
@@ -44,7 +44,7 @@ float high(vec2 p) {
   vAt.y += high(p);
   if (uKind == ${TURF}) { // longer in tufts and where nobody rides, short and thin at the edge of the dirt
     vec2 bump = bumps(p, vec2(.05, 0), vec2(0, .05));
-    vAt.w = step(made, -.06 - .5 * vMore.z * vMore.z) * (.065 + .03 * vMore.x + .025 * clamp(bump.x, -1., 1.2) + .035 * smoothstep(.2, 1.3, broad + .5 * fine)) * mix(.55, 1., smoothstep(.1, 1.5, -made)) * (1. + .9 * step(.985, vMore.y));
+    vAt.w = step(.1, vAt.w) * step(made, -.06 - .5 * vMore.z * vMore.z) * (.065 + .03 * vMore.x + .025 * clamp(bump.x, -1., 1.2) + .035 * smoothstep(.2, 1.3, broad + .5 * fine)) * mix(.55, 1., smoothstep(.1, 1.5, -made)) * (1. + .9 * step(.985, vMore.y));
     vMore = vec4((high(p + vec2(.4, 0)) - high(p - vec2(.4, 0))) / .8, (high(p + vec2(0, .4)) - high(p - vec2(0, .4))) / .8, parched(broad, fine, bump, made), vMore.w);
     return;
   }

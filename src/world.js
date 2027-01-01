@@ -19,6 +19,11 @@ export const CIRCLES = all('circles');
 export const STRIPS = all('strip');
 /** Supermoto tracks: `line` is the middle of a closed lap, about 2 m from place to place, with the way it goes and how it bends (1/m, > 0 to the left). */
 export const TRACKS = all('track');
+/** The kerbs of a track, on both sides of its corners where they are paved: painted strips 0.85 m wide. ends: where the middle of a piece begins and ends; every other one is red. */
+export const kerbs = ({ line, width }) => line.flatMap((p, i) => {
+  const q = line[(i + 1) % line.length], out = width / 2 + 0.525;
+  return max(abs(p.bend), abs(q.bend)) > 0.028 && !p.dirt && !q.dirt ? [-out, out].map((aside) => ({ red: i % 2 > 0, ends: [p, q].map((o) => [o.x - o.tz * aside, o.z + o.tx * aside]) })) : [];
+});
 
 export const BARRIER = { length: 3, width: 0.6, height: 0.82 };
 const barrier = ({ x, z, yaw, paint }) => ({ x, z, yaw, sin: sin(yaw), cos: cos(yaw), paint });

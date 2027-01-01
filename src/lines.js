@@ -8,7 +8,7 @@ import { Strips } from './marks.js';
 import { rng } from './noise.js';
 import { surfaceShaders } from './shaders.js';
 import { LANES, frame } from './park.js';
-import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, bare } from './world.js';
+import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, bare, kerbs } from './world.js';
 
 const { PI, abs, ceil, cos, hypot, max, min, round, sin, sqrt } = Math, paints = {}, paint = (color) => paints[color] ??= mat('line', color); // each colour one object
 const [WHITE, GREY, YELLOW, ORANGE, RED, BLACK] = ['white', 'grey', 'yellow', 'orange', 'red', 'black'].map((name) => paint(PAINTS[name]));
@@ -105,12 +105,9 @@ export function addLines(g, quality) {
     for (const s of [-1, 1]) line([s * half, length + 6], [s * half, length + 6 + stop], 0.3, YELLOW, 0.75);
   });
 
-  for (const { line: lap, width } of TRACKS) {
-    const half = width / 2, beside = (p, out) => [p.x - p.tz * out, p.z + p.tx * out]; // out > 0: to the right
-    lap.forEach((p, i) => {
-      const q = lap[(i + 1) % lap.length], bend = max(abs(p.bend), abs(q.bend));
-      if (bend > 0.028 && !p.dirt && !q.dirt) for (const s of [-1, 1]) { const left = between(0.6, 0.95); g.strip(i % 2 ? RED : WHITE, [[...beside(p, s * (half + 0.525)), left, LOW, 0.425], [...beside(q, s * (half + 0.525)), left, LOW, 0.425]], rand()); } // kerbs
-    });
+  for (const track of TRACKS) {
+    const { line: lap, width } = track, half = width / 2, beside = (p, out) => [p.x - p.tz * out, p.z + p.tx * out]; // out > 0: to the right
+    for (const { red, ends } of kerbs(track)) { const left = between(0.6, 0.95); g.strip(red ? RED : WHITE, ends.map((at) => [...at, left, LOW, 0.425]), rand()); }
     const start = max(0, lap.findIndex((p, i) => !p.dirt && lap.at(i - 1).dirt)), tar = [[]]; // the stretches of asphalt; with no dirt it is one, all the way round
     for (let i = 0; i <= lap.length; i++) { const p = lap[(start + i) % lap.length]; if (!p.dirt) tar.at(-1).push(p); else if (tar.at(-1).length) tar.push([]); }
     for (const s of [-1, 1]) for (const run of tar) along(run.map((p) => beside(p, s * half)), 0.16, WHITE, 0.75);

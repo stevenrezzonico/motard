@@ -2,6 +2,7 @@
 import { LOT } from '../map.js';
 import { N } from '../noise.js';
 import { COVERED, FAR, edges, rise } from '../terrain.js';
+import { TRACKS, kerbs } from '../world.js';
 
 /** Metres of height the whole scale stands for. */
 export const TOP = 32;
@@ -14,6 +15,13 @@ export default {
       const x = (i + 0.5) * STEP - LOT, z = (j + 0.5) * STEP - LOT, [tar, dirt] = edges(x, z);
       const high = part(rise(x, z) / TOP, 65535);
       out[j * N + i] = byte(0.5 + 0.5 * tar / FAR) | byte(0.5 + 0.5 * dirt / FAR) << 8 | (high >> 8) << 16 | (high & 255) << 24;
+    }
+    for (const { ends: [[ax, az], [bx, bz]] } of TRACKS.flatMap(kerbs)) { // no grass on a kerb: bare earth under it and a hand beyond
+      const dx = bx - ax, dz = bz - az, from = (a, b) => Math.max(0, Math.floor((Math.min(a, b) - 2 + LOT) / STEP)), to = (a, b) => Math.min(N - 1, Math.ceil((Math.max(a, b) + 2 + LOT) / STEP));
+      for (let j = from(az, bz); j <= to(az, bz); j++) for (let i = from(ax, bx); i <= to(ax, bx); i++) {
+        const x = (i + 0.5) * STEP - LOT - ax, z = (j + 0.5) * STEP - LOT - az, t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz))), k = j * N + i;
+        out[k] = out[k] & ~0xff00 | Math.max(out[k] >> 8 & 255, byte(0.5 + 0.5 * (0.7 - Math.hypot(x - dx * t, z - dz * t)) / FAR)) << 8;
+      }
     }
   },
 };

@@ -12,7 +12,7 @@ const FAMILIES = [
   [/Iris.*Xe/, 1],
   [/Intel|Mali|Adreno|PowerVR/, 0.3],
 ];
-const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 7.6 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the grass of another map takes up to a seventh more
+const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 7.6 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the circuit, with grass all over, takes up to 1.6 times as much, which shows when the speed is measured
 /** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel. The 0.65 million on top are the work that does not depend on the size. */
 const cost = (profile, area, density) => COST[profile] * (0.65 + area * Math.min(density, PROFILES[profile].ratio) ** 2 / 1e6);
 
