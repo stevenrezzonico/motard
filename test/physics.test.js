@@ -208,6 +208,15 @@ test('tail scrape: the rear fender catches a wheelie that went too far, and ther
   assert.equal(scrape({ throttle: 1 }, 0).bike.crashed, 'looped out');
 });
 
+test('tail scrape: with the gas shut the tail only slows the bike, it never pushes it along', () => {
+  for (const kmh of [0, 12, 20]) for (const weight of [-1, -0.5]) {
+    const bike = createBike(); let scraped = 0, before = Infinity, gained = 0;
+    bike.quat.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -1.35); bike.pos.y = 0.95; bike.vel.z = bike.speed = bike.sim.wheelSpeed = kmh / 3.6; bike.gear = 1;
+    for (let t = 0; t < 4 && !bike.crashed; t += DT) { stepBike(bike, { weight }, DT); if (bike.scrape && t > 0.6) { gained = Math.max(gained, bike.vel.z - before); scraped += DT; } before = bike.vel.z; }
+    assert.ok(scraped > 0.3 && !bike.crashed && gained < 0.05 && bike.vel.z < 1, `${kmh} km/h, body ${weight}: scraped ${scraped} s, gained ${gained}, ${bike.vel.z} m/s at the end, ${bike.crashed}`);
+  }
+});
+
 test('a power wheelie out of a turn with the body still outside can be caught late; a leaned one at speed turns by itself', () => {
   for (const kmh of [25, 45, 80]) for (const side of [1, -1]) for (const late of [0.3, 0.6]) {
     const look = delayed(0.15); let up = null;
@@ -785,7 +794,7 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
   // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed, all but the first when each tyre began to hold what it carries, the fifth when the body held in the air turned the bike again and when it turned it faster, the first, fourth and fifth when the body to the side tipped the bike over in a turn, and all when landings kept the suspension down longer and a spinning wheel got its weight. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), null,
-      [-2.812184438, 0.650559303, -38.056924716, 0.015553492, -0.32829455, 0.007803723, 0.944415099, 4.06769622, 0.150408351]],
+      [-2.927000407, 0.650560474, -35.984472188, 0.015985083, -0.276424514, 0.006835942, 0.960878367, 5.36222069, 0.150543233]],
     [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), null,
       [-1.190456454, 0.650050731, -57.083637089, 0.000496535, -0.673642646, 0.000541958, -0.739056862, 0, 0.150002065]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,

@@ -78,7 +78,7 @@ export const TUNING = {
   hop: 2, hopTime: 0.35, hopFrom: 5, hopTo: 8.5, // in a slow wheelie on the rear brake, the body thrown forward from all the way back: the rear wheel springs off the ground, m/s, the throw may take s, and the speeds, m/s, between which it fades to nothing
   tailLift: 7, // weight forward on the front brake: the rider pulls the rear up, rad/s²
   balanceAssist: 0.35, // share of the tipping torque cancelled near the balance point; 0 = raw
-  tailSpring: 1500, tailDamping: 45, tailLimit: 80, tailDrag: 0.3, tailBite: 0.025, // the rear fender on the ground props a steep wheelie up: 1/s², 1/s, m/s², friction, and more of it per m/s, so the throttle sets a pace
+  tailSpring: 500, tailDamping: 15, tailLimit: 27, tailDrag: 0.2, tailBite: 0.01, // the rear fender on the ground props a steep wheelie up: 1/s², 1/s, m/s², friction, and more of it per m/s, so the throttle sets a pace
   tailFold: 0.9, // s it stands under throttle before it folds, unless the rider's weight is forward
   tipSpeed: 1.6, tipDamping: 0.6, tipFall: 0.75, // on one wheel the bike falls over sideways: growth rate 1/s, damping 1/s, and the lean it is down at, rad
   gyro: 2, gyroFrom: 6, gyroFull: 16, // what the wheel it rolls on adds to that damping as it spins faster, 1/s, and the speeds between which it comes, m/s
@@ -576,7 +576,9 @@ function ground(bike, T, riderMove, bodyMove, dt) {
     // Near the balance point part of the tipping torque is cancelled, so there is time to react. The body moves that point.
     // Past it with the throttle shut, at speed, or at a standstill, the rider pushes the front back down. At walking pace the rear brake has to do that.
     const calm = onRear ? 1 - smoothstep(flat, 4, 7) : 0, near = smoothstep(abs(pitch), 0.35, 0.8), shut = max(1 - smoothstep(flat, 0.6, 1.2), (1 - smoothstep(bike.throttle, 0, 0.12)) * smoothstep(flat, 5, 9));
+    const along = vel.dot(lead.t);
     swing(bike, lead, -(T.balanceAssist * near * tipping(lead, g) + (T.balanceDamping + T.slowDamping * calm) * (0.3 + 0.7 * near) * rates.pitch + (onFront ? T.noseBody : T.bodyPitch) * tilted * bike.rider + T.pushDown * shut * smoothstep(pitch, 0.85, 1.2)) * dt);
+    if (bike.scrape) vel.addScaledVector(lead.t, along - vel.dot(lead.t)); // propped up on its tail, the rider's weight does not roll it along
     if (onFront) swing(bike, lead, rates.turn ** 2 * front.arm.dot(way) * -front.arm.dot(n) / (PITCH_INERTIA + front.arm.lengthSq()) * dt); // the turn throws the rear wheel out and down
     const over = 2.2 - 0.9 * smoothstep(abs(pitch), 0.7, 1.1); // past the balance point it goes over slowly enough to catch
     if (!sim.packed) rates.pitch = clamp(rates.pitch, onRear ? -2.8 : -over, onRear ? (sim.heaved ? min(over, rise) : over) : 2.2);
@@ -631,11 +633,11 @@ function scrapeTail(bike, T, v, dt) {
   const { vel, rates, sim } = bike, arm = tmp.copy(bike.U).multiplyScalar(TAIL.y).addScaledVector(bike.F, TAIL.z);
   contact(bike.pos.x + arm.x, bike.pos.y + arm.y, bike.pos.z + arm.z, c);
   if (c.d >= 0) return false;
-  // It turns the bike about the rear tire, so the push does not lift that tire off the ground.
-  const tire = bike.wheels.rear, lever = tmp2.crossVectors(arm.sub(tire.arm), n).dot(S), closing = -rates.pitch * lever;
-  const load = clamp(-T.tailSpring * c.d + T.tailDamping * closing, 0, T.tailLimit * (1 - sim.folded ** 2));
-  swing(bike, tire, load * lever / (PITCH_INERTIA + tire.arm.lengthSq()) * dt);
-  vel.addScaledVector(tire.t, -(T.tailDrag + T.tailBite * abs(v)) * load * clamp(v, -1, 1) * dt);
+  // It turns the bike over the rear tire, which stays on the ground and rolls: the push holds the bike up and back, never on.
+  const tire = bike.wheels.rear, lever = tmp2.crossVectors(arm.sub(tire.arm), n).dot(S), closing = -rates.pitch * lever, level = tire.arm.dot(tire.t);
+  const load = clamp(-T.tailSpring * c.d + T.tailDamping * closing, 0, T.tailLimit * (1 - sim.folded ** 2)), turns = load * lever / (PITCH_INERTIA + level * level) * dt;
+  rates.pitch += turns;
+  vel.addScaledVector(tire.n, turns * tmp2.crossVectors(tire.arm, S).dot(tire.n)).addScaledVector(tire.t, -(T.tailDrag + T.tailBite * abs(v)) * load * clamp(10 * v, -1, 1) * dt);
   return true;
 }
 
