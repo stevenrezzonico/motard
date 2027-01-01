@@ -4,6 +4,7 @@
 import { LOT, MAP } from './map.js';
 import { clamp, hypot } from './math.js';
 import { FEET, HOLES, PARK, POSTS, inside, parkContact, parkHeight, parkWalls, spread } from './park.js';
+import { KERB, kerbed } from './relief.js';
 import { HILLY, land, rise } from './terrain.js';
 
 export { LOT };
@@ -21,8 +22,8 @@ export const STRIPS = all('strip');
 export const TRACKS = all('track');
 /** The kerbs of a track, on both sides of its corners where they are paved: painted strips 0.85 m wide. ends: where the middle of a piece begins and ends; every other one is red. */
 export const kerbs = ({ line, width }) => line.flatMap((p, i) => {
-  const q = line[(i + 1) % line.length], out = width / 2 + 0.525;
-  return max(abs(p.bend), abs(q.bend)) > 0.028 && !p.dirt && !q.dirt ? [-out, out].map((aside) => ({ red: i % 2 > 0, ends: [p, q].map((o) => [o.x - o.tz * aside, o.z + o.tx * aside]) })) : [];
+  const q = line[(i + 1) % line.length], out = width / 2 + KERB - 0.425;
+  return kerbed(p, q) ? [-out, out].map((aside) => ({ red: i % 2 > 0, ends: [p, q].map((o) => [o.x - o.tz * aside, o.z + o.tx * aside]) })) : [];
 });
 
 export const BARRIER = { length: 3, width: 0.6, height: 0.82 };

@@ -9,6 +9,8 @@ export const FAR = 4; // metres: beyond that it does not matter how far an edge 
 export const TILE = 8; // places a side of the squares that know whether they are flat
 const BANK = 0.8; // how steep the sides of a jump are: earth does not hold more
 const SHOULDER = 1.2; // metres by which the dirt of a track is wider than its asphalt
+/** Metres by which its kerbs reach beyond its asphalt; and whether it has them from one place of its line to the next: in corners, where they are paved. */
+export const KERB = 0.95, kerbed = (p, q) => max(abs(p.bend), abs(q.bend)) > 0.028 && !p.dirt && !q.dirt;
 const smooth = (t) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 
 /** Height of the side view of a jump at u metres from its foot, 0 before and behind it. */
@@ -59,7 +61,7 @@ export function relief({ objects, ground }, lot) {
       const d = near[k];
       if (d >= reach) return;
       const i = floor(place[k]) % m, t = place[k] - floor(place[k]), p = line[i], j = (i + 1) % m, deep = along[i] + (along[j] - along[i]) * t;
-      const tar = clamp(min(half - d, -deep), -FAR, FAR), dirt = clamp(min(half + SHOULDER - d, deep), -FAR, FAR); // the track lies over the areas
+      const tar = clamp(min(half + (kerbed(p, line[j]) ? KERB : 0) - d, -deep), -FAR, FAR), dirt = clamp(min(half + SHOULDER - d, deep), -FAR, FAR); // the track lies over the areas, and a kerb holds a tyre as its asphalt does
       paved[k] = max(tar, min(paved[k], -dirt)); soil[k] = max(dirt, min(soil[k], -tar));
       const turn = mean[i] + (mean[j] - mean[i]) * t;
       if (!banks || deep <= 0 || !turn) return;

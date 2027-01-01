@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.motardMap = 'circuit';
 const { N } = await import('../src/noise.js'), { FAR } = await import('../src/terrain.js'), { LOT, TRACKS, kerbs } = await import('../src/world.js'), { default: ground } = await import('../src/detail/cover.js');
 const { lawn } = await import('../src/ground-look.js'), { PROFILES } = await import('../src/quality.js');
-const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js'), { createLaps } = await import('../src/laps.js');
+const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { cover, land, rise } = await import('../src/terrain.js'), { createLaps } = await import('../src/laps.js');
 
 test('its name is enough to play it, and its file is a map as well', () => {
   assert.deepEqual([CHOSEN, TROUBLE], ['circuit', null]);
@@ -38,6 +38,14 @@ test('no blade of grass stands on a kerb: the picture of the ground has earth th
   for (const { ends: [[ax, az], [bx, bz]] } of pieces) for (const t of [0, 0.5, 1]) for (const aside of [-0.42, 0, 0.42]) {
     const long = Math.hypot(bx - ax, bz - az), x = ax + (bx - ax) * t - (bz - az) / long * aside, z = az + (bz - az) * t + (bx - ax) / long * aside;
     assert.ok(read(x, z) > -0.06, `${read(x, z)} at ${x}, ${z}`);
+  }
+});
+
+test('a kerb holds a tyre as the asphalt does, and the grass begins behind it', () => {
+  for (const { ends: [[ax, az], [bx, bz]] } of TRACKS.flatMap(kerbs)) {
+    const long = Math.hypot(bx - ax, bz - az), loose = (aside) => { const { soil, turf } = cover((ax + bx) / 2 - (bz - az) / long * aside, (az + bz) / 2 + (bx - ax) / long * aside); return soil + turf; };
+    for (const aside of [-0.25, 0, 0.25]) assert.ok(loose(aside) < 0.1, `${loose(aside)} at ${ax}, ${az}`);
+    if (long > 0.1) assert.ok(Math.max(loose(-0.9), loose(0.9)) > 0.9, `${loose(-0.9)}, ${loose(0.9)} behind ${ax}, ${az}`); // in the tightest corner two of them are mere slivers, with no way of their own
   }
 });
 
