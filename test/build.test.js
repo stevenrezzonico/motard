@@ -12,6 +12,11 @@ test('index.html is one self-contained page', () => {
   assert.deepEqual([...page.matchAll(/(?:href|src)="([^"]*)"/g)].map((m) => m[1]), ['data:,']);
 });
 
+test('the pause menu names the version of package.json', () => {
+  const [one, two] = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.');
+  assert.ok(html.slice(html.indexOf('id="paused"'), html.indexOf('id="settings"')).includes(`<p>Version ${one}.${two}</p>`));
+});
+
 test('the inlined bundle still parses', () => {
   new Script(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')));
 });

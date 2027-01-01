@@ -19,6 +19,19 @@ test('one lap of asphalt and dirt with hills, corners of all kinds and jumps', (
   for (const p of line) { let near = 99; for (const q of line) { const way = Math.abs(p.s - q.s); if (Math.min(way, long - way) > 40) near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z)); } assert.ok(near > 15, `two parts of it are ${near} m apart at ${p.x}, ${p.z}`); }
 });
 
+test('it can be ridden sideways: the rear brake steps the bike out into corner after corner, without a fall and on the track', () => {
+  const rider = createRider({ pace: 0.75 }), bike = createBike({ x: line[0].x, z: line[0].z, yaw: Math.atan2(line[0].tx, line[0].tz) }), seen = [];
+  let corners = 0, sideways = false, grass = 0;
+  for (let i = 0; i < 100 * 60; i++) {
+    const c = rider(bike), late = Math.abs(seen.at(-9) ?? 0) * 57.3, { dirt } = line[rider.at];
+    if (!dirt && bike.grounded && Math.abs(c.steer) > 0.3 && c.frontBrake > 0 && bike.speed > 7) Object.assign(c, { rearBrake: Math.max(0, Math.min(1, 1.2 - 0.03 * late)), throttle: 0, sway: Math.sign(c.steer) * (late > 26 ? 0.8 : 0.3) });
+    stepBike(bike, c, 1 / 60); seen.push(bike.slide); grass += bike.wheels.rear.turf > 0.5;
+    assert.equal(bike.crashed, null, `at ${line[rider.at].s} m`);
+    const wide = !dirt && Math.abs(bike.slide) > 0.26; if (wide && !sideways) corners++; sideways = wide;
+  }
+  assert.ok(corners >= 5 && !grass, `${corners} corners, ${grass} frames on the grass`);
+});
+
 for (const [name, pace, most, body] of [['careful', 0.6, 125, { sway: 0, weight: 0 }], ['quick', 0.85, 108]]) test(`a ${name} rider gets round`, { concurrency: true }, () => {
   const bike = createBike(MAP.start), rider = createRider({ pace }), laps = createLaps(MAP); let t = 0, gone = 0, last = -1, air = 0, far = 0;
   while (laps.last === null && t < most) {
