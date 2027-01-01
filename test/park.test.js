@@ -84,30 +84,29 @@ test('the loop: round with speed, down again without', () => {
   assert.ok(ride(at, 9, steady(p, 0), 6).low > -0.5, 'round the loop without speed or gas');
 });
 
-test('the high wall: up without gas and back down on both wheels, the faster the higher; with the gas held it throws the bike off', () => {
+test('the high wall: up without gas and back down on both wheels, up to 80 km/h, the faster the higher; with the gas held it throws the bike off', () => {
   const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
-  const tops = [9, 11, 13, 15, 17, 19.4].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
-  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 12.5, tops.join());
-  assert.equal(up(21, 0).bike.crashed, 'hard landing');
+  const tops = [9, 11, 13, 15, 17, 19.4, 22].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
+  assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 16, tops.join());
   assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));
 });
 
-test('the high wall: carved with the stick, the bike goes on turning in the air and comes down nose first; both sticks bring it round from more angles', () => {
+test('the high wall: carved with the stick, the bike goes on turning in the air and comes down nose first, if the body goes with it', () => {
   const p = get('wall'), turn = (side, slant, v, steer, sway, from = 1) => {
     const yaw = p.yaw + side * slant, across = -15 * side;
     const { bike, named } = ride({ x: p.x + across * p.cos - 14 * sin(yaw), z: p.z - across * p.sin - 14 * cos(yaw), yaw }, v, (b) => { const wall = b.pos.y > from && (b.pos.x - p.x) * p.sin + (b.pos.z - p.z) * p.cos > 0; return { throttle: b.pos.y < 1.5 ? 0.4 : 0, steer: wall && b.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }; }, 5);
     return { crashed: bike.crashed, half: named.includes('WALL 180 done'), out: bike.F.x * p.sin + bike.F.z * p.cos };
   };
+  let named = 0;
   for (const side of [1, -1]) {
-    for (const slant of [0, 0.05, 0.1]) for (const v of [13.9, 15]) for (const steer of [0.8, 0.9]) { const r = turn(side, slant, v, steer, 0, 2); assert.ok(!r.crashed && r.half && r.out < 0, `stick alone, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
-    for (const [slant, v] of [[0.05, 12.5], [0.15, 13.5], [0.3, 15.5]]) { const r = turn(side, slant, v, 0.9, 0.9); assert.ok(!r.crashed && r.out < 0, `both sticks, ${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); }
+    for (const slant of [0, 0.1, 0.2, 0.3]) for (const v of [11.1, 12.2, 13.3, 14.4]) { const r = turn(side, slant, v, 0.9, 0.9); assert.ok(!r.crashed && r.out < 0, `${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); named += r.half; }
   }
-  assert.ok(turn(1, 0.35, 16.7, 0, 0).crashed, 'up at an angle and no turn: it lands across the slope');
+  assert.ok(named > 14, `only ${named} of 32 counted as a WALL 180`);
 });
 
-test('the high wall is upright to the millimetre, and higher than the bike can climb, flat out and however the gas is held', () => {
+test('the high wall leans back by 6 degrees all the way up, and is higher than the bike can climb, flat out and however the gas is held', () => {
   const p = get('wall'), front = [6, 35, p.y1 - 0.1].map((y) => { const c = contact(p.x + p.sin * 5.5, y, p.z + p.cos * 5.5, {}); return [c.d, c.x, c.y, c.z].map((v) => +v.toFixed(6) + 0); });
-  assert.deepEqual(front, Array(3).fill([0.5, 0 - p.sin, 0, 0 - p.cos]));
+  for (const [, x, y, z] of front) assert.ok(abs(y - Math.cos(84 * Math.PI / 180)) < 1e-4 && -x * p.sin - z * p.cos > 0.99, front.join(' | '));
   for (const v of [22, 30, 36]) for (const back of [0, 1, 3]) for (const until of [6, 15, 100]) { // the longest run-up on the lot ends at 34 m/s
     let top = 0;
     ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => {

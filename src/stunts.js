@@ -8,7 +8,7 @@ const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', wall: '
 const seconds = (t) => `${t.toFixed(1)} s`;
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
-export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, done: null, doneTime: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, round: false, done: null, doneTime: 0 });
 
 function finish(s, name, detail) {
   s.done = { name, detail, kind: 'done' };
@@ -91,6 +91,8 @@ export function updateStunts(s, bike, events, dt) {
     const landed = airStunt(s.air, s.air.time, true);
     if (landed) finish(s, landed[0], 'landed');
   }
+  if (bike.grounded && half > 1.9 && !s.round) finish(s, 'WALL 180', `${Math.round(half * DEG)}°`); // a wall that leans back carries the wheels most of the way round
+  s.round = half > 1.9;
   if (bike.grounded) s.air = null;
 
   if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count

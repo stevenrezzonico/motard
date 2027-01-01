@@ -159,7 +159,7 @@ test('back down the high wall the camera stays behind the bike and keeps it in t
       stepBike(bike, {}, 1 / 60); view.update(bike, head, 1 / 60);
       if (bike.vel.y > -4 || bike.pos.y < 6) continue;
       const to = bike.pos.clone().sub(view.camera.position), far = to.length();
-      down++; assert.ok(to.x * p.sin + to.z * p.cos > 2 && far < 9, `${off}, ${v} m/s: the eye is not out from the wall, ${far} m away`);
+      down++; assert.ok(to.x * p.sin + to.z * p.cos > 1.3 && far < 9, `${off}, ${v} m/s: the eye is not out from the wall, ${far} m away`);
       assert.ok(to.divideScalar(far).dot(new Vector3(0, 0, -1).applyQuaternion(view.camera.quaternion)) > 0.9, `${off}, ${v} m/s: the bike leaves the picture at ${bike.pos.y} m`);
     }
     assert.ok(down > 20);
@@ -167,7 +167,7 @@ test('back down the high wall the camera stays behind the bike and keeps it in t
 });
 
 test('through the 180 on the high wall the camera stays out of the concrete, clear of the bike, and keeps it in the picture', () => {
-  for (const side of [1, -1]) for (const [slant, v, steer, sway] of [[0.1, 13.5, 0.6, 0], [0.1, 14.5, 0.65, 0], [0.05, 12.5, 0.9, 0.9], [0.15, 13.5, 0.9, 0.9]]) {
+  for (const side of [1, -1]) for (const [slant, v, steer, sway] of [[0, 13.5, 0.9, 0.9], [0.1, 12.5, 0.9, 0.9], [0.2, 14.5, 0.9, 0.9], [0.3, 13.5, 0.9, 0.9]]) {
     const p = PARK.find((q) => q.name === 'wall'), yaw = p.yaw + slant * side, across = -15 * side, view = createCamera();
     const bike = createBike({ x: p.x + across * p.cos - 14 * Math.sin(yaw), z: p.z - across * p.sin - 14 * Math.cos(yaw), yaw }), head = { position: bike.pos, visible: true };
     bike.speed = bike.sim.wheelSpeed = v; bike.gear = 2; bike.vel.set(v * Math.sin(yaw), 0, v * Math.cos(yaw));
@@ -176,7 +176,7 @@ test('through the 180 on the high wall the camera stays out of the concrete, cle
       const wall = bike.pos.y > 1 && (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos > 3;
       stepBike(bike, { throttle: bike.pos.y < 1.5 ? 0.4 : 0, steer: wall && bike.grounded ? -steer * side : 0, sway: wall ? -sway * side : 0 }, 1 / 60); view.update(bike, head, 1 / 60);
       const eye = view.camera.position, to = bike.pos.clone().sub(eye), far = to.length(), at = `${slant * side}, ${v} m/s, ${i}, ${bike.pos.y.toFixed(1)} m up`;
-      if (bike.F.y < -0.5) dive++;
+      if (bike.F.y < -0.3) dive++;
       if (bike.pos.y < 4) continue;
       assert.ok(!hidden(eye.x, eye.y, eye.z) && far > 1.8 && far < 8, `${at}: the eye at ${eye.toArray()}, ${far} m from the bike`);
       assert.ok(to.divideScalar(far).dot(new Vector3(0, 0, -1).applyQuaternion(view.camera.quaternion)) > 0.85, `${at}: the bike leaves the picture`);

@@ -126,12 +126,12 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 | `color` | of its frame | `"#d9a01f"` |
 | `stripes` | black and yellow edges | `true` |
 
-**`wall`**: a ramp that bends up into a high wall of concrete, exactly upright. `at` is the middle of its foot, `yaw` the way up.
+**`wall`**: a ramp that bends up into a high wall of concrete, 6 degrees short of upright. `at` is the middle of its foot, `yaw` the way up.
 
 | Field | Values | If left out |
 |---|---|---|
 | `width` | 4 to 100 | 22 |
-| `upright` | 1 to 60, metres of wall above the bend, which ends at 6 m; from about 50 on nobody gets over it. It goes 6.5 m back from its foot, and more from 10 m on: 9 m with 60 | 5.6 |
+| `upright` | 1 to 60, metres of wall above the bend, which ends at 5.4 m; from about 50 on nobody gets over it. It goes 7 m back from its foot, and the higher, the further: 15 m with 60 | 5.6 |
 
 **`loop`**: `at` is where one rides in, `yaw` the way in. It drifts to the left, so that one leaves it beside the way in.
 
