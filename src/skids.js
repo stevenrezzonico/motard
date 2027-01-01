@@ -127,7 +127,7 @@ const trail = (name, wide, long) => ({
 
 /** A ring of `count` pieces on the graphics card, drawn by the fragment shader fs. */
 function ring(gl, count, fs) {
-  const marks = program(gl, VS(count), fs), vao = gl.createVertexArray(), buffer = gl.createBuffer();
+  const marks = program(gl, VS(count), fs, { late: true }), vao = gl.createVertexArray(), buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, count * SIZE * 4, gl.DYNAMIC_DRAW);
@@ -143,7 +143,7 @@ function ring(gl, count, fs) {
     },
     /** laid: pieces so far; now: seconds, for a shader that asks. */
     draw(laid, now) {
-      if (!laid) return;
+      if (!laid || !marks.done) return; // what was laid meanwhile shows then
       marks.use();
       gl.bindVertexArray(vao);
       gl.uniform1i(marks.at.uNext, laid % count);

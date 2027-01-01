@@ -21,7 +21,9 @@ function page(stored = {}, change = () => {}) {
 
 test('the page starts, rides, crashes, goes back to the start and opens its menu', async () => {
   const { window, els, errors, ready, key, run } = page();
+  assert.ok(!els.loading?.hidden);
   await ready();
+  assert.ok(els.loading.hidden);
   const { bike } = window.__game;
   key('KeyW');
   window.innerWidth = 0; run(60);
@@ -66,6 +68,42 @@ test("the player's map is built and named; one that cannot be used is not, and t
   stored = { [KEY]: text }; ({ window } = page(stored, (w) => { w.document.createElement = () => { throw new Error('too much'); }; }));
   for (let i = 0; i < 300 && !window.reloads; i++) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual([window.reloads, stored[TRIED], stored[KEY] === text], [1, 'too much', true], 'a start that fails goes back to the original map');
+});
+
+test('the second start takes the meshes and the textures from the browser; what other settings, maps or pages need is made anew', async () => {
+  const stored = {}, all = new Map(); let called = 0, asked = 0, broken = false;
+  const indexedDB = { open() {
+    asked++;
+    const it = { result: { close() {}, transaction() {
+      const work = { objectStore: () => ({ put: (part) => { all.set(part.name, structuredClone(part)); }, getAll: () => ({ result: [...all.values()] }) }) };
+      setTimeout(() => (broken ? work.onabort() : work.oncomplete()));
+      return work;
+    } } };
+    setTimeout(() => it.onsuccess());
+    return it;
+  } };
+  const visit = async (code = 'one page') => {
+    called = 0;
+    const it = page(stored, (w) => { Object.assign(w, { indexedDB, URL: { createObjectURL() {} }, Blob: class {}, Worker: class { constructor() { called++; throw new Error('none'); } }, setTimeout: (f, ms) => setTimeout(f, ms === 3000 ? 10 : ms) }); w.navigator.hardwareConcurrency = 4; w.document.currentScript = { textContent: code }; });
+    await it.ready(); it.run(2);
+    const { movers } = it.window.__game.scene, old = { movers: !!movers.old, helpers: called };
+    for (let quiet = 0, n; quiet < 12; quiet++) { n = asked; await new Promise((r) => setTimeout(r, 10)); if (n !== asked) quiet = 0; } // until it has kept what is new
+    assert.deepEqual(it.errors, []);
+    for (const part of all.values()) part.made.old = true;
+    return old;
+  };
+  assert.deepEqual(await visit(), { movers: false, helpers: 1 });
+  assert.deepEqual([...all.keys()].sort(), ['detail', 'movers', 'world']);
+  assert.deepEqual(await visit(), { movers: true, helpers: 0 });
+  stored.motard = JSON.stringify({ graphics: 'normal', colors: { body: 0x12803a } });
+  assert.deepEqual(await visit(), { movers: false, helpers: 1 }, 'another colour');
+  assert.deepEqual(await visit(), { movers: true, helpers: 0 });
+  assert.deepEqual(await visit('a newer page'), { movers: false, helpers: 1 });
+  stored['motard-map'] = 'circuit';
+  assert.deepEqual(await visit('a newer page'), { movers: false, helpers: 1 });
+  broken = true;
+  assert.deepEqual(await visit('a newer page'), { movers: false, helpers: 1 }, 'a browser that lost them');
+  assert.ok(!stored['motard-parts'], 'the next start does not wait for them');
 });
 
 test('laps are timed on the circuit, not in the pause menu, and the playground shows no clock', async () => {

@@ -210,7 +210,7 @@ export function atTheFeet() {
 
 /** An effect of scene.js, drawn after the marks on the ground. */
 export function createLitter(gl, quality) {
-  const search = program(gl, FIND_VS, '#version 300 es\nvoid main() {}', ['vAt', 'vMore']), show = program(gl, DRAW_VS(quality), DRAW_FS), nothing = gl.createVertexArray(), into = gl.createTransformFeedback();
+  const search = program(gl, FIND_VS, '#version 300 es\nvoid main() {}', { kept: ['vAt', 'vMore'] }), show = program(gl, DRAW_VS(quality), DRAW_FS), nothing = gl.createVertexArray(), into = gl.createTransformFeedback();
   const buffer = (data, use = gl.STATIC_DRAW, to = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(to, b); gl.bufferData(to, data, use); return b; };
   function heap({ kind, gap = 0, side = 0, blades = 10, hole = 0 }, places, count) {
     const mesh = MESHES[hole ? TURF : kind % TURF];

@@ -107,6 +107,39 @@ test('a lost graphics card is noticed, and a new profile draws again; one the ca
   draw();
 });
 
+test('simpler shaders draw until the real ones are ready; if those are broken the picture counts as lost, but for the simplest profile', async () => {
+  const quiet = console.error, bike = createBike(), head = { position: bike.pos, visible: true }; console.error = () => {};
+  try {
+    for (const [name, broken, lost] of [['high', 0, null], ['high', 1, { hidden: false }], ['fast', 0, null], ['fast', 1, null], ['fast', 2, null]]) { // broken: which of them
+      const slow = page(1200, 600), { getContext } = slow, sources = new Map(), late = new Set(); let there = false, used;
+      const gl = new Proxy(getContext(), { get: (own, what) => ({
+        createProgram: () => ({ code: '' }), createShader: () => ({}), shaderSource: (s, code) => { shaders.add(code); sources.set(s, code); }, attachShader: (p, s) => { p.code += sources.get(s); },
+        getProgramParameter: (p, ask) => (ask === 'COMPLETION_STATUS_KHR' ? (late.add(p), there) : p !== [...late][broken - 1]), useProgram: (p) => { used?.push(p); },
+      })[what] ?? own[what] });
+      slow.cloneNode = () => Object.assign(page(1200, 600), { getContext: () => gl });
+      const scene = createScene(slow, createCones(), createBikeModel()), draw = () => { used = []; if (name === 'fast') scene.shot([0, 2, -5], [0, 1, 0], 60); else scene.render(bike, head, 1 / 60); return used; }; // the menu takes shots
+      scene.setProfile(name);
+      await scene.whole;
+      assert.ok(scene.plain);
+      const before = draw();
+      there = true;
+      draw(); const then = draw();
+      assert.ok(late.size >= 3 && !before.some((p) => late.has(p)), `${name}: ${late.size}`);
+      assert.deepEqual([scene.plain, scene.lost, then.includes([...late][0]), then.includes([...late][2])], [false, lost, !broken, true], `${name} ${broken}: the surfaces, and the paint on the ground, which is not broken`);
+    }
+  } finally { console.error = quiet; }
+});
+
+test('a browser that cannot tell when a shader is ready waits for the real ones, as for all others', async () => {
+  for (const name of ['fast', 'high']) {
+    const old = page(1200, 600), own = old.getContext(), gl = new Proxy(own, { get: (_, what) => (what === 'getExtension' ? (ask) => (ask === 'KHR_parallel_shader_compile' ? null : own.getExtension(ask)) : what === 'getProgramParameter' ? (_, ask) => { assert.ok(ask, 'asks for what there is not'); return true; } : own[what]) });
+    old.cloneNode = () => Object.assign(page(1200, 600), { getContext: () => gl });
+    const scene = createScene(old, createCones(), createBikeModel());
+    scene.setProfile(name); await scene.whole;
+    assert.deepEqual([scene.plain, scene.lost], [false, null], name);
+  }
+});
+
 test('new colours in the settings reach the bike on the screen', async () => {
   const scene = createScene(page(1200, 600), createCones(), createBikeModel()), dress = () => { newest = null; scene.repaint(); return newest; };
   scene.setProfile('fast');

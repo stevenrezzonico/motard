@@ -37,27 +37,31 @@ vec3 rayOf(vec2 uv) { return uAhead.xyz + uRight.xyz * (uv.x * 2. - 1.) + uUp.xy
 `;
 export const FRAME_FLOATS = 64;
 
-const waiting = new WeakMap(); // programs whose result nobody has asked for yet, per context
+const waiting = new WeakMap(); // programs whose result nobody has asked for yet, per context: { now, late }, both lists of what asks
 
 /**
  * Compiles a program; the driver works on all of them side by side until finish() or the first use() asks for the result.
  * kept: names of what the vertex shader hands over that is to be kept in a buffer.
+ * late: one that takes seconds, for which finish() does not wait; until `done` something else has to do in its place. In a browser that cannot tell when it is ready it is like any other.
  * use() binds it; `at` then holds its own uniforms by name. The shared blocks and texture units are set already.
  */
-export function program(gl, vertex, fragment, kept) {
-  const p = gl.createProgram(), at = {};
+export function program(gl, vertex, fragment, { kept, late } = {}) {
+  const p = gl.createProgram(), at = {}, parallel = gl.getExtension('KHR_parallel_shader_compile');
   const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, code]) => {
     const s = gl.createShader(type);
-    gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s);
+    gl.shaderSource(s, code); gl.attachShader(p, s);
     return s;
   });
   if (kept) gl.transformFeedbackVaryings(p, kept, gl.INTERLEAVED_ATTRIBS);
-  gl.linkProgram(p);
-  if (!waiting.has(gl)) waiting.set(gl, new Set());
-  const list = waiting.get(gl);
+  const compile = () => { shaders.forEach((s) => gl.compileShader(s)); gl.linkProgram(p); };
+  if (!waiting.has(gl)) waiting.set(gl, { now: new Set(), late: new Set() });
+  late &&= !!parallel;
+  const list = waiting.get(gl)[late ? 'late' : 'now'];
+  let done = false;
   function ready() {
     list.delete(ready);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`shader: ${shaders.map((s) => gl.getShaderInfoLog(s)).join('')}${gl.getProgramInfoLog(p)}`);
+    done = true;
     shaders.forEach((s) => gl.deleteShader(s));
     gl.useProgram(p);
     for (const [name, slot] of Object.entries(BLOCK)) { const i = gl.getUniformBlockIndex(p, name); if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, i, slot); }
@@ -68,10 +72,22 @@ export function program(gl, vertex, fragment, kept) {
     }
   }
   list.add(ready);
-  return { at, use() { if (list.has(ready)) ready(); gl.useProgram(p); }, delete() { list.delete(ready); gl.deleteProgram(p); } };
+  if (late) Object.assign(ready, { begin: compile, there: () => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) }); else compile();
+  return { at, get done() { return done; }, use() { if (list.has(ready)) ready(); gl.useProgram(p); }, delete() { list.delete(ready); gl.deleteProgram(p); } };
 }
-/** Waits for every program under way, so that a broken one shows at the start and none makes the first pictures wait. */
-export const finish = (gl) => waiting.get(gl)?.forEach((ready) => ready());
+/** Begins with the late programs; call it once after all others are made, so that those go first. */
+export const begin = (gl) => waiting.get(gl)?.late.forEach((ready) => ready.begin());
+/** Waits for every program under way but the late ones, so that a broken one shows at the start and none makes the first pictures wait. */
+export const finish = (gl) => waiting.get(gl)?.now.forEach((ready) => ready());
+/** Whether the late ones are ready too, all of them; from then on they are `done`. Does not wait. Throws if one is broken, after it took the others. */
+export function complete(gl) {
+  const { late } = waiting.get(gl) ?? { late: [] };
+  if (![...late].every((ready) => ready.there())) return false;
+  let broken;
+  late.forEach((ready) => { try { ready(); } catch (error) { broken ??= error; } });
+  if (broken) throw broken;
+  return true;
+}
 
 /** One triangle over the whole target; `vUv` runs from 0 to 1. */
 export const SCREEN_VS = `#version 300 es

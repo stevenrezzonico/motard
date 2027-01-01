@@ -1,8 +1,8 @@
 // Helpers on other processor cores: each runs the page's own script once more, in which main.js starts no game and parts.js waits for jobs.
-// The first import of main.js: while the page's own thread is busy no helper can start, so they are called before anything else, and the game waits until they are up.
+// The first import of main.js: while the page's own thread is busy no helper can start, so they are called before anything else, and the game waits until they are up. Not when the last start left everything they would make.
+import { script, there } from './kept.js'; // without the script the page does everything itself
 import { own } from './stored.js';
 
-const script = globalThis.document?.currentScript?.textContent; // there only while it runs; without it the page does everything itself
 const helpers = [], crew = []; // all that were called; [helper, port] of those that are up. What is posted to a helper itself waits until the page's thread has nothing to do; a port of its own does not.
 let turn = 0, open = 0;
 
@@ -14,17 +14,23 @@ if (globalThis.WorkerGlobalScope) {
   postMessage(0, [port2]);
 }
 
-const called = [];
-if (script) try {
-  const url = URL.createObjectURL(new Blob([own === null ? '' : `globalThis.motardMap = ${JSON.stringify(own)};`, script]));
-  for (let n = Math.min(8, Math.max(1, navigator.hardwareConcurrency - 1)); n--;) {
-    const helper = new Worker(url);
-    helpers.push(helper);
-    called.push(new Promise((next) => { helper.onmessage = ({ ports }) => { crew.push([helper, ports[0]]); next(); }; helper.onerror = next; }));
-  }
-} catch { /* a browser that allows none */ }
-/** Kept once the helpers are up; at the latest after a third of a second. */
-export const up = Promise.race([Promise.all(called), new Promise((late) => setTimeout(late, 333))]);
+let called;
+/** Calls the helpers, once. The promise is kept when they are up, at the latest after a third of a second. */
+export function call() {
+  if (called) return called;
+  const all = [];
+  if (script) try {
+    const url = URL.createObjectURL(new Blob([own === null ? '' : `globalThis.motardMap = ${JSON.stringify(own)};`, script]));
+    for (let n = Math.min(8, Math.max(1, navigator.hardwareConcurrency - 1)); n--;) {
+      const helper = new Worker(url);
+      helpers.push(helper);
+      all.push(new Promise((next) => { helper.onmessage = ({ ports }) => { crew.push([helper, ports[0]]); next(); }; helper.onerror = next; }));
+    }
+  } catch { /* a browser that allows none */ }
+  return called = Promise.race([Promise.all(all), new Promise((late) => setTimeout(late, 333))]);
+}
+/** When the game may start. */
+export const up = there ? Promise.resolve() : call();
 
 /** Gives a helper a job; returns a promise of the answer, what self() returns. When no helper can do it, self() does. After the last answer all helpers go. */
 export const ask = (job, self) => new Promise((done) => {

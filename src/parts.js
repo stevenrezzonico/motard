@@ -1,10 +1,11 @@
 // The parts of the picture that take long to make: the textures, the mesh of the world and the mesh of what moves in it.
-// At the start helpers make them side by side, in shares of about the same size, while the page compiles its shaders; later the page makes them itself.
+// At the start they come from kept.js, or helpers make them side by side, in shares of about the same size, while the page compiles its shaders; later the page makes them itself.
 import { createBikeModel } from './bike.js';
 import { Builder } from './builder.js';
 import { addCones } from './cones.js';
-import { ask, inbox } from './crew.js';
+import { ask, call, inbox } from './crew.js';
 import { VERTEX_SIZE } from './gl.js';
+import { keep, kept } from './kept.js';
 import { LIVERY } from './livery.js';
 import { DETAIL } from './look.js';
 import { addPlayground } from './playground.js';
@@ -49,20 +50,36 @@ function join(meshes) {
 
 const kind = ({ fine, ao }) => `${fine} ${!!ao}`, dress = (bare) => JSON.stringify([LIVERY, !!bare]); // all that the meshes take from the profile, and the movers from the settings
 const RIDER = 2; // among the parts of bike.js
+const keyOf = { world: (parts) => parts.kind, movers: (parts) => `${parts.kind} ${parts.dress}`, detail: () => '' }, stored = {}; // what each part depends on besides the page and the map; the key of what is kept now
+let wait = 0;
+/** Keeps the parts for the next start, once nobody has changed them for a while. */
+function save(parts) {
+  clearTimeout(wait);
+  wait = globalThis.indexedDB && setTimeout(async () => {
+    const other = Object.keys(keyOf).filter((name) => stored[name] !== keyOf[name](parts));
+    if (other.length) keep(await Promise.all(other.map(async (name) => ({ name, key: stored[name] = keyOf[name](parts), made: await parts[name] }))));
+  }, 3000);
+}
 /** What createRenderer() needs for the first picture: { world, movers, detail }, as promises; what is made takes its promise's place. whole: a promise of them all. */
 export function startParts(quality) {
   const order = (name, input) => { input = { quality, livery: LIVERY, ...input }; return ask([name, input], () => JOBS[name](input)); };
-  const parts = {
-    movers: Promise.all([order('movers', { from: 0, to: 2 }), order('movers', { from: 2, cones: true })]).then(join),
-    world: Promise.all([order('world', { from: 0, to: 3 }), order('world', { from: 3, to: 6 }), order('world', { from: 6 })]).then(join),
-    detail: Promise.all(Array.from({ length: SHARES }, (_, share) => order('layers', { share }))).then((shares) => {
+  const parts = { kind: kind(quality), dress: dress() }, make = {
+    movers: () => Promise.all([order('movers', { from: 0, to: 2 }), order('movers', { from: 2, cones: true })]).then(join),
+    world: () => Promise.all([order('world', { from: 0, to: 3 }), order('world', { from: 3, to: 6 }), order('world', { from: 6 })]).then(join),
+    detail: () => Promise.all(Array.from({ length: SHARES }, (_, share) => order('layers', { share }))).then((shares) => {
       const { size } = shares[0], one = size * size * 4, data = new Uint8Array(one * NAMES.length);
       NAMES.forEach((_, i) => { const from = Math.floor(i / SHARES) * one; data.set(shares[i % SHARES].data.subarray(from, from + one), i * one); });
       return { size, layers: NAMES.length, data };
     }),
   };
-  for (const [name, part] of Object.entries(parts)) part.then((made) => { if (parts[name] === part) parts[name] = made; }); // unless newer ones came first
-  return Object.assign(parts, { kind: kind(quality), dress: dress(), whole: Promise.all(Object.values(parts)) });
+  const all = Object.keys(make).map((name) => {
+    const key = keyOf[name](parts), part = parts[name] = kept ? kept.then(({ [name]: old }) => (old?.key === key ? (stored[name] = key, old.made) : call().then(make[name]))) : make[name]();
+    part.then((made) => { if (parts[name] === part) parts[name] = made; }); // unless newer ones came first
+    return part;
+  });
+  parts.whole = Promise.all(all);
+  parts.whole.then(() => save(parts));
+  return parts;
 }
 /** Makes the meshes anew, here and now, if this profile or LIVERY wants others; returns whether the movers are new. bare: the bike without its rider. */
 export function fitParts(parts, model, cones, quality, bare) {
@@ -70,5 +87,6 @@ export function fitParts(parts, model, cones, quality, bare) {
   if (other) parts.world = JOBS.world({ quality });
   if (anew) parts.movers = shape((g) => { if (bare) { model.add(g, quality, 0, RIDER); model.add(g, quality, RIDER + 1); } else model.add(g, quality); }, (g) => addCones(g, cones));
   Object.assign(parts, { kind: kind(quality), dress: dress(bare) });
+  if (anew && !bare) save(parts);
   return anew;
 }

@@ -88,7 +88,7 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
     /** Before each picture. real: seconds since the last one; riding: the game runs; calm: a stop of half a second would disturb nobody. */
     tick(real, riding, calm) {
       if (scene.lost) return revive(real);
-      if (scene.gl !== mine) return; // a script has put on a profile of its own
+      if (scene.gl !== mine || scene.plain) return; // a script has put on a profile of its own, or this is not yet what the profile looks like, nor how long it takes
       real = Math.min(Math.max(real, 0), 0.25); // so a tab that was hidden is no more than one late picture
       age += real; since += real;
       if (choice === 'auto' && calm) {

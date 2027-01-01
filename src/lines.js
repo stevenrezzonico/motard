@@ -181,7 +181,7 @@ function addRubber(g, { fine }) {
 export function createLines(gl, quality) {
   const g = Strips();
   addLines(g, quality);
-  const { vertices, indices } = g.mesh(), marks = program(gl, ...surfaceShaders(quality, { mark: true })), vao = gl.createVertexArray();
+  const { vertices, indices } = g.mesh(), plain = program(gl, ...surfaceShaders(quality, { mark: true, plain: true })), marks = program(gl, ...surfaceShaders(quality, { mark: true }), { late: true }), vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
@@ -192,7 +192,7 @@ export function createLines(gl, quality) {
   gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, VERTEX_SIZE, 24);
   gl.bindVertexArray(null);
   return { triangles: indices.length / 3, update() {}, draw() {
-    marks.use();
+    (marks.done ? marks : plain).use();
     gl.bindVertexArray(vao);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false); gl.disable(gl.CULL_FACE);

@@ -113,7 +113,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `textures.js`, `noise.js`, `detail/` | the textures, made at the start |
 | `skids.js`, `marks.js`, `tyre-wear.js`, `smoke.js`, `sparks.js` | what tyres and steel leave behind |
 | `litter.js` | blades of grass from `normal` graphics on; weeds, leaves and stones on the lot in `ultra` |
-| `parts.js`, `crew.js` | the start: helpers on other cores make the meshes and the textures while the page compiles the shaders |
+| `parts.js`, `crew.js`, `kept.js` | the start: helpers on other cores make the meshes and the textures while the page compiles the shaders; the browser keeps them for the next start |
 | `scene.js`, `camera.js`, `main.js`, `template.html` | the page and the frame loop |
 | `menu.js`, `garage.js`, `studio.js`, `settings.js` | the pause menu, its pages for the bike and the rider and what is on show there, and what the player chose |
 | `quality.js`, `auto.js` | the graphics profiles, and which one fits this computer |

@@ -96,6 +96,16 @@ test('the slow start and pictures held back by something else change nothing', (
   assert.equal(later.scene.tests, 2, 'the pace is back once the pictures were');
 }));
 
+test('nothing is measured while simpler shaders draw', () => withStorage((kept) => {
+  const { log, scene, run } = fake({ ms: { high: 1 } });
+  scene.plain = true; run(20, 50, true, true); run(5, 50);
+  assert.deepEqual([log, scene.tests, scene.lower, kept.size], [['high'], 0, 0, 0]);
+  scene.plain = false; run(0.9, 16.7, true, true); assert.equal(scene.tests, 0, 'nor right after');
+  run(1, 16.7, true, true); assert.deepEqual(log, ['high', 'ultra']);
+  scene.plain = true; run(8, 16.7); scene.lost = { hidden: false }; run(1, 16.7); scene.plain = false;
+  assert.deepEqual([...log, JSON.parse(kept.get('motard-graphics')).profile], ['high', 'ultra', 'high', 'high'], 'real shaders that do not work count as a card that choked');
+}));
+
 test('up once a start, at rest, so that one slow day does not count for ever', () => withStorage(() => {
   const first = fake({ card: 'unknown', ms: { normal: 5, high: 8 } });
   first.run(3, 16.7);

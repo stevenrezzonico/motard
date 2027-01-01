@@ -6,7 +6,7 @@ import { createBlur, straighten } from './blur.js';
 import { CASTING, ROUGH, createCells } from './cells.js';
 import { createEarly } from './early.js';
 import { createShafts } from './fog.js';
-import { BLOCK, FRAME_FLOATS, UNIT, VERTEX_SIZE, finish, linear, program, target } from './gl.js';
+import { BLOCK, FRAME_FLOATS, UNIT, VERTEX_SIZE, begin, complete, finish, linear, program, target } from './gl.js';
 import { createGrade } from './grade.js';
 import { ENV_POWER, EXPOSURE, FOG, SUN, SUN_COLOR, SUN_POWER, surfaceData } from './look.js';
 import { prepared } from './movers.js';
@@ -16,6 +16,8 @@ import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
 import { rise } from './terrain.js';
 import { createMirror } from './water.js';
+
+const GRACE = 100; // ms the first picture waits for the late shaders
 
 /** world, movers: Builder meshes. detail: createDetail(). These three may also be promises: until the last one is kept, draw() leaves the page as it is. art: the canvas from createArt(). quality: a row of quality.js. */
 export function createRenderer(canvas, { world, movers, detail, art }, quality) {
@@ -112,8 +114,8 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
   // ---- passes ----
-  const both = (shaders, options) => [false, true].map((cut) => program(gl, ...shaders(quality, { ...options, cut })));
-  const surface = both(surfaceShaders), shadow = both(shadowShaders), early = quality.hdr && both(earlyShaders), mirrored = quality.mirror && both(surfaceShaders, { mirrored: true });
+  const both = (shaders, options) => [false, true].map((cut) => program(gl, ...shaders(quality, { ...options, cut }), { late: options?.late }));
+  const surface = both(surfaceShaders, { late: true }), plain = both(surfaceShaders, { plain: true }), shadow = both(shadowShaders), early = quality.hdr && both(earlyShaders), mirrored = quality.mirror && both(surfaceShaders, { mirrored: true });
   const passes = {
     shadows: createShadows(gl, quality),
     ...(quality.hdr && {
@@ -168,8 +170,15 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
 
   return {
     gl,
-    /** Bakes the sky and waits until every shader is ready; call it once after everything that draws is made. */
-    ready() { sky.bake(); finish(gl); },
+    /** Lets the card go on with the late shaders; call it once after everything that draws is made. */
+    begin: () => begin(gl),
+    /** Bakes the sky and waits until every shader the first picture needs is ready; once, after begin() and before the first draw(). The late ones get a moment more: the browser may have kept them from last time. */
+    ready() {
+      finish(gl); sky.bake();
+      for (const began = performance.now(); !complete(gl) && performance.now() - began < GRACE;);
+    },
+    /** Whether the late shaders are in too; until then simpler ones draw the surfaces. Throws if one is broken. */
+    complete: () => complete(gl),
     /** The moving parts in other colours: the same as movers and art above. */
     repaint(mesh, picture) {
       moving = upload(prepared(mesh), moving);
@@ -223,7 +232,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       gl.bindFramebuffer(gl.FRAMEBUFFER, many || null);
       gl.viewport(0, 0, width, height);
       gl.clear(quality.hdr ? gl.DEPTH_BUFFER_BIT : gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); // the sky covers all that is left
-      everything(surface, inPicture, true);
+      everything(surface.every((s) => s.done) ? surface : plain, inPicture, true);
       sky.draw();
       for (const effect of effects) effect.draw(camera, many || null);
       if (!quality.hdr) return;

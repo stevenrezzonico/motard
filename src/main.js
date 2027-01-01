@@ -198,13 +198,14 @@ function start() {
     bike, cones, laps, scene, model, reset, drive: null, paused: false,
     step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); scene.render(bike, model.head, dt); },
   };
-  scene.whole.then(() => { window.__game = game; requestAnimationFrame(frame); }).catch(fail);
+  scene.whole.then(() => { $('loading').hidden = true; window.__game = game; requestAnimationFrame(frame); }).catch(fail);
 }
 
 function fail(error) {
   console.error(error);
   if (giveUp(error.message)) return;
   $('menu').close(); // it would cover the message
+  $('loading').hidden = true;
   const box = $('error');
   box.style.display = 'grid';
   box.textContent = `The game could not start: ${error.message}. Restart the browser, turn on hardware acceleration in its settings, or try another one.`;

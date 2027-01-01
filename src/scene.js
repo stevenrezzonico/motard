@@ -25,7 +25,7 @@ function failed(gl) {
 /** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
   const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
-  let parts, whole, renderer, effects, quality, ratio, density, lost = null, jumped = true, room = 1, bare = false;
+  let parts, whole, renderer, effects, quality, ratio, density, lost = null, plain, loading = false, jumped = true, room = 1, bare = false; // plain: the shaders that take longest are still on their way, and simpler ones draw; loading: the parts are, at the start
 
   function resize() {
     renderer.resize(ratio);
@@ -34,9 +34,24 @@ export function createScene(canvas, cones, model) {
   function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, quality.ratio); resize(); }
   const draw = (at, dt, inHead) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead); jumped = false; };
   const faulty = () => { draw(bikeAt, 0); return quality.hdr && failed(renderer.gl); }; // the simplest profile has none below it: better a picture with faults than none
-  /** name: of quality.js; more: numbers to try in place of the profile's own, for scripts. Throws, and leaves the picture as it was, when this card cannot draw it; if that shows only once the parts are there, at the start, `lost` tells it. */
+  /** Waits for the shaders the first picture needs and draws one. Throws if this card cannot. */
+  function prove() {
+    renderer.ready();
+    plain = !renderer.complete();
+    jumped = true;
+    if (faulty()) throw new Error('the graphics card cannot draw it');
+  }
+  /** Takes the real shaders over as soon as they are ready. If this card cannot draw with them, `lost` tells it; the simplest profile then keeps the simpler ones. */
+  function settle() {
+    if (!plain || lost) return;
+    try { plain = !renderer.complete(); if (!plain) { jumped = true; if (faulty()) lost = { hidden: false }; } } catch (error) {
+      console.error(error);
+      plain = false; if (quality.hdr) lost = { hidden: false };
+    }
+  }
+  /** name: of quality.js; more: numbers to try in place of the profile's own, for scripts. Throws, and leaves the picture as it was, when this card cannot draw it; if that shows only later, once the parts are there at the start or the last shaders, `lost` tells it. */
   function setProfile(name, more) {
-    const old = { canvas, renderer, effects, quality, ratio }, next = canvas.cloneNode(); // a new canvas with a new context: nothing of the old profile can stay behind
+    const old = { canvas, renderer, effects, quality, ratio, plain }, next = canvas.cloneNode(); // a new canvas with a new context: nothing of the old profile can stay behind
     next.addEventListener('webglcontextlost', () => { if (next === canvas) lost = { hidden: document.hidden }; });
     canvas.before(next); // it needs a place on the page to have a size; the old one covers it
     canvas = next;
@@ -45,18 +60,25 @@ export function createScene(canvas, cones, model) {
     else {
       parts = startParts(quality);
       canvas.style.visibility = 'hidden'; // it is black until something is drawn
-      whole = parts.whole.then(() => { canvas.style.visibility = ''; jumped = true; if (faulty()) lost = { hidden: false }; }); // the test below came too early
+      loading = true;
+      whole = parts.whole.then(() => { // only now, so that the card gets on with the shaders while the page is busy with the parts
+        loading = false;
+        try { prove(); } catch (error) {
+          if (!quality.hdr) throw error;
+          console.error(error); lost = { hidden: false };
+        }
+        canvas.style.visibility = '';
+      });
     }
     try {
       renderer = createRenderer(canvas, { ...parts, art: createArt() }, quality);
       effects = [createLines, createSkids, createWetTracks, ...(quality.fine > 1 || lawn(quality).length ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
       fullResolution();
-      renderer.ready();
-      jumped = true;
-      if (faulty()) throw new Error('the graphics card cannot draw it');
+      renderer.begin();
+      if (!loading) prove();
     } catch (error) {
       next.remove(); free(next.getContext('webgl2'));
-      ({ canvas, renderer, effects, quality, ratio } = old);
+      ({ canvas, renderer, effects, quality, ratio, plain } = old);
       throw error;
     }
     old.canvas.remove(); free(old.renderer?.gl);
@@ -66,7 +88,7 @@ export function createScene(canvas, cones, model) {
   addEventListener('resize', () => { resize(); if (!lost && faulty()) lost = { hidden: false }; }); // a larger window can be too much for a card
 
   return {
-    get gl() { return renderer.gl; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
+    get gl() { return renderer.gl; }, /** Whether simpler shaders still draw in place of those that take longest. */ get plain() { return plain; }, /** null, or { hidden } when the graphics card gave the picture up, hidden: while nobody looked; setProfile() makes a new one. */ get lost() { return lost; }, camera, cycleCamera: view.cycle, adjustCamera: view.adjust, setSwing: view.setSwing, setProfile, fullResolution,
     /** A promise, kept when all is there for the first picture. */
     get whole() { return whole; },
     /** Triangles of all that stands still, once `whole` is kept. Those of the paint count five times: they lie over others and are mixed with them. */
@@ -95,6 +117,7 @@ export function createScene(canvas, cones, model) {
       return (performance.now() - began) / 5;
     },
     render(bike, head, dt) {
+      settle();
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
       stir(bike, dt);
@@ -115,6 +138,7 @@ export function createScene(canvas, cones, model) {
     showcase(bike, angle, covers) { const { x, y, z } = bike.pos; this.stand(bike.pos, [x, y + 0.12, z], angle, 0.13, 3.4, 40, covers); },
     /** One sharp picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {
+      settle();
       camera.position.set(...eye);
       camera.lookAt(focus.set(...target));
       camera.fov = fov;

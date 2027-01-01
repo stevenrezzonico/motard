@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { complete } from '../src/gl.js';
 import { createBike, resetBike, stepBike } from '../src/physics.js';
 import { PROFILES } from '../src/quality.js';
 import { createSkids, createWetTracks } from '../src/skids.js';
@@ -18,6 +19,7 @@ function start(quality = PROFILES.fast, create = createSkids) {
   };
   const gl = new Proxy({}, { get: (_, name) => calls[name] ?? (/^[A-Z]/.test(name) ? name : () => ({})) });
   const skids = create(gl, quality), bike = createBike({ x: 0, z: -60, yaw: 0 });
+  complete(gl);
   return {
     skids, bike, seen, pieces,
     ride(input, seconds, hz = 60) { for (let i = 0; i < Math.round(seconds * hz); i++) { stepBike(bike, input, 1 / hz); skids.update(bike, 1 / hz); } },

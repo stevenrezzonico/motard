@@ -54,6 +54,9 @@
   #help td { padding-right: 16px; }
   #help td:nth-child(2) { color: var(--ink); }
   #help.off { opacity: 0; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 28px; text-shadow: 0 1px 12px rgba(0, 0, 0, .6); }
+  #loading[hidden] { display: none; }
+  body:has(#loading:not([hidden])) .hud { visibility: hidden; }
   #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
   #error button { padding: 8px 20px; font: inherit; }
   #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
@@ -96,6 +99,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="loading" role="status">Loading</div>
 <div class="hud" id="stunt" role="status"><b></b><span></span></div>
 <div class="hud" id="cluster">
   <div class="gauge">
