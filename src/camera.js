@@ -16,6 +16,7 @@ const VIEWS = {
   trackside: {}, // stands beside the lot and films the bike going past
   drone: { dist: 5.5, up: 9, ahead: 3, live: 0 },
   helmet: {},
+  torso: {}, // strapped to the chest
   custom: {}, // placed by the player
 };
 export const CAMERAS = Object.keys(VIEWS);
@@ -59,10 +60,10 @@ export function createCamera() {
   // On the walls of the stunt park the world tilts for the camera: which way is up there, which way the bike goes, and how much that counts.
   const up = new Vector3(0, 1, 0), way = new Vector3(), to = new Vector3(), side = new Vector3(), spot = new Vector3(), top = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0, on: null };
   let wall = 0;
-  // Cameras look down -Z and the bike faces +Z; the helmet looks a little down, at the road.
+  // Cameras look down -Z and the bike faces +Z; the rider's own cameras look a little down, at the road.
   const FACE = new Quaternion(0, 1, 0, 0).multiply(new Quaternion().setFromAxisAngle(X, -0.2));
   const custom = loadCustom();
-  let swings = true;
+  let swings = true, worn = false;
   let mode = 'chase', snap = true, time = 0, yaw = 0, spun = 0, pull = 0, swing = 0, air = 0, pace = 0, focusY = 0, lift = 0, crash = 0, fov = 60, near = 1, unsaved = false;
   /** How far to go towards a goal in this frame; all the way after a change of camera. */
   const k = (rate) => (snap ? 1 : 1 - exp(-rate * time));
@@ -117,7 +118,9 @@ export function createCamera() {
     let jumped = snap;
     time = dt;
     const { pos, vel, R, F } = bike, flat = hypot(vel.x, vel.z);
-    const name = mode === 'helmet' && bike.crashed ? 'chase' : mode, view = VIEWS[name];
+    const onRider = (mode === 'helmet' || mode === 'torso') && !bike.crashed, name = onRider || (mode !== 'helmet' && mode !== 'torso') ? mode : 'chase', view = VIEWS[name];
+    if (onRider !== worn) jumped = true; // a fall throws the view off the rider
+    worn = onRider;
     head.visible = name !== 'helmet';
     // Follow the bike's heading, and the travel direction only at speed, so a fast drift shows its angle; rolling back must not turn the view round.
     const dive = !bike.grounded && bike.speed > 0 ? smoothstep(-F.y, 0, 0.3) * smoothstep(flat, 1, 4) : 0; // nose down beside a wall the axle would put the camera into the wall
@@ -144,11 +147,11 @@ export function createCamera() {
     focusY = clamp(focusY + (pos.y - focusY) * k(9), pos.y - 1.2, pos.y + 1.2); // in a long fall the bike would leave the picture
 
     let want = view.fov ? view.fov + pace * 0.3 : 58 + pace * 0.42;
-    if (name === 'helmet') {
+    if (onRider) {
       // The rider's eyes stay near the horizon in wheelies and stoppies, and turn with the bike in flips.
       q.copy(bike.quat).multiply(nod.setFromAxisAngle(X, bike.pitch * 0.7 * (1 - air)));
       headQuat.slerp(q, k(18));
-      camera.position.set(0, 0.05, 0.13).applyQuaternion(headQuat).add(head.position);
+      if (name === 'torso') camera.position.copy(head.chest); else camera.position.set(0, 0.05, 0.13).applyQuaternion(headQuat).add(head.position);
       camera.quaternion.copy(headQuat).multiply(FACE);
       want = 84;
     } else {

@@ -12,7 +12,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 /** A ride by formula, so nobody's physics can change it: a wheelie, over the ramp, a jump, a stoppie and a crash. */
 function ride(seconds, update) {
   const turn = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
-  const bike = { pos: V(24, 0.65, -40), vel: V(), R: V(), F: V(), quat: new Quaternion(), rates: {}, wheels: { front: { on: null }, rear: { on: null } }, ragdoll: { pos: V() } }, head = { position: V(), visible: true };
+  const bike = { pos: V(24, 0.65, -40), vel: V(), R: V(), F: V(), quat: new Quaternion(), rates: {}, wheels: { front: { on: null }, rear: { on: null } }, ragdoll: { pos: V() } }, head = { position: V(), visible: true, chest: V() };
   for (let i = 1; i <= seconds * 60; i++) {
     const t = i / 60, yaw = 0.35 * Math.sin(t), speed = 6 + 2 * t, crashed = t > 6;
     bike.wheelie = t > 1 && t < 2.5; bike.stoppie = t > 4 && t < 5.5; bike.grounded = t < 2.8 || t > 3.6; bike.crashed = crashed ? 'lowside' : null;
@@ -21,7 +21,7 @@ function ride(seconds, update) {
     bike.pos.addScaledVector(bike.vel, 1 / 60); bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + (bike.grounded ? 0.65 : 1.8);
     bike.quat.setFromAxisAngle(Y, yaw).multiply(turn.setFromAxisAngle(X, -bike.pitch));
     bike.R.set(-1, 0, 0).applyQuaternion(bike.quat);
-    bike.ragdoll.pos.copy(bike.pos).add(V(1, 0.5, 2)); head.position.copy(bike.pos).add(V(0, 0.9, 0.1));
+    bike.ragdoll.pos.copy(bike.pos).add(V(1, 0.5, 2)); head.position.copy(bike.pos).add(V(0, 0.9, 0.1)); head.chest.copy(bike.pos).add(V(0, 0.6, 0.3));
     update(bike, head, 1 / 60);
   }
 }
@@ -68,6 +68,11 @@ const EXPECTED = {
     [29.326951, 1.632864, -20.383603, -0.004329, 0.991712, -0.034724, -0.123627, 84],
     [30.001732, 2.75, -7.347785, -0.005333, 0.993584, 0.099691, 0.053149, 84],
     [21.79701, 1.575174, 19.73791, -0.026757, 0.971864, 0.189648, 0.137104, 84],
+    [26.520392, 2.437949, 65.070831, 0.02582, 0.971952, 0.128534, -0.195247, 66.693961]],
+  torso: [
+    [29.299466, 1.25, -20.29213, -0.004329, 0.991712, -0.034724, -0.123627, 84],
+    [30.0156, 2.4, -7.277043, -0.005333, 0.993584, 0.099691, 0.053149, 84],
+    [21.834907, 1.25, 19.806266, -0.026757, 0.971864, 0.189648, 0.137104, 84],
     [26.520392, 2.437949, 65.070831, 0.02582, 0.971952, 0.128534, -0.195247, 66.693961]],
   custom: [
     [25.938197, 1.795164, -23.225169, 0.032932, 0.923373, 0.081364, -0.373734, 61.99503],
@@ -188,7 +193,7 @@ test('through the 180 on the high wall the camera stays out of the concrete, cle
 test('no camera is lifted onto the top of the high wall, whichever way the bike stands in its bend', () => {
   const p = PARK.find((q) => q.name === 'wall');
   for (const mode of CAMERAS.filter((name) => name !== 'trackside')) for (const [out, turn] of [[2, 0], [4, 0], [4, 1.6], [4, -1.6], [5, 3.1]]) {
-    const view = createCamera(), bike = createBike({ x: p.x + out * p.sin, z: p.z + out * p.cos, yaw: p.yaw + turn }), head = { position: bike.pos, visible: true };
+    const view = createCamera(), bike = createBike({ x: p.x + out * p.sin, z: p.z + out * p.cos, yaw: p.yaw + turn }), head = { position: bike.pos, visible: true, chest: bike.pos };
     while (mode !== 'chase' && view.cycle() !== mode);
     for (let i = 0; i < 40; i++) { stepBike(bike, {}, 1 / 60); view.update(bike, head, 1 / 60); }
     assert.ok(view.camera.position.y < bike.pos.y + 11, `${mode}, ${out} m in, turned ${turn}: the eye is ${view.camera.position.y} m up`);
@@ -230,7 +235,7 @@ test('among the containers the camera comes closer instead of looking through st
 test('turning round a wreck in the void the camera stays down there with it', () => {
   const bike = createBike(), head = { visible: true, position: bike.pos };
   bike.pos.set(3.5, -39.7, -90); bike.crashed = 'into the void'; bike.ragdoll = { pos: bike.pos.clone() }; // near a wall of the pit
-  for (const mode of CAMERAS.filter((m) => m !== 'trackside' && m !== 'helmet')) {
+  for (const mode of CAMERAS.filter((m) => !['trackside', 'helmet', 'torso'].includes(m))) {
     const view = createCamera(); while (view.cycle() !== mode);
     let high = -40; for (let i = 0; i < 16 * 60; i++) { view.update(bike, head, 1 / 60); high = Math.max(high, view.camera.position.y); }
     assert.ok(high < -15, `${mode}: up at ${high}`);
@@ -254,7 +259,7 @@ test('the camera beside the lot sees the bike among the containers', () => {
 
 test('along a container no camera sits inside the bike', () => {
   const c = CONTAINERS[0];
-  for (const gap of [0.5, 0.7, 0.9, 1.2]) for (const mode of CAMERAS.filter((m) => !['trackside', 'helmet', 'drone'].includes(m))) for (const side of [-1, 1]) for (const yaw of [0, Math.PI]) {
+  for (const gap of [0.5, 0.7, 0.9, 1.2]) for (const mode of CAMERAS.filter((m) => !['trackside', 'helmet', 'torso', 'drone'].includes(m))) for (const side of [-1, 1]) for (const yaw of [0, Math.PI]) {
     const bike = createBike({ x: c.x + side * (c.halfV + gap), z: c.z - Math.cos(yaw) * 5, yaw }), view = createCamera();
     while (mode !== 'chase' && view.cycle() !== mode);
     bike.vel.set(0, 0, Math.cos(yaw) * 3); bike.speed = 3;

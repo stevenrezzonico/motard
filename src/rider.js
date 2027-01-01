@@ -73,7 +73,7 @@ function orient(yDir, zRef) {
 }
 
 export function createRider() {
-  const head = { position: V(), quaternion: new Quaternion(), visible: true };
+  const head = { position: V(), quaternion: new Quaternion(), visible: true, chest: V() }; // chest: where a camera strapped to it sits
   let stand = 0, planted = 1, squat = 0, legOut = 0, footDown = 0, rightDown = 0, loose = 0, nod = 0, thrown = false, limp = 0, turn = 0, aside = 1, chassis;
   const pair = () => [V(), V()];
   const hips = V(), chest = V(), front = V(), waist = V(), up = V(), lat = V(), headUp = V(), headFwd = V(), mid = V(), bodyAt = V(), hipsAt = V(), ground = V();
@@ -299,6 +299,7 @@ export function createRider() {
     waist.copy(hips).lerp(chest, 0.36).addScaledVector(t3.crossVectors(lat, up), -0.055); // rounded back
     placeLimb(BONE.pelvis, hips, waist, front);
     orient(dir.subVectors(chest, waist), front);
+    head.chest.copy(chest).addScaledVector(by, -0.08).addScaledVector(bz, 0.17).applyMatrix4(chassis);
     by.multiplyScalar(waist.distanceTo(chest) / (TORSO - WAIST)); // the skin starts at the hips: its bone lies below the waist
     place(BONE.torso, t3.copy(waist).addScaledVector(by, -WAIST));
 

@@ -95,12 +95,10 @@ export function createScene(canvas, cones, model) {
       return (performance.now() - began) / 5;
     },
     render(bike, head, dt) {
-      const seen = head.visible;
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
       stir(bike, dt);
       if (view.update(bike, head, dt)) jumped = true;
-      if (head.visible !== seen) jumped = true; // the helmet camera came or went
       draw(bikeAt.copy(bike.pos), dt, !head.visible);
     },
     /** Shows a bike at `at` from a point `far` from the middle of the picture. turn: rad, from the world's z towards its x; up: rad; covers: the part of the width on the left that something else needs. */

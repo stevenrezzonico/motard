@@ -109,6 +109,13 @@ test('the head is a world pose, and stays there for the helmet camera: renderer.
   assert.ok(Math.hypot(...bones.subarray(o, o + 3)) > 0.9);
 });
 
+test('the camera on the chest sits in front of it, in the middle, whatever the rider does', () => {
+  for (const pitch of [-0.5, 0, 0.9]) for (const rider of [-1, 0, 1]) for (const sway of [-1, 0, 1]) {
+    const at = hold({ pitch, rider, sway, grounded: true }).rider.head.chest.clone().sub(origin('torso')), o = BONE.torso * 12, along = (k) => at.x * bones[o + k] + at.y * bones[o + 4 + k] + at.z * bones[o + 8 + k];
+    assert.ok(Math.abs(along(0)) < 0.01 && along(1) > 0.3 && along(1) < 0.5 && along(2) > 0.15 && along(2) < 0.2, `bike at ${pitch}, body at ${rider}, ${sway}: ${[0, 1, 2].map(along)}`);
+  }
+});
+
 test('in a wheelie and a stoppie the rider looks where the bike goes, not at the sky or the ground', () => {
   for (const pitch of [-0.8, -0.4, 0, 0.4, 0.8, 1.2]) for (const rider of [-1, 0, 1]) {
     const { head } = hold({ pitch, rider, grounded: true, wheelie: pitch > 0, stoppie: pitch < 0 }).rider, up = Math.asin(new Vector3(0, 0, 1).applyQuaternion(head.quaternion).y);
