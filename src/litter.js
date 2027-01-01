@@ -1,8 +1,8 @@
-// What grows and lies on the lot round the camera, in `ultra`: weeds in the joints, the cracks and at the foot of things, or grass where the map has it, fallen leaves, loose stones.
+// What grows and lies on the lot round the camera. Where the map has grass, blades of it, thicker from profile to profile; in `ultra` also weeds in the joints, the cracks and at the foot of things, fallen leaves and loose stones.
 // The graphics card finds the places itself, for every picture anew, from the same maps the asphalt is drawn with: so all of it is always there, though it is nowhere stored.
 import { BLOCKS, program } from './gl.js';
 import { HAZE_GLSL } from './fog.js';
-import { CRACKED, DICE, START } from './ground-look.js';
+import { CRACKED, DICE, START, SWARD_GLSL, lawn } from './ground-look.js';
 import { TOP } from './detail/cover.js';
 import { DETAIL, SUN } from './look.js';
 import { N, rng } from './noise.js';
@@ -13,8 +13,9 @@ import { HOLES, PARK, spread } from './park.js';
 import { BARRIERS, CONTAINERS, FEATURES, LOT, STACKS } from './world.js';
 
 const { cos, sin, PI } = Math, HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler2DArrayShadow;\n';
-const WEEDS = 0, LEAVES = 1, STONES = 2;
-const FIELDS = [COVERED ? [0.19, 172] : [0.4, 124], [0.5, 100], [0.24, 80]]; // per kind: metres between places, and how many of them a side
+const WEEDS = 0, LEAVES = 1, STONES = 2, TURF = 3;
+/** What is looked for: metres between places, and how many of them a side; hole: the width of the finer square inside this one. */
+const fields = (quality) => [...lawn(quality).map(([gap, side, blades], i, [near]) => ({ kind: TURF, gap, side, blades, hole: i * near[0] * near[1] })), ...(COVERED ? [] : [{ kind: WEEDS, gap: 0.4, side: 124 }]), ...(quality.fine > 1 ? [{ kind: LEAVES, gap: 0.5, side: 100 }, { kind: STONES, gap: 0.24, side: 80 }] : [])];
 const bare = [...HOLES, ...PARK.map((p) => { const b = { x0: LOT, x1: -LOT, z0: LOT, z1: -LOT }; spread(p, (x, z) => { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }); return b; })];
 const vec2 = (x, z) => `vec2(${x.toFixed(4)}, ${z.toFixed(4)})`;
 /** Leaves a box bare: from its middle a along its yaw and b to either side. */
@@ -22,7 +23,7 @@ const none = (x, z, a, b, s = 0, c = 1) => `  if (all(lessThan(abs((p - ${vec2(x
 const covered = [...FEATURES.map(({ x, z, sin: s, cos: c, length, width }) => none(x + s * length / 2, z + c * length / 2, length / 2, width / 2, s, c)), // nothing grows through a ramp
   ...bare.map((b) => none((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.z1 - b.z0) / 2 + 1.2, (b.x1 - b.x0) / 2 + 1.2))].join('\n');
 
-// One point per place. vAt: where, and how big, 0 for nothing; vMore: three numbers of its own, and how far it is turned.
+// One point per place. vAt: where, and how big, 0 for nothing; vMore: three numbers of its own, and how far it is turned. Of grass: where and how high, m; how steep the ground is along x and z, how dry the blades are, and a number of its own.
 const FIND_VS = `${HEAD}${BLOCKS}${DICE}
 uniform sampler2DArray uDetail;
 uniform vec2 uField;
@@ -30,7 +31,8 @@ uniform int uKind;
 out vec4 vAt, vMore;
 /** How deep a place in one paving lane lies in a crack: see ground-look.js. */
 float crackAt(vec2 p, float broad, float fine, float bad) { return textureLod(uDetail, vec3((p + .9 * vec2(broad, fine)) / ${CRACKED.toFixed(1)}, ${DETAIL.cracks}), 0.).a * (.7 + .3 * bad) * step(.001, bad); }
-${COVERED ? `/** Height of the ground: detail/cover.js keeps it in two numbers, which cannot be blended before they are put together. */
+${COVERED ? `${SWARD_GLSL}
+/** Height of the ground: detail/cover.js keeps it in two numbers, which cannot be blended before they are put together. */
 float high(vec2 p) {
   vec2 at = p * ${(0.5 * N / LOT).toFixed(6)} + ${N / 2 - 0.5}, f = fract(at); ivec2 i = ivec2(floor(at)); vec4 h;
   for (int k = 0; k < 4; k++) h[k] = dot(texelFetch(uDetail, ivec3(clamp(i + ivec2(k & 1, k >> 1), 0, ${N - 1}), ${DETAIL.cover}), 0).ba, vec2(256, 1)) * ${(255 * TOP / 65535).toFixed(8)};
@@ -40,8 +42,10 @@ float high(vec2 p) {
   vec2 edge = (textureLod(uDetail, vec3(p * ${(0.5 / LOT).toFixed(8)} + .5, ${DETAIL.cover}), 0.).rg - .5) * ${2 * FAR}.;
   float made = max(edge.x, edge.y);
   vAt.y += high(p);
-  if (uKind == ${WEEDS}) { // longer in tufts and where nobody rides, thin at the edge of the dirt
-    vAt.w *= step(made, -.1 - .5 * vMore.z) * (.34 + .16 * clamp(fine, -1., 1.) + .2 * smoothstep(1.2, 4., -made) + .5 * step(.93, vMore.y));
+  if (uKind == ${TURF}) { // longer in tufts and where nobody rides, short and thin at the edge of the dirt
+    vec2 bump = bumps(p, vec2(.05, 0), vec2(0, .05));
+    vAt.w = step(made, -.06 - .5 * vMore.z * vMore.z) * (.065 + .03 * vMore.x + .025 * clamp(bump.x, -1., 1.2) + .035 * smoothstep(.2, 1.3, broad + .5 * fine)) * mix(.55, 1., smoothstep(.1, 1.5, -made)) * (1. + .9 * step(.985, vMore.y));
+    vMore = vec4((high(p + vec2(.4, 0)) - high(p - vec2(.4, 0))) / .8, (high(p + vec2(0, .4)) - high(p - vec2(0, .4))) / .8, parched(broad, fine, bump, made), vMore.w);
     return;
   }
   vAt.w *= step(vMore.z, uKind == ${STONES} ? .05 + .5 * step(-.1, edge.y) + .35 * (step(-.9, edge.x) - step(0., edge.x)) : .06);
@@ -94,17 +98,34 @@ layout(location = 0) in vec3 aCorner;
 layout(location = 1) in vec4 aAt;
 layout(location = 2) in vec4 aMore;
 uniform int uKind;
+uniform vec3 uField; // m between places, places a side, and the width of the hole, m
 uniform float uFlat; // 1: its shadow on the ground
-${COVERED ? 'uniform sampler2DArray uDetail;\n' : ''}out mediump vec3 vLight;
+${COVERED ? `uniform sampler2DArray uDetail;\n${SWARD_GLSL}
+/** How far within a square in front of the camera, so wide, a place lies: 0 at its rim and outside, 1 from a tenth of the width on. */
+float inside(float wide) { vec2 off = abs(aAt.xz - uEye.xz - uAhead.xz / (length(uAhead.xz) + .01) * wide * .42) / wide; return clamp((.5 - max(off.x, off.y)) * 10., 0., 1.); }
+` : ''}out mediump vec3 vLight;
 void main() {
-  float size = aAt.w, w = dot(vec4(aAt.xyz, 1.), vec4(uViewProj[0].w, uViewProj[1].w, uViewProj[2].w, uViewProj[3].w)), far = uKind == ${WEEDS} ? 60. : uKind == ${LEAVES} ? 40. : 16.;
-  size *= clamp((far - w) / (far * .3), 0., 1.);
+  float size = aAt.w, w = dot(vec4(aAt.xyz, 1.), vec4(uViewProj[0].w, uViewProj[1].w, uViewProj[2].w, uViewProj[3].w)), far = uKind == ${TURF} ? uField.x * uField.y * .92 : uKind == ${WEEDS} ? 60. : uKind == ${LEAVES} ? 40. : 16.;
+${COVERED ? `  if (uKind == ${TURF}) { // no edge anywhere: towards the rim of their square the blades sink into the ground, and those of the next one come up
+    float there = inside(uField.x * uField.y);
+    size *= uField.z > 0. ? min(there, 1. - inside(uField.z)) * clamp((far - w) / (far * .5), 0., 1.) : there;
+  } else ` : ''}size *= clamp((far - w) / (far * .3), 0., 1.);
   gl_Position = vec4(2, 2, 2, 1);
   vLight = vec3(1);
-  if (size < .02 || w < -.5 || uFlat > 0. && w > 22.) return;
+  if (size < (uKind == ${TURF} ? .004 : .02) || w < -.5 || uFlat > 0. && w > 22. || abs(dot(vec4(aAt.xyz, 1.), vec4(uViewProj[0].x, uViewProj[1].x, uViewProj[2].x, uViewProj[3].x))) > w + 1.5) return; // nothing to be seen of it
   float c = cos(aMore.w), s = sin(aMore.w), pixel = 2. * w * uSize.w * length(uUp.xyz), shade = 1., thin = 0.;
   vec3 p, n = vec3(0, 1, 0), tint;
-  if (uKind == ${WEEDS}) { // aCorner: aside, along the blade, which blade
+  ${COVERED ? `if (uKind == ${TURF}) { // aCorner: aside, along the blade, which blade
+    float t = aCorner.y;
+    vec3 own = fract(vec3(aAt.x * 7.13, aAt.z * 5.71, aMore.w) + (aCorner.z + 1.) * vec3(.618, .755, .57));
+    float way = own.z * 6.2832 + aMore.w, lay = .1 + .9 * own.y * own.y, tall = size * (.5 + .75 * fract(own.x * 5.3 + own.y));
+    vec2 out2 = vec2(cos(way), sin(way)), aside = vec2(-out2.y, out2.x), gust = vec2(.8, .6) * (sin(uEye.w * 1.9 + dot(aAt.xz, vec2(.31, .22))) + .4 * sin(uEye.w * 5.1 + aAt.x * 3. + aCorner.z)) * .09;
+    p.xz = (own.xy - .5) * uField.x * 1.3 + (out2 * lay * (.3 + .7 * t) + gust * t) * tall * t + aside * aCorner.x * max(.0042 * (1. - t * t), pixel * (uField.z > 0. ? .65 : .45) * (1. - .7 * t));
+    p.y = dot(p.xz, aMore.xy) + tall * t * (1.1 - .4 * lay * t) - .004;
+    n = normalize(vec3(-aMore.x, 1., -aMore.y) + .4 * vec3(out2.x * lay, 0., out2.y * lay) + .3 * vec3(aside.x, 0., aside.y) * aCorner.x);
+    shade = .38 + .62 * t; thin = .32;
+    tint = sward(clamp(aMore.z + .5 * (own.z - .5) * own.x, 0., 1.)) * (1. + .4 * own.y);
+  } else ` : ''}if (uKind == ${WEEDS}) { // aCorner: aside, along the blade, which blade
     float t = aCorner.y, broad = step(${COVERED ? '.95' : '.72'}, aMore.y); // some have broad leaves close to the ground
     vec3 own = fract(aMore.xyz * 7.13 + aCorner.z * vec3(.618, .755, .57));
     float way = aMore.w + aCorner.z * 2.4 + own.x, lay = mix(.2 + .7 * own.y, 1.25, broad), tall = size * mix(.29, .14, broad) * (.45 + .55 * own.z);
@@ -164,6 +185,7 @@ const MESHES = [
   [BLADES.flatMap((k) => BLADE.map(([x, t]) => [x, t, k])), BLADES.flatMap((k) => TURNS.map((i) => k * 5 + i))],
   [[[0, 0, 0], ...[1, -1].flatMap((s) => RIM.map(([x, y]) => [x * s, y, +!!x]))], [1, 6].flatMap((o) => [0, 1, 2, 3].flatMap((i) => [0, o + i, o + i + 1]))],
   [[[0, 1, 0], [0, -1, 0], ...AXES], [0, 1].flatMap((up) => [0, 1, 2, 3].flatMap((i) => [up, 2 + i, 2 + (i + 1) % 4]))],
+  [BLADES.flatMap((k) => [[-1, 0, k], [1, 0, k], [0, 1, k]]), BLADES.flatMap((k) => [0, 1, 2].map((i) => k * 3 + i))], // blades far away: a triangle each
 ];
 
 /** Weeds along the foot of whatever stands on the lot: [x, y, z, size, three numbers of its own, turned] each. */
@@ -190,27 +212,28 @@ export function atTheFeet() {
 export function createLitter(gl, quality) {
   const search = program(gl, FIND_VS, '#version 300 es\nvoid main() {}', ['vAt', 'vMore']), show = program(gl, DRAW_VS(quality), DRAW_FS), nothing = gl.createVertexArray(), into = gl.createTransformFeedback();
   const buffer = (data, use = gl.STATIC_DRAW, to = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(to, b); gl.bufferData(to, data, use); return b; };
-  function heap(kind, places, count) {
+  function heap({ kind, gap = 0, side = 0, blades = 10, hole = 0 }, places, count) {
+    const mesh = MESHES[hole ? TURF : kind % TURF];
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    buffer(new Float32Array(MESHES[kind][0].flat()));
-    buffer(new Uint8Array(MESHES[kind][1]), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
+    buffer(new Float32Array(mesh[0].flat()));
+    buffer(new Uint8Array(mesh[1]), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, places);
     for (const i of [1, 2]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16 - 16); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
-    return { kind, places, count, vao };
+    return { kind, gap, side, hole, places, count, vao, corners: kind % TURF ? mesh[1].length : mesh[1].length * blades / BLADES.length };
   }
-  const found = FIELDS.map(([, side], kind) => heap(kind, buffer(side * side * 32, gl.DYNAMIC_COPY), side * side)), feet = atTheFeet(), all = [...found, heap(WEEDS, buffer(feet), feet.length / 8)];
+  const found = fields(quality).map((field) => heap(field, buffer(field.side ** 2 * 32, gl.DYNAMIC_COPY), field.side ** 2)), feet = quality.fine > 1 ? atTheFeet() : [], all = [...found, ...(feet.length ? [heap({ kind: WEEDS }, buffer(feet), feet.length / 8)] : [])];
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
-  const heaps = () => { for (const { kind, vao, count } of all) { gl.uniform1i(show.at.uKind, kind); gl.bindVertexArray(vao); gl.drawElementsInstanced(gl.TRIANGLES, MESHES[kind][1].length, gl.UNSIGNED_BYTE, 0, count); } };
+  const heaps = () => { for (const { kind, gap, side, hole, vao, count, corners } of all) { gl.uniform1i(show.at.uKind, kind); gl.uniform3f(show.at.uField, gap, side, hole); gl.bindVertexArray(vao); gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_BYTE, 0, count); } };
   return { update() {}, draw() {
     search.use();
     gl.bindVertexArray(nothing);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, into);
     gl.enable(gl.RASTERIZER_DISCARD);
-    for (const { kind, places, count } of found) {
-      gl.uniform1i(search.at.uKind, kind); gl.uniform2f(search.at.uField, FIELDS[kind][0], FIELDS[kind][1]);
+    for (const { kind, gap, side, places, count } of found) {
+      gl.uniform1i(search.at.uKind, kind); gl.uniform2f(search.at.uField, gap, side);
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, places);
       gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, count); gl.endTransformFeedback();
     }
@@ -220,10 +243,12 @@ export function createLitter(gl, quality) {
 
     show.use();
     gl.disable(gl.CULL_FACE);
-    gl.uniform1f(show.at.uFlat, 1);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
-    heaps();
-    gl.disable(gl.BLEND);
+    if (quality.fine > 1) {
+      gl.uniform1f(show.at.uFlat, 1);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+      heaps();
+      gl.disable(gl.BLEND);
+    }
     gl.uniform1f(show.at.uFlat, 0);
     heaps();
     gl.enable(gl.CULL_FACE);

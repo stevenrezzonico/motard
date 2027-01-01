@@ -2,6 +2,7 @@
 import { createCamera } from './camera.js';
 import { poseCones } from './cones.js';
 import { createLines } from './lines.js';
+import { lawn } from './ground-look.js';
 import { createLitter } from './litter.js';
 import { createArt } from './livery.js';
 import { Vector3 } from './math.js';
@@ -48,7 +49,7 @@ export function createScene(canvas, cones, model) {
     }
     try {
       renderer = createRenderer(canvas, { ...parts, art: createArt() }, quality);
-      effects = [createLines, createSkids, createWetTracks, ...(quality.fine > 1 ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
+      effects = [createLines, createSkids, createWetTracks, ...(quality.fine > 1 || lawn(quality).length ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
       fullResolution();
       renderer.ready();
       jumped = true;

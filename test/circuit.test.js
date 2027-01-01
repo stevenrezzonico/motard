@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.motardMap = 'circuit';
+const { lawn } = await import('../src/ground-look.js'), { PROFILES } = await import('../src/quality.js');
 const { CHOSEN, MAP, TROUBLE, readMap, source } = await import('../src/map.js'), { createRider, line, long } = await import('./lap.js'), { createBike, stepBike } = await import('../src/physics.js'), { land, rise } = await import('../src/terrain.js'), { createLaps } = await import('../src/laps.js');
 
 test('its name is enough to play it, and its file is a map as well', () => {
@@ -27,4 +28,13 @@ for (const [name, pace, most, body] of [['careful', 0.6, 125, { sway: 0, weight:
     assert.ok(!bike.crashed, `${bike.crashed} at ${bike.pos.x.toFixed(0)}, ${bike.pos.z.toFixed(0)} after ${t.toFixed(1)} s`);
   }
   assert.ok(gone >= line.length - 3 && laps.last > 80 && laps.last < t, `${gone} of ${line.length} places in ${t} s, a lap of ${laps.last} s`); assert.equal(laps.cut, false); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
+});
+
+test('blades of grass stand round the camera from normal graphics on, thicker and farther with each profile, in two squares one in the other', () => {
+  const thick = ([gap, , blades]) => blades / gap ** 2, wide = ([gap, side]) => gap * side, [none, ...some] = ['fast', 'normal', 'high', 'ultra'].map((name) => lawn(PROFILES[name]));
+  assert.deepEqual(none, []);
+  some.forEach(([near, far], i) => {
+    assert.ok(wide(far) > 2 * wide(near) && thick(near) > 2 * thick(far), `${near}, ${far}`);
+    if (i) for (const k of [0, 1]) assert.ok(thick(some[i][k]) > thick(some[i - 1][k]) && wide(some[i][k]) > wide(some[i - 1][k]), `${some[i]}`);
+  });
 });

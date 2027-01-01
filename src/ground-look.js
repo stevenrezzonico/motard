@@ -4,6 +4,11 @@ import { DETAIL, strongest } from './look.js';
 import { COVERED, FAR, HILLY } from './terrain.js';
 import { CORE, LOT } from './world.js';
 
+/** The blades of grass round the camera, in two squares, a fine one close by and a coarse one round it, by quality.turf: metres between places, how many of them a side, blades at each. */
+const LAWNS = [[], [[0.2, 60, 10], [0.34, 84, 7]], [[0.18, 80, 10], [0.3, 120, 7]], [[0.165, 120, 10], [0.25, 180, 8]]];
+export const lawn = ({ turf }) => (COVERED ? LAWNS[turf] : []);
+/** How far from the camera the last of them stand, m. */
+const reach = (quality) => { const [, far] = lawn(quality); return far ? 0.92 * far[0] * far[1] : 0; };
 const float = (v) => v.toFixed(5), CRAZED = 1.3; // metres one tile of the cracks covers
 export const CRACKED = 8.3;
 const sharp = (at, layer, tile) => `textureGrad(uDetail, vec3((${at}) / ${float(tile)}, ${DETAIL[layer]}), dx / ${float(tile)}, dy / ${float(tile)})`; // with the pixel's true footprint
@@ -15,6 +20,14 @@ vec3 dice(vec2 at) { // three random numbers per cell
   q += dot(q, q.yxz + 33.33);
   return fract((q.xxy + q.yzz) * q.zyx);
 }`;
+/**
+ * The grass, for the ground and for the blades of litter.js, so that one goes over into the other. bumps(): of its tufts, a hand to a metre wide, two soft numbers mostly within -1 to 1.
+ * sward(): its colour, from green to straw. parched(): how dry it is. edge: metres to the nearest asphalt or dirt, less than 0 on the grass.
+ */
+export const SWARD_GLSL = `
+vec2 bumps(vec2 p, vec2 dx, vec2 dy) { return textureGrad(uDetail, vec3(p / 23.7, ${DETAIL.lot}), dx / 23.7, dy / 23.7).gb * 6. - 3.; }
+float parched(float broad, float fine, vec2 bump, float edge) { return clamp(.3 + .2 * broad - .12 * fine + .2 * bump.y + .45 * smoothstep(-1.4, 0., edge), 0., 1.); }
+vec3 sward(float dry) { return mix(mix(vec3(.096, .15, .036), vec3(.18, .215, .058), smoothstep(0., .55, dry)), vec3(.34, .285, .125), smoothstep(.5, 1., dry)); }`;
 /** The beginning of a function that has `vec3 world` and `float distance`: what is where on the lot. litter.js finds its places with it too. */
 export const START = `
   vec2 p = world.xz, away = abs(p);
@@ -26,16 +39,18 @@ export const START = `
   vec2 q = turned ? p.yx : p;
   float lane = ${COVERED ? '.5' : 'q.x / 3.7 + .37 + .008 * broad'}, run = floor(lane), tone = 1.06 + .1 * broad + .1 * fine;`; // where there is grass, the asphalt is a track of one pour
 
-/** Mixes grass and dirt in, as far as a place is made of them. px: metres of ground in a pixel. grass, soil: readings of their detail, tone and tilt. */
-const LAND = (rich) => `
+/** Mixes grass and dirt in, as far as a place is made of them. blades: metres round the camera in which blades stand on it. px: metres of ground in a pixel. grass, soil: readings of their detail, tone and tilt. */
+const LAND = (rich, blades = 0) => `
   vec2 edge = (textureLod(uDetail, vec3(p * ${float(0.5 / LOT)} + .5, ${DETAIL.cover}), max(0., distance * .012 - 1.)).rg - .5) * ${float(2 * FAR)};
   float px = min(length(dx) + length(dy), 4.), tuft = grass.r - .55, clod = soil.r - .6;
   float hard = smoothstep(-.06 - px, .06 + px, edge.x + .1 * tuft + .04 * fine - .02);
   if (hard < 1.) {
     // the asphalt ends in a strip of bare earth, and the grass comes and goes at the edge of the dirt
     float bared = max(edge.y + .5 * fine + .9 * tuft, min(edge.x, .1) + .34 + .22 * fine + .7 * tuft), brown = smoothstep(-.12 - px, .12 + px, bared);
-    float dry = clamp(.42 + .34 * broad - .2 * fine + .5 * smoothstep(-1.6, 0., max(edge.x, edge.y)), 0., 1.), blade = grass.r * (grass.r * (grass.r * .3053 + .6822) + .0125) * 1.5;
-    vec3 green = mix(vec3(.082, .142, .026), vec3(.27, .245, .075), dry * dry) * (.86 + .16 * broad + .1 * fine) * blade;
+    vec2 bump = bumps(p, dx, dy);
+    float blade = grass.r * (grass.r * (grass.r * .3053 + .6822) + .0125) * 1.5;
+    vec3 green = sward(parched(broad, fine, bump, max(edge.x, edge.y))) * max(1.08 + .08 * broad + .17 * bump.x, .5) * blade;${blades ? `
+    green *= mix(.66, 1., smoothstep(${float(blades * 0.25)}, ${float(blades * 0.85)}, distance)); // the blades of litter.js stand in their own shade` : ''}
     // ridden earth is pressed flat and darker; beside the line it lies loose and light
     float ridden = smoothstep(.12, .8, rubber), crumb = soil.r * (soil.r * (soil.r * .3053 + .6822) + .0125) * 1.75;
     vec3 brownish = mix(vec3(.315, .205, .118), vec3(.165, .102, .058), clamp(ridden * .85 + .16 * broad, 0., 1.)) * (.92 + .12 * fine) * crumb;
@@ -51,7 +66,7 @@ const LAND = (rich) => `
  * void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own): for ground surfaces only; paint: this is painted. mark: for the strips of marks.js, which know themselves how worn they are.
  * own: the normal of the mesh, without its detail. It runs inside a branch: read textures with textureLod or textureGrad.
  */
-export const GROUND_GLSL = (quality, mark) => quality.hdr ? `${DICE}
+export const GROUND_GLSL = (quality, mark) => quality.hdr ? `${DICE}${COVERED ? SWARD_GLSL : ''}
 void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
   // what one pixel covers on level ground, along the picture's two axes
   vec3 ray = (world - uEye.xyz) / distance;
@@ -127,8 +142,8 @@ ${mark ? HILLY ? '' : '  if (world.y > .05) return; // on a pad or a ramp' : `  
   dust = smoothstep(.05, .95, dust * (1.15 + .15 * fine - .15 * grain));
   albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);
   rough = mix(rough, .95, dust);${COVERED && !mark ? `
-  vec4 grass = .62 * ${sharp('p', 'grass', 3.1)} + .38 * ${turned('grass', 1.17)}, soil = .6 * ${sharp('p', 'dirt', 3.7)} + .4 * ${turned('dirt', 1.31)};${LAND(true)}` : ''}
-}` : `
+  vec4 grass = .62 * ${sharp('p', 'grass', 3.1)} + .38 * ${turned('grass', 1.17)}, soil = .6 * ${sharp('p', 'dirt', 3.7)} + .4 * ${turned('dirt', 1.31)};${LAND(true, reach(quality))}` : ''}
+}` : `${COVERED ? SWARD_GLSL : ''}
 void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
   albedo *= (paint ? ${mark ? '1.' : '.8'} : tone + .2 * fract(run * .618) - .1) * (1. - .58 * rubber);
   albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);${COVERED && !mark ? `
