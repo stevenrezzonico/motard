@@ -115,7 +115,7 @@ test('the marks on the ground are old, and cheap', () => {
 });
 
 test('the whole world stays within the budget of each profile', () => {
-  for (const [name, most, casting] of [['fast', 170000, 90000], ['ultra', 511000, 225000]]) {
+  for (const [name, most, casting] of [['fast', 170000, 90000], ['ultra', 512000, 225000]]) {
     const { triangles } = read(addPlayground, PROFILES[name]), casters = triangles.filter((t) => t.casts).length;
     assert.ok(triangles.length < most && casters < casting, `${name}: ${triangles.length} triangles, ${casters} casting`);
     assert.ok(triangles.every((t) => t.points.every((p) => p.every(Number.isFinite))));

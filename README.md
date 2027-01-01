@@ -12,7 +12,7 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Front brake | LT | S |
 | Rear brake | LB | Space |
 | Steer | Left stick | A D |
-| Rider's body (in the air: fold up or open, whip) | Right stick | ↑ ↓ ← → |
+| Rider's body (in the air: flip, whip) | Right stick | ↑ ↓ ← → |
 | Clutch pop | A or RB, release | Left Shift |
 | Walk backwards | At a standstill: let go of LT, pull it again | S |
 | Reset (twice: back to the start) | B | R |
@@ -29,9 +29,9 @@ A wheelie turns the way it leans, a wide bend at speed. The faster the rear whee
 
 Half a turn on the front wheel takes speed: come in at 30 km/h or more, lift the rear with the front brake and the body forward, and let the bike slow down to about 20 km/h. Then steer fully and lean the body a little into the turn. The brake keeps the tail up and swings it round; the body to the side holds the lean, and nobody else does that for you. Set the rear wheel down before the bike has stopped. For the 360 give full gas with the body back as it lands, and carry on round in a wheelie. Begun at walking pace it hardly turns. Begun much faster, the rear comes down crossways and throws you off.
 
-A flip starts on the ramp, not in the air. Ride up on the gas with the body forward and throw it back just before the lip: the later and harder, the faster the bike turns, and too early gives nothing. A wheelie up the ramp helps. In the air the body only changes the pace: back folds the rider up and the flip goes faster, forward opens them up and it goes slower. The rear brake slows it a little too. For a frontflip throw the body forward at the lip and pull both brakes in the air. One flip is a matter of practice. Two take a hard throw exactly on time, at 50 km/h with a bit over half gas on the freestyle ramp, and the body kept back until the ground comes.
+A flip starts on the ramp. Ride up on the gas with the body forward, throw it back before the lip, and keep it back: that turns the bike fastest. Let go when it is most of the way round and it turns slowly enough to land; push the body against the flip to stop it, but it never turns back. For a frontflip do the same the other way round, body back and then forward, and hold it a little longer. A wheelie up the ramp helps a backflip. Without the throw the body still turns the bike in the air, half as fast, which is enough for a flip off the big ramps only; half the stick is for small corrections. A body held back or forward since before the ramp turns nothing until you let go. One flip is a matter of practice. Two take a throw on time, at 55 km/h with a bit over half gas on the freestyle ramp, and the body kept back until the ground comes.
 
-Flat ground takes a drop of about 5 m, or 30 m off a kicker; what the suspension cannot stop goes into the rider's legs, and on the front wheel alone into the arms, which hold less. Longer jumps need a ramp to come down on. A crooked landing is a question of speed: slow ones only shake you, fast ones throw you off.
+Flat ground takes a drop of about 6.5 m, or 34 m off a kicker; what the suspension cannot stop goes into the rider's legs, and on the front wheel alone into the arms, which hold less. Longer jumps need a ramp to come down on. A crooked landing is a question of speed: slow ones only shake you, fast ones throw you off.
 
 ## Your own bike and rider
 
@@ -72,7 +72,7 @@ You start in the middle, with the first ramps, the slalom and a skid pad. To the
 - **Ahead, left:** a container yard to ride through.
 - **Behind you:** a 150 m wheelie strip with distance marks, and a box to end a stoppie in. Beside it, for the way back, a slope to learn stoppies on: up at 35 to 45 km/h, over the round top, then front brake with the body forward. On the 30 m down, marked every 5 m, a stoppie holds about twice as long as on the flat; after three seconds keep the balance to the sides with your body, too.
 - **Far behind you:** the big air, ridden from right to left. Over the hill, off the kicker, across a gap of 16 m and up a tall quarter-pipe. It takes about 50 km/h at the kicker; slower falls short.
-- **Far right, on the edge of the lot:** the freestyle ramp for flips, steep, with a steep way down behind it. Come in at 55 to 60 km/h on half gas, the way you face at the start.
+- **Far right, on the edge of the lot:** the freestyle ramp for flips, steep, with a long way down behind it. Come in at 45 to 65 km/h on half gas, the way you face at the start.
 - **Right, behind the logs:** a half-pipe, two ramps of 3 m that face each other.
 
 Puddles are slippery: a little more than half the grip, less still at speed, and a locked front wheel is gone at once. A gentle turn with some gas or brake holds there, a steep lean does not. The tyres stay wet for a moment after them, and leave wet tracks that dry in the sun. A fallen bike and its rider splash into them, slide on the wet ground, are slowed by deep water, and leave a wet trail as well. Wheels, bike and rider all set rings going on the water. A tyre smokes only once it is hot: a burnout takes more than a second to begin, and water puts it out.

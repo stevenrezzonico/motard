@@ -36,7 +36,7 @@
     { "type": "ramp", "name": "landing", "shape": [{ "to": [7, 1.5] }, { "flat": 16 }], "at": [-134, -57], "yaw": 180, "width": 7, "marks": "landing", "look": {  } },
     { "type": "ramp", "name": "tabletop", "shape": [{ "bend": 13, "angle": 32 }, { "flat": 11 }, { "down": 8 }], "at": [-134, -14], "width": 7, "look": { "deck": "film", "wheels": true, "number": "7" } },
     { "type": "ramp", "name": "kicker", "shape": [{ "bend": 9, "angle": 48 }], "at": [-149, -98], "width": 5, "look": { "deck": "film", "wheels": true, "number": "10" }, "note": "at the west edge, the freestyle ramp for flips, with a steep way down behind it" },
-    { "type": "ramp", "name": "landing", "shape": [{ "bend": 18, "angle": 36 }, { "straight": 3 }, { "flat": 3 }], "at": [-149, -59], "yaw": 180, "width": 9, "marks": "landing", "look": { "deck": "film", "body": "boards", "boards": ["#17181a", "#f0b41c"] } },
+    { "type": "ramp", "name": "landing", "shape": [{ "bend": 30, "angle": 32 }, { "to": [2, 5.53] }, { "to": [2, 6.22] }, { "to": [2, 6.65] }, { "to": [2, 6.82] }, { "flat": 1.5 }], "at": [-149, -49.4], "yaw": 180, "width": 9, "marks": "landing", "look": { "deck": "film", "body": "boards", "boards": ["#17181a", "#f0b41c"] } },
     { "type": "ramp", "name": "funbox", "shape": "funbox", "at": [-104, 91], "width": 8, "note": "north-west, the plaza: a funbox to ride from all four sides, two quarter-pipes and two narrow pads" },
     { "type": "ramp", "name": "funbox", "shape": "funbox", "at": [-113, 100], "yaw": 90, "width": 8 },
     { "type": "ramp", "name": "quarterpipe", "shape": "quarterpipe", "at": [-104, 128], "width": 16, "look": { "ruler": true } },

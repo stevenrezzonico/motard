@@ -89,16 +89,16 @@ export const TUNING = {
   swingCarry: 1.8, // s a wheelie goes on round after half a turn on the front wheel, instead of circling as it leans
   stoppieSteer: 5, barRate: 3.5, hipFlick: 0.5, // on the front wheel: the sideways push of the tire at full stick, m/s², how fast the bars lay it into a new direction, 1/s, which leaves little of it at walking pace, and the turn a full throw of the body gives, rad/s
   pushDown: 5, // past the balance point with the throttle shut, rad/s²
-  lipPull: 4.2, lipPush: 1.8, pullTime: 0.18, // the same on a ramp, thrown back and thrown forward, rad/s, and s in which two thirds of that are gone again: only a throw just before the lip turns the bike in the air
+  lipPull: 4.6, lipPush: 3, pullTime: 0.35, // the same on a ramp, thrown back and thrown forward, rad/s, and s in which two thirds of that are gone again: a throw long before the lip does not turn the bike in the air
   lipLegs: 0.35, // share of the kick of a ramp under the rear wheel alone that the rider's legs let through under them
-  fastest: 3.6, // the fastest a throw of the body turns the bike, rad/s: arms are no quicker
+  fastest: 1.9, // the fastest such a throw alone turns the bike, rad/s, so with the body in the middle
   airLean: 0.3, // in the air the body only turns the bike against itself: how far at full stick, rad. It comes back with the stick
-  tuck: 0.3, stretch: 0.35, // stick with the spin, the rider folds up and it goes faster, stick against it, they open up and it goes slower: by how much of the inertia
+  airBack: 2.9, airFront: 1.7, tuck: 0.3, airFrom: 0.1, airFull: 0.35, // held all the way back or forward in the air it makes the bike turn that much faster that way, rad/s, and by that share of the spin it has from the ramp; s after take-off between which that comes in
   rearReel: 0.036, frontReel: 0.025, // spin of the bike for each m/s that a wheel gains or loses in the air, rad/s: gas lifts the nose, both brakes drop it
   airHold: 6, // how firmly the rider steadies the bike in the air, 1/s
   airTrim: 0.7, // hands off, or with the body on the side that helps, the rider keeps the nose on the flight path with so much spin at most, rad/s
   landAhead: 0.2, noseMost: 1.2, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back
-  legs: 7.5, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
+  legs: 9, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
   crooked: 7, twitch: 0.6, // the hardest crooked landing the rider can hold, m/s across the bike, and how much one less hard throws it over, rad/s per m/s
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
@@ -679,9 +679,9 @@ function air(bike, T, riderMove, dt) {
   const { quat, vel, sim, wheels: { front, rear } } = bike;
   bike.grounded = bike.wheelie = bike.stoppie = bike.scrape = sim.heaved = false;
   sim.wound = sim.heave = 0;
-  if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes, `spin` what it left the ground with, nose up > 0, with the rider in the middle: from here on only the wheels change that
+  if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes, `spin` what it left the ground with, nose up > 0, with the rider in the middle: from here on only the wheels change that. `held`: how far the body was held on the ramp without a throw, which turns nothing in the air until it is let go
     const ref = quat.clone();
-    bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0, spin: 0, trim: 0 };
+    bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0, spin: 0, trim: 0, held: bike.rider * (1 - smoothstep(abs(sim.pull), 0.5, 1.5)) };
     const rate = -bike.air.w.x, thrown = clamp(rate + sim.pull, -T.fastest, T.fastest); bike.air.spin = sim.pull > 0 ? max(rate, thrown) : min(rate, thrown); sim.pull = 0;
   }
   const a = bike.air;
@@ -693,11 +693,13 @@ function air(bike, T, riderMove, dt) {
   const path = clamp(0.6 * atan2(vel.y, max(flat, 3)), -0.45, 0.45);
   // Small errors only, hands off or with the body where the nose has to go: what a rider holds with it and a touch of gas or brake.
   const level = upright && abs(a.turned) < FLIPPED ? clamp(T.airSettle * (path - asin(clamp(F.y, -1, 1))) - a.spin, -T.airTrim, T.airTrim) : 0, helps = level * bike.rider < 0 ? 1 : 1 - min(1, abs(bike.rider) * 3);
-  const folded = -bike.rider * sign(a.spin) * smoothstep(abs(a.spin), 0.8, 1.6); // > 0: the stick goes with the flip
+  a.held = a.held < 0 ? clamp(bike.rider, a.held, 0) : clamp(bike.rider, 0, a.held);
+  const body = bike.rider - a.held, push = ((body < 0 ? T.airBack : T.airFront) + T.tuck * abs(a.spin)) * body * abs(body) * smoothstep(bike.airTime, T.airFrom, T.airFull); // half the stick is for small corrections
   const twist = upright && flat > 3 && vel.x * F.x + vel.z * F.z > 0 ? atan2(vel.z * F.x - vel.x * F.z, vel.x * F.x + vel.z * F.z) : 0;
   const ease = min(1, T.airHold * control * dt);
   a.trim += (level * helps - a.trim) * ease;
-  a.w.x = -(a.spin + a.trim) / (1 - folded * (folded > 0 ? T.tuck : T.stretch)) + T.airLean * riderMove / dt; // local +X points left, so nose up is negative
+  const spin = a.spin + a.trim - push;
+  a.w.x = (abs(a.turned) > FLIPPED && spin * a.turned < 0 ? 0 : -spin) + T.airLean * riderMove / dt; // local +X points left, so nose up is negative. The body can stop a flip, but not turn it round
   if (upright) a.w.y += (-T.airSettle * twist - a.w.y) * ease; // else, on its side off a wall, it goes on turning as it left the ground
   a.w.z += ((upright ? T.airSettle * asin(clamp(rightY, -1, 1)) : 0) - a.w.z) * ease;
   a.turned -= a.w.x * dt;
