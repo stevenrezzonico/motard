@@ -305,6 +305,9 @@ test('the rear brake in a turn slides the bike to a steady angle, and only leane
   assert.ok(little.most > 10 && more.most > little.most + 8 && full.most > more.most + 2 && full.most < 75, `${little.most}, ${more.most}, ${full.most} degrees`);
   assert.equal(skid(1, 22).end, 'lowside');
   assert.ok(skid(0.7, 13, 0.7).most < more.most - 10, 'the body in the turn holds it back');
+  for (const side of [1, -1]) for (const kmh of [40, 50, 70, 90]) assert.equal(skid(side, kmh / 3.6, side).end, 'lowside', `hanging in at full stick it goes down, at ${kmh} km/h`);
+  const tapped = ride(4, (b, t) => { b.pos.set(0, b.pos.y, -30); return { steer: 1, sway: 1, throttle: t > 1 && t < 1.3 ? 0 : Math.max(0, Math.min(1, 0.12 + (12 - b.speed) / 2)), rearBrake: t > 1 && t < 1.15 ? 0.45 : 0 }; }, { speed: 12 });
+  assert.equal(tapped.bike.crashed, null, 'a short tap does no harm');
 });
 
 test('a bike that falls while sliding sideways flips over its tires, one that folds its front slides on flat', () => {
@@ -361,9 +364,9 @@ test('at full stick the body to one side tips the bike over that way: further in
 
 test('into a corner sideways: the front brake half let go, the rear one held, and out on the gas; thrown across with the body the bike changes sides in half a second', () => {
   const enter = (kmh, front, steer, sway) => { let out = 0, wide = 0; const { bike } = ride(5, (b, t) => { b.pos.set(0, b.pos.y, -30); if (out || b.speed < 9) out += DT; return out ? { throttle: Math.min(0.55, out), steer: Math.max(0, steer * (1 - out / 1.4)), sway: out < 0.8 ? sway : 0 } : t < 0.3 ? { frontBrake: front } : { frontBrake: front / 2, rearBrake: 1, steer, sway }; }, { speed: kmh / 3.6, each: (b) => { wide = Math.max(wide, b.slide * 57.3); } }); return bike.crashed ?? wide; };
-  for (const kmh of [70, 85, 105]) for (const [steer, sway, least, most] of [[0.5, 0, 25, 40], [0.75, 0, 30, 45], [0.75, 0.5, 15, 30], [1, 1, 12, 35]]) { const wide = enter(kmh, 0.5, steer, sway); assert.ok(wide > least && wide < most, `${kmh} km/h, stick ${steer}, body ${sway}: ${wide}`); }
+  for (const kmh of [70, 85, 105]) for (const [steer, sway, least, most] of [[0.5, 0, 25, 40], [0.75, 0, 30, 45], [0.75, 0.5, 15, 30]]) { const wide = enter(kmh, 0.5, steer, sway); assert.ok(wide > least && wide < most, `${kmh} km/h, stick ${steer}, body ${sway}: ${wide}`); }
   assert.ok(enter(55, 0, 0.75, 0) > 25, 'slow, the rear brake alone');
-  assert.equal(typeof enter(105, 0.5, 1, 0), 'string', 'at full stick and speed the body has to be inside');
+  for (const sway of [0, 1]) assert.equal(typeof enter(105, 0.5, 1, sway), 'string', 'not at full stick and speed');
   for (const kmh of [30, 60]) { let from = 0, took = 0; ride(4, (b, t) => { b.pos.set(0, b.pos.y, -30); const side = t < 2 ? 1 : -1; return { steer: side, sway: 0.8 * side, throttle: Math.max(0, Math.min(0.6, 0.15 + 0.35 * (kmh / 3.6 - b.speed))) }; }, { speed: kmh / 3.6, each: (b, t) => { if (!from && t > 2 && b.lean < 0.78) from = t; if (!took && b.lean < -0.78) took = t - from; } }); assert.ok(took > 0.3 && took < 0.6, `${kmh} km/h: ${took} s`); }
 });
 

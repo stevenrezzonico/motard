@@ -28,7 +28,7 @@ export const TUNING = {
   waterDrag: 0.0015, // each wheel ploughs through it: m/s² per (m/s)²
   dryTime: 0.9, dryWay: 9, // s and m in which a tire loses two thirds of its wetness on dry ground
   wetSlide: 0.6, plough: 0.05, dripTime: 1.5, // a wreck or its rider in a puddle: the share of the friction that is left, how hard deep water holds back what slides through it, 1/m, and s in which two thirds of it run off
-  soilGrip: 0.74, turfGrip: 0.6, soilSoft: 0.5, soilEven: 0.75, // share of the grip there is on dirt and on grass, by how much slower a tire lets go there, and how much of the grip that a sliding rear loses on asphalt it keeps there: earth gives way little by little
+  soilGrip: 0.74, turfGrip: 0.6, soilSoft: 0.5, soilTuck: 3, soilEven: 0.75, // share of the grip there is on dirt and on grass, by how much slower a tire lets go there, how fast the front goes away all the same when it is leaned further than dirt holds, 1/s, and how much of the grip that a sliding rear loses on asphalt it keeps there: earth gives way little by little
   soilDrag: 0.5, turfDrag: 1.1, soilRough: 0.012, // how much both hold a rolling bike back, m/s², and how high dirt is uneven, m
   mudSlip: 0.08, cleanWay: 13, // grip that dirt on a tire costs on the asphalt after it, and m in which a tire loses two thirds of it
   slideGrip: 0.9, // grip left in a straight skid; leaned over it is `leanSlideGrip`
@@ -46,7 +46,7 @@ export const TUNING = {
   bodyCatch: 1.3, // the body into the turn pulls a sliding rear back in, 1/s
   gasFrom: 0.275, gasSlide: 2, gasRate: 0.8, gasCatch: 2.5, gasGrip: 1.5, // hanging fully into a turn at full lean, the throttle sets the slide: where it starts, slide per throttle beyond that (past 1 the bike goes down), how fast it steps out and comes back, 1/s, and the rear's sideways grip lost per rad still missing
   hangIn: 0.21, hangGas: 0.12, bodySteer: 0.3, // grip gained with the body into the corner, how much of it is left for gas and brakes, and how much tighter it makes a slow turn, or wider with the body outside
-  skidRate: 1.8, // how fast a rear locked by the brake steps out in a turn, 1/s: it settles at an angle, unless the bike is leaned far over at speed
+  skidRate: 1.8, skidFrom: 0.86, skidFull: 0.95, // how fast a rear locked by the brake steps out in a turn, 1/s: it settles at an angle, unless stick and body lean the bike this far over, rad
   slideHold: 0.35, // a sliding rear grips this much less, so less throttle holds a drift than starts it
   scrub: 0.6, // share of the rear tire's sideways drag that slows a slide
   driftAngle: 0.92, // slide angle with the rear fully loose, rad
@@ -410,7 +410,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
   const backwards = v < 0 && abs(side) < -v;
   const slide = flat < 1.5 ? 0 : backwards ? atan2(side, -v) : atan2(-side, v); // > 0: the nose points right of the travel direction
   bike.slide = slide;
-  const tipped = clamp(bike.lean / 0.3, -1, 1), into = bike.sway * (tipped + (1 - abs(tipped)) * clamp(slide / 0.3, -1, 1)), hang = 1 + max(0, into) * T.hangIn; // the rider's body into the corner, or outside it; hardly leaned, the slide tells which way it goes
+  const tipped = clamp(bike.lean / 0.3, -1, 1), into = bike.sway * (tipped + (1 - abs(tipped)) * clamp(slide / 0.3, -1, 1)), hang = 1 + max(0, into) * T.hangIn * (1 - front.soil); // the rider's body into the corner, or outside it; hardly leaned, the slide tells which way it goes
   const tips = T.bodyLean * bike.sway * abs(inp.steer) * min(1, speed / 4); // on both wheels the body pulls the bike over, or up, while the hands hold the bars turned
   let wanted = (1 - fast) * v * curvature * (1 + T.bodySteer * into) + (backwards ? -1 : 1) * (fast * down * tan(clamp(bike.lean, -1.1, 1.1)) - fast * slope) / max(speed, 3);
   const aside = clamp(bike.lean / (0.35 * (1 - T.driftStand * bike.loose)), -1, 1); // which way the drift goes; stick centred, it straightens
@@ -421,7 +421,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
   // ---- tires ----
   // Each tire gives as much grip as it carries weight, lengthways and sideways together. In balance the push of the road goes through the centre of
   // mass, so the lean alone says which share of it the corner takes, on both tires alike.
-  const rubber = T.grip * max(1, hang), spare = T.grip * (1 + max(0, into) * T.hangGas), risky = smoothstep(leaned, 0.2, 0.6); // spare: the grip that counts for the gas and the rear brake; risky: how readily a tire lets go at this lean
+  const rubber = T.grip * max(1, hang), spare = T.grip * (1 + max(0, into) * T.hangGas * (1 - rear.soil)), risky = smoothstep(leaned, 0.2, 0.6); // spare: the grip that counts for the gas and the rear brake; risky: how readily a tire lets go at this lean
   const corner = min(1, tan(min(leaned - max(0, tips * sign(bike.lean)), 1.2)) / spare); // what the body inside tips the bike further costs no grip
   const slideGrip = T.slideGrip + (T.leanSlideGrip - T.slideGrip) * risky, falls = 1 - T.soilEven * (rear.soil + rear.turf); // falls: how much of what a sliding rear loses on asphalt it loses here
   const share = (s, lost = 1) => (s > 1 ? (1 + (slideGrip - 1) * lost * min(1, (s - 1) * 2)) / s : 1);
@@ -458,10 +458,13 @@ function ground(bike, T, riderMove, bodyMove, dt) {
     if (front.grounded) donut = held * clamp(sx - 1, 0, 1) * (1 - smoothstep(flat, 4, 7)); // brake off, the slide drives out instead
     // Once it slides it keeps stepping out, until less throttle or brake, or the rider's body into the turn, brings it back.
     const sliding = smoothstep(over, T.looseFrom, T.looseFull) * risk;
-    const skid = 0.35 + 0.35 * smoothstep(asked, 0.25, 0.65) + 0.6 * smoothstep(asked, 0.7, 0.85) * smoothstep(flat, 12, 17) - 0.4 * into; // where a locked rear settles: beyond 1 it goes down
+    // How far stick and body lean it at this speed, however far round it is by now. Hanging in at full stick, on dirt or fast, nothing catches a rear locked by the brake.
+    const laid = inp.rear > 0.3 ? atan(flat * flat * abs(inp.steer) / hypot(1 / tight, flat * flat / (down * tan(T.maxLean))) / down) + max(0, tips * sign(bike.lean)) + 0.1 * rear.soil : 0;
+    const gone = laid && max(smoothstep(laid, T.skidFrom, T.skidFull) * smoothstep(flat, 4, 7.5), smoothstep(asked, 0.7, 0.85) * smoothstep(flat, 12, 17));
+    const skid = 0.35 + 0.35 * smoothstep(asked, 0.25, 0.65) + 0.6 * gone - 0.4 * into * (1 - gone); // where it settles: beyond 1 it goes down
     if (locked) settles = skid; else settles += (power - settles) * hung;
-    const grows = locked ? T.skidRate * clamp(2 * (skid - bike.loose), 0, 1) : T.looseRate / wetRear * (1 - 0.5 * donut) * (1 - T.soilSoft * (rear.soil + rear.turf));
-    const free = grows * sliding - (T.looseCatch + (T.spinCatch - T.looseCatch) * sliding) * bike.loose - T.bodyCatch * max(0, into);
+    const grows = locked ? T.skidRate * (1 + 0.2 * gone) * clamp(2 * (skid - bike.loose), 0, 1) : T.looseRate / wetRear * (1 - 0.5 * donut) * (1 - T.soilSoft * (rear.soil + rear.turf));
+    const free = grows * sliding - (T.looseCatch + (T.spinCatch - T.looseCatch) * sliding) * bike.loose - T.bodyCatch * max(0, into) * (1 - gone);
     bike.loose += (free + ((power > bike.loose ? T.gasRate : T.gasCatch) * (power - bike.loose) - free) * hung) * dt;
     bike.loose = max(0, bike.loose);
     if (bike.loose > 1 && leaned > 0.2) return crash(bike, 'lowside');
@@ -499,7 +502,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
     const asks = min(corner, abs(v * v * curvature + slope) / down / rubber), load = hypot(sx, asks / wetFront), over = max(0, load - 1);
     front.slip = clamp(over, 0, 1); front.near = smoothstep(load, 0.8, 1);
     // On water a locked front goes away even upright.
-    bike.tuck += (over ? T.tuckRate * (1 - T.soilSoft * (front.soil + front.turf)) * min(over, 1) * max(risky, 1 - wetFront) : -T.tuckCatch * bike.tuck) * dt;
+    bike.tuck += (over ? (T.tuckRate * (1 - T.soilSoft * (front.soil + front.turf)) * min(over, 1) + T.soilTuck * front.soil * max(0, asks / wetFront - 1)) * max(risky, 1 - wetFront) : -T.tuckCatch * bike.tuck) * dt;
     rates.lean += sign(bike.lean) * 25 * bike.tuck * dt; // the bike folds under
     if (bike.tuck > 1) { if (leaned > foot) return crash(bike, 'lowside'); bike.tuck = 0; dab(bike, T); }
   } else {

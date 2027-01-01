@@ -63,6 +63,13 @@ test('no blade of grass stands on a kerb: the picture of the ground has earth th
   }
 });
 
+test('on dirt the bike does not hold at full lean, wherever the body is: the front slides away; at three quarters, or sliding on the gas, it does', () => {
+  const spot = line.find((p) => p.dirt && [-2, 0, 2].every((d) => cover(p.x + d, p.z + d).soil === 1) && Math.abs(rise(p.x, p.z)) < 0.05 && Math.hypot(land.x, land.z) < 0.01);
+  const fell = (steer, sway, gas) => { const bike = createBike({ ...spot, yaw: 0 }); let t = 0; bike.vel.z = bike.speed = bike.sim.wheelSpeed = 13; bike.gear = 3; for (; t < 5 && !bike.crashed; t += 1 / 60) { bike.pos.x = spot.x; bike.pos.z = spot.z; stepBike(bike, { steer, sway, throttle: gas ?? Math.max(0, Math.min(1, 0.12 + (13 - bike.speed) / 2)) }, 1 / 60); } return bike.crashed && t; };
+  for (const sway of [0, 0.5, 1]) { const t = fell(-1, -sway); assert.ok(t > 1 && t < 3, `body ${sway}: ${t}`); assert.equal(fell(-0.75, -sway), null); }
+  assert.equal(fell(1, 1, 0.6), null);
+});
+
 test('a kerb holds a tyre as the asphalt does, and the grass begins behind it', () => {
   for (const { ends: [[ax, az], [bx, bz]] } of TRACKS.flatMap(kerbs)) {
     const long = Math.hypot(bx - ax, bz - az), loose = (aside) => { const { soil, turf } = cover((ax + bx) / 2 - (bz - az) / long * aside, (az + bz) / 2 + (bx - ax) / long * aside); return soil + turf; };
