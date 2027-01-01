@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { clock, createLaps, gapText } from '../src/laps.js';
 import { readMap } from '../src/map.js';
+import game from '../package.json' with { type: 'json' };
 
 const { PI, cos, sin, abs } = Math, R = 100, stored = {};
 globalThis.localStorage = { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; } };
@@ -24,6 +25,9 @@ test('a lap takes as long as it takes, however fast the pictures come, and the b
     const first = laps.last; ride(laps, 5, 361, { dt, r: 98 }); assert.ok(laps.last < first && laps.best === laps.last && laps.gap < 0); near(laps.gap, -LAP * 0.02, 0.05);
     ride(laps, 1, 361, { dt, r: 102 }); assert.ok(laps.gap > 0 && laps.best < laps.last);
     assert.equal(createLaps(round()).best, laps.best, 'after the page was loaded again');
+    const now = stored['motard-laps'], { version, ...old } = JSON.parse(now);
+    for (const other of [{ ...old, version: '1.0.0' }, old]) { stored['motard-laps'] = JSON.stringify(other); assert.equal(createLaps(round()).best, null, 'not from another version of the game'); }
+    const again = createLaps(round()); ride(again, -5, 365, { dt, r: 103 }); assert.equal(createLaps(round()).best, again.best, 'the first lap of a new version is its best, slower or not'); stored['motard-laps'] = now;
     assert.equal(createLaps(round({ objects: round().objects.map(({ type }) => (type === 'grid' ? { type, at: [90, 0] } : { type, points: [[90, 0], [0, 90], [-90, 0], [0, -90]] })) })).best, null, 'not on another track');
   }
 });
@@ -64,7 +68,7 @@ test('a grid that looks the other way is ridden the other way', () => {
 test('the playground has laps on its small track, a map without a track has none', () => {
   const laps = createLaps(readMap(JSON.parse(readFileSync(new URL('../maps/lot.json', import.meta.url), 'utf8')))); assert.ok(laps && !laps.home);
   assert.equal(createLaps(round({ objects: [{ type: 'grid', at: [0, 0] }] })), null);
-  for (const bad of ['{', '[]', '{"Round 627.8": "x"}', 'null']) { stored['motard-laps'] = bad; assert.equal(createLaps(round()).best, null); }
+  for (const bad of ['{', '[]', JSON.stringify({ version: game.version, 'Round 627.8': 'x' }), 'null']) { stored['motard-laps'] = bad; assert.equal(createLaps(round()).best, null); }
 });
 
 test('times as a clock shows them', () => {

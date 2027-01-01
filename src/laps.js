@@ -1,4 +1,6 @@
 // Lap times. The clock starts at the line of a grid that lies on a track and goes on until that line comes again. A lap over the jumps counts; one that leaves out a jump or another part of the track does not.
+import game from '../package.json' with { type: 'json' };
+
 const STORE = 'motard-laps';
 const SIDE = 1, SPARE = 5, LEFT = 15, SHOW = 3; // m beside the track that are still on it; m a way beside the track may be shorter than the track; s off the track until the clock goes away; s a message stays
 const { abs, hypot } = Math;
@@ -23,9 +25,9 @@ function course({ objects }) {
   return null;
 }
 
-// A browser may refuse to store anything: the best lap then lasts until the page closes.
-function kept() { try { return JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { return {}; } }
-function keep(name, best) { try { localStorage.setItem(STORE, JSON.stringify({ ...kept(), [name]: best })); } catch {} }
+// Every version rides a little differently, so each starts without best laps. A browser may refuse to store anything: the best lap then lasts until the page closes.
+function kept() { try { const all = JSON.parse(localStorage.getItem(STORE)); return all.version === game.version ? all : {}; } catch { return {}; } }
+function keep(name, best) { try { localStorage.setItem(STORE, JSON.stringify({ ...kept(), version: game.version, [name]: best })); } catch {} }
 
 /** The clock of a map, or null where there is no lap to ride. Times are in seconds, null until there is one; home: the ride starts on the track. */
 export function createLaps(map) {
