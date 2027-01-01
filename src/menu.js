@@ -11,7 +11,7 @@ const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the 
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. */
 export function createMenu(settings, change, studio, show) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe')], shows = ['', '', 'bike', 'rider'], name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), volume = $('volume'), graphics = $('graphics'), map = $('map'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe')], shows = ['', '', 'bike', 'rider'], name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), map = $('map'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
   let held = '', wait = 0;
 
   const editors = Object.entries({ garage: BIKE, wardrobe: RIDER }).map(([id, groups]) => createGarage(id, groups, box, PALETTE, studio, () => settings, (chosen) => apply({ ...settings, ...chosen })));
@@ -27,7 +27,7 @@ export function createMenu(settings, change, studio, show) {
   }
   function back() { const door = doors[shown()]; if (door) { open(pages[0]); door.focus(); } else box.close(); }
   function fill() {
-    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; rumble.checked = settings.rumble; volume.value = settings.volume; graphics.value = settings.graphics;
+    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; rumble.checked = settings.rumble; volume.value = settings.volume; graphics.value = settings.graphics; values.checked = settings.values;
     for (const { fill } of editors) fill();
   }
   function apply(next) { settings = next; change(settings); }
@@ -56,6 +56,7 @@ export function createMenu(settings, change, studio, show) {
   rumble.addEventListener('change', () => apply({ ...settings, rumble: rumble.checked }));
   volume.addEventListener('input', louder);
   graphics.addEventListener('change', () => apply({ ...settings, graphics: graphics.value }));
+  values.addEventListener('change', () => apply({ ...settings, values: values.checked }));
   const file = $('mapFile'), tell = (why) => { $('mapNote').textContent = why || (TROUBLE === null ? 'Another map starts the game again.' : `Your map could not be used: ${TROUBLE}`); };
   file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]).then(tell); file.value = ''; }); // emptied, or the same file could not be chosen again once it is mended
   $('loadMap').addEventListener('click', () => file.click());

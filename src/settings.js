@@ -1,4 +1,4 @@
-// What the player may choose: colours, race number and name, one camera habit, the controller's vibration, the volume and the graphics. Kept in the browser, and put on the bike and the rider through LIVERY.
+// What the player may choose: colours, race number and name, one camera habit, the controller's vibration, the volume, the graphics and whether the values are on the screen. Kept in the browser, and put on the bike and the rider through LIVERY.
 import { LIVERY, PARTS, SHAPES } from './livery.js';
 import { PROFILES } from './quality.js';
 
@@ -11,10 +11,10 @@ const PIECES = Object.assign({}, ...Object.values(SHAPES));
 
 export const cleanName = (text) => String(text).normalize('NFD').toUpperCase().replace(/[^A-Z0-9 -]/g, '').slice(0, 12);
 export const cleanNumber = (text) => String(text).replace(/\D/g, '').slice(0, 3);
-/** Anything in, valid settings out: { name, number, swing, rumble, volume, graphics, colors: { tank: 0xrrggbb, ... }, shapes: { frontWheel: 'five', ... } }, only the colours and shapes that were chosen: colours by the name of a part, shapes by the piece of livery.js SHAPES. swing: the camera goes to the side in wheelies and stoppies. volume: 0 to 100. graphics: 'auto' or a profile of quality.js. */
+/** Anything in, valid settings out: { name, number, swing, rumble, volume, graphics, values, colors: { tank: 0xrrggbb, ... }, shapes: { frontWheel: 'five', ... } }, only the colours and shapes that were chosen: colours by the name of a part, shapes by the piece of livery.js SHAPES. swing: the camera goes to the side in wheelies and stoppies. volume: 0 to 100. graphics: 'auto' or a profile of quality.js. values: inputs and state of the bike on the screen. */
 export function clean(raw) {
   const { name = FIRST.name, number = FIRST.number } = raw ?? {}, colors = Object.entries(raw?.colors ?? {}).filter(([, c]) => Number.isInteger(c) && c >= 0 && c <= 0xffffff);
-  return { name: cleanName(name), number: cleanNumber(number), swing: raw?.swing !== false, rumble: raw?.rumble !== false, volume: Number.isInteger(raw?.volume) && raw.volume >= 0 && raw.volume <= 100 ? raw.volume : 100, graphics: Object.hasOwn(PROFILES, raw?.graphics) ? raw.graphics : 'auto', colors: Object.fromEntries([...colors.flatMap(([key, c]) => (Object.hasOwn(OLD, key) ? OLD[key].map((part) => [part, c]) : [])), ...colors.filter(([key]) => PARTS.includes(key))]), shapes: Object.fromEntries(Object.entries(raw?.shapes ?? {}).filter(([piece, shape]) => Object.hasOwn(PIECES, piece) && Object.hasOwn(PIECES[piece][2], shape))) };
+  return { name: cleanName(name), number: cleanNumber(number), swing: raw?.swing !== false, rumble: raw?.rumble !== false, volume: Number.isInteger(raw?.volume) && raw.volume >= 0 && raw.volume <= 100 ? raw.volume : 100, graphics: Object.hasOwn(PROFILES, raw?.graphics) ? raw.graphics : 'auto', values: raw?.values === true, colors: Object.fromEntries([...colors.flatMap(([key, c]) => (Object.hasOwn(OLD, key) ? OLD[key].map((part) => [part, c]) : [])), ...colors.filter(([key]) => PARTS.includes(key))]), shapes: Object.fromEntries(Object.entries(raw?.shapes ?? {}).filter(([piece, shape]) => Object.hasOwn(PIECES, piece) && Object.hasOwn(PIECES[piece][2], shape))) };
 }
 
 /** Dresses the bike and the rider; they show it once they are built again. Returns whether anything is different now. */

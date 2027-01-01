@@ -37,7 +37,7 @@ Flat ground takes a drop of about 5 m, or 30 m off a kicker; what the suspension
 
 Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each, and there are six exhausts: single, megaphone, dual, under the tail, two under the tail, and low. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for whoever rides it: four helmets (motocross, road, enduro, open with goggles and a scarf), race suit, T-shirt or hoodie, race suit, shorts or jeans, race gloves, light ones or bare hands, cross boots, high sneakers or skate shoes. Every piece goes with every other, "Whole outfit" puts on one from head to toe, and bare skin takes a tone of its own.
 
-The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, whether the controller vibrates, and the graphics: Fast, Normal, High or Ultra. Auto picks one by the graphics card and by how fluid the game runs. **Map** chooses between the playground and the circuit. The browser remembers them.
+The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, whether the controller vibrates, and the graphics: Fast, Normal, High or Ultra. **Show inputs and values** puts what you press and what the bike does on the screen, so that a recording tells what happened. Auto picks one by the graphics card and by how fluid the game runs. **Map** chooses between the playground and the circuit. The browser remembers them.
 
 ## Your own maps
 
@@ -103,6 +103,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
+| `values.js` | inputs and state of the bike as text, for recordings |
 | `sound.js`, `rumble.js` | engine, tyres, wind and impacts, to hear and to feel in the controller |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |
 | `renderer.js`, `gl.js`, `cells.js`, `movers.js`, `shaders.js`, `look.js`, `ground-look.js`, `livery.js` | drawing: surfaces, materials, colours |

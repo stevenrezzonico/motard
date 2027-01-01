@@ -48,6 +48,8 @@
   #camera.on { opacity: 1; }
   #camera b { display: block; font-size: 20px; font-weight: 600; }
   #camera span { font-size: 14px; color: var(--dim); }
+  #values { left: 16px; top: 74px; padding: 8px 12px; font: 13px/1.35 ui-monospace, Consolas, Menlo, monospace; background: rgba(10, 12, 14, .6); border-radius: 4px; text-shadow: none; min-width: 27em; }
+  #values:not([hidden]) ~ #help { display: none; }
   #help { left: 24px; bottom: 26px; font-size: 14px; line-height: 1.6; color: var(--dim); transition: opacity .6s; }
   #help td { padding-right: 16px; }
   #help td:nth-child(2) { color: var(--ink); }
@@ -87,6 +89,7 @@
   #menu #graphicsNote, #menu #mapNote { margin-top: 4px; overflow-wrap: anywhere; }
   #menu .row { display: flex; gap: 8px; }
   #menu .row button { height: 32px; margin-top: 2px; padding: 0; font-size: 16px; text-align: center; }
+  @media (max-height: 800px) { #values { font-size: 11px; } }
   @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
   @media (max-width: 540px) { #cluster { gap: 8px; } #body { left: auto; right: 26px; bottom: 100%; margin: 0 0 12px; } } /* an upright phone has no room beside the pitch gauge */
 </style>
@@ -113,6 +116,7 @@
 <div class="hud" id="pad"><svg viewBox="0 0 30 20" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h12c4 0 7 6 7 11.5 0 4-4 4.500-6 1.500L20 13H10l-2 2.500C6 18.500 2 18 2 14 2 8.500 5 2.500 9 2.500z"/><path d="M8.500 6v4M6.500 8h4"/><circle cx="21" cy="6.700" r=".7"/><circle cx="22.800" cy="8.800" r=".7"/></svg></div>
 <div class="hud" id="sound" role="status"></div>
 <div class="hud" id="lap"><b></b><span></span><span></span></div>
+<pre class="hud" id="values" hidden></pre>
 <table class="hud" id="help">
   <tr><td>Throttle</td><td>RT</td><td>W</td></tr>
   <tr><td>Front brake</td><td>LT</td><td>S</td></tr>
@@ -148,6 +152,7 @@
     <h3>Picture</h3>
     <label>Graphics<select id="graphics"><option value="auto">Auto</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
     <p id="graphicsNote" role="status"></p>
+    <label>Show inputs and values<input type="checkbox" id="showValues"></label>
     <h3>World</h3>
     <label>Map<select id="map"></select></label>
     <div class="row"><button type="button" id="loadMap">Load</button><button type="button" id="saveMap">Save</button><button type="button" id="sameMap">Try again</button></div>
