@@ -16,7 +16,7 @@ export const TUNING = {
   gravity: 9.81,
   enginePower: 14, // peak drive in 1st gear, m/s²
   topSpeed: 36, // m/s
-  engineBrake: 1.6, // off the throttle at full rpm, m/s²
+  engineBrake: 3.3, // off the throttle at full rpm in 1st gear, m/s²; the longer the gear, the less of it reaches the wheel
   clutchKick: 20, // extra drive when a revving clutch is dumped, m/s²
   clutchPush: 0.3, // share of it that pushes the bike along: a flywheel holds no more than about 1 m/s
   clutchTwist: 3.5, // chassis kick-up from the same dump, rad/s² per m/s²
@@ -355,7 +355,7 @@ function engine(bike, T, speed, dt) {
   const revs = max(0.15, (0.15 + 0.85 * bike.throttle) * inp.clutch + min(1, wheelRpm) * engaged);
   bike.rpm += (revs - bike.rpm) * min(1, 8 * dt);
   const push = T.enginePower * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1] * driveCurve(max(wheelRpm, 0.35));
-  const coast = T.engineBrake * min(1, wheelRpm) * (1 - min(1, bike.throttle * 6)) * clamp(speed, -1, 1);
+  const coast = T.engineBrake * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1] * min(1, wheelRpm) * (1 - min(1, bike.throttle * 6)) * clamp(speed, -1, 1);
   return engaged * (push * bike.throttle * (sim.shift > 0 ? 0.5 : 1) - coast) + T.clutchPush * sim.kick;
 }
 

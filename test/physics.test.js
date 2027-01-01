@@ -517,7 +517,7 @@ test('a flip starts on the ramp: the body thrown back just before the lip, on ti
 
 test('two backflips take the right gas, a hard throw on time and the body kept back; three are never in it', () => {
   const two = (how) => { const { crashed, turned } = flip({ speed: 14, gas: 0.6, air: () => -1, ...how }); return !crashed && turned > 9.5; };
-  assert.deepEqual([0.06, 0.13, 0.16, 0.25].map((lead) => two({ lead })), [false, true, true, false]);
+  assert.deepEqual([0.06, 0.12, 0.15, 0.25].map((lead) => two({ lead })), [false, true, true, false]);
   assert.ok(!two({ air: () => 0 }) && !two({ far: 0.5 }) && !two({ gas: 0.3 }));
   for (const speed of [15, 18, 22]) for (const gas of [0.6, 1]) for (const lead of [0.1, 0.16]) { const { crashed, turned } = flip({ speed, gas, lead, air: () => -1 }); assert.ok(crashed || turned < 13, `${speed} m/s, gas ${gas}: ${turned} rad`); }
 });
@@ -682,6 +682,12 @@ test('with the gas shut the bike rolls out, also in a circle', () => {
   }
 });
 
+test('off the gas the engine brakes, hard in 1st and little in 5th, and not at all with the clutch in', () => {
+  const slows = (kmh, gear, clutch) => { const { bike, t } = ride(0.5, () => ({ clutch }), { speed: kmh / 3.6, each: (b, t) => { if (!t) b.gear = gear; } }); assert.equal(bike.gear, gear); return (kmh / 3.6 - bike.speed) / t; };
+  const all = [[36, 1], [57, 2], [76, 3], [98, 4], [120, 5]].map(([kmh, gear]) => slows(kmh, gear, 0) - slows(kmh, gear, 1));
+  assert.ok(all.every((a, i) => !i || a < all[i - 1]) && all[0] > 2.3 && all[0] < 3.3 && all[4] > 0.6 && all[4] < 1, all.join());
+});
+
 test('letting go of the front brake and pulling it again walks the bike back for as long as it is held, the harder the faster', () => {
   const [half, full] = [0.5, 1].map((frontBrake) => ride(4.5, (b, t) => (t < 0.5 ? {} : { frontBrake })).bike.pos.z + 66);
   assert.ok(full < 2 * half && half < -1.5 && full > -8, `${half} and ${full} m`);
@@ -729,17 +735,17 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
   // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed, all but the first when each tyre began to hold what it carries. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), null,
-      [-2.827819557, 0.650556316, -37.993376801, 0.015552351, -0.327488918, 0.007814725, 0.944694693, 4.109501113, 0.150411713]],
+      [-2.806955948, 0.650556815, -38.037067144, 0.01556328, -0.327470264, 0.007784595, 0.944701228, 4.07413229, 0.150409488]],
     [2.5, 13, undefined, (t) => (t < 1 ? { frontBrake: 0.75, weight: 1, steer: 0.3 } : { frontBrake: 0.3, steer: 0.3, sway: 0.4 }), null,
-      [-1.188474284, 0.650050841, -57.076885405, 0.000489021, -0.672075453, 0.00053604, -0.740482315, 0, 0.150002073]],
+      [-1.190458448, 0.650050725, -57.083655789, 0.000496866, -0.673639724, 0.000542324, -0.739059525, 0, 0.150002065]],
     [3, 12, undefined, (t) => ({ steer: 0.9, throttle: t < 0.8 ? 0.2 : 1, sway: 0.6 }), null,
-      [-26.1983997, 0.509450626, -36.439428902, -0.251529994, -0.666173108, 0.238870356, 0.660217393, 15.879070976, 0.999999973]],
+      [-26.199449074, 0.509449349, -36.481690084, -0.251667503, -0.666545949, 0.238727463, 0.659840256, 15.872568871, 0.999999973]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
-      [-14.543373975, 0.561452977, -31.512061019, -0.157706217, -0.611486469, 0.20596807, 0.74752271, 7.849042275, 0.208342743]],
+      [-14.531109081, 0.561547974, -31.522623251, -0.157547193, -0.61230161, 0.205390231, 0.747047839, 7.825508049, 0.204232357]],
     [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'looped out',
-      [23.435023864, 0.425396955, 10.008623035, -0.152119394, -0.225315507, 0.480221373, 0.833954462, 5.030241264, 0.311944405]],
+      [23.366692549, 0.449760842, 9.615605177, -0.078136933, -0.205627888, 0.452229937, 0.864349394, 3.925311515, 0.302958836]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
-      [30.849608916, 0.303698978, 37.829153117, 0.036778941, 0.200662659, 0.678603615, 0.705605372, 0.003938682, 0.00076214]],
+      [30.850160534, 0.303700017, 37.829907635, 0.036497587, 0.200373227, 0.678616728, 0.705689615, 0.000977217, 0.000761958]],
   ];
   for (const [seconds, speed, at, control, crashed, end] of tuned) {
     const bike = createBike();
