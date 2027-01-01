@@ -15,6 +15,6 @@ test('it shows each input as the bike gets it, with a bar from the side it is pu
 
 test('it names what the bike does, up to the reason of a fall', () => {
   const bike = createBike(), seen = new Set(); bike.pos.y += 3; bike.vel.z = 12;
-  for (let t = 0; t < 8; t += DT) { const controls = { throttle: 1, weight: t > 2 ? -1 : 0 }; stepBike(bike, controls, DT); seen.add(show(bike, controls).match(/^BIKE +(.*)$/m)[1]); }
+  for (let t = 0; t < 8; t += DT) { const controls = { throttle: 1, weight: t > 0.9 ? -1 : 0 }; stepBike(bike, controls, DT); seen.add(show(bike, controls).match(/^BIKE +(.*)$/m)[1]); }
   for (const state of ['in the air', 'riding', 'wheelie', `FALL: ${bike.crashed}`]) assert.ok(bike.crashed && seen.has(state), `${state} is not in ${[...seen]}`);
 });

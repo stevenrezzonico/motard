@@ -85,7 +85,7 @@ test('the loop: round with speed, down again without', () => {
 });
 
 test('the high wall: up without gas and back down on both wheels, up to 80 km/h, the faster the higher; with the gas held it throws the bike off', () => {
-  const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
+  const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, gas ? 12 : 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
   const tops = [9, 11, 13, 15, 17, 19.4, 22].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
   assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 16, tops.join());
   assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));

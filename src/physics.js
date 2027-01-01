@@ -69,7 +69,7 @@ export const TUNING = {
   suspensionSag: 0.07, // m at rest
   compressionDamping: 6, reboundDamping: 8, // 1/s
   bumpStop: 130, // m/s²
-  packFrom: 4, packFull: 13, packTime: 0.45, packDamping: 10, // a big landing keeps the suspension down: the impacts, m/s, between which that starts and is in full swing, s it lasts then, and how much harder it comes back up
+  packFrom: 1, packFull: 7, packTime: 0.55, packDamping: 10, // a landing keeps the suspension down, long enough to see it: the impacts, m/s, between which that starts and is in full swing, s it lasts then, and how much harder it comes back up
   pitchDamping: 3, // both wheels down, 1/s
   weightShift: 0.18, // how far full rider weight moves the centre of mass, m
   riderPull: 1.2, // pitch kick from throwing the weight, rad/s
@@ -92,15 +92,16 @@ export const TUNING = {
   pushDown: 5, // past the balance point with the throttle shut, rad/s²
   lipPull: 4.6, lipPush: 3, pullTime: 0.35, // the same on a ramp, thrown back and thrown forward, rad/s, and s in which two thirds of that are gone again: a throw long before the lip does not turn the bike in the air
   lipLegs: 0.35, // share of the kick of a ramp under the rear wheel alone that the rider's legs let through under them
-  fastest: 1.9, // the fastest such a throw alone turns the bike, rad/s, so with the body in the middle
+  fastest: 0.9, // the fastest such a throw alone turns the bike, rad/s, so with the body in the middle
   airLean: 0.3, // in the air the body only turns the bike against itself: how far at full stick, rad. It comes back with the stick
-  airBack: 5, airFront: 4.3, spent: 0.6, airFrom: 0.1, airFull: 0.35, // held all the way back or forward in the air it makes the bike turn that much faster that way, rad/s, less that share of the spin it already has from the ramp; s after take-off between which that comes in
+  airBack: 5, airFront: 4.1, spent: 0.6, airFrom: 0.1, airFull: 0.35, // held all the way back or forward in the air it makes the bike turn that much faster that way, rad/s, less that share of the spin it already has from the ramp; s after take-off between which that comes in
   steepFrom: 5.5, steepFull: 7.5, // a body held since before the ramp turns nothing on a low jump, where it only keeps the nose up, and as much as any other on one that goes up this fast, m/s
+  spinUp: 7, // how fast a rear wheel that lost its grip gathers speed, 1/s: it has the weight of the engine on it, so a short hop of its load does not show
   rearReel: 0.036, frontReel: 0.025, // spin of the bike for each m/s that a wheel gains or loses in the air, rad/s: gas lifts the nose, both brakes drop it
   airHold: 6, // how firmly the rider steadies the bike in the air, 1/s
-  airTrim: 0.7, // hands off, or with the body on the side that helps, the rider keeps the nose on the flight path with so much spin at most, rad/s
-  landAhead: 0.2, noseMost: 1.2, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back
-  legs: 9, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
+  airTrim: 1.1, // hands off, or with the body on the side that helps, the rider keeps the nose on the flight path with so much spin at most, rad/s
+  landAhead: 0.2, noseMost: 1.2, noseFrom: 4, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back, unless it touches down slower than this, m/s
+  legs: 8.8, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
   crooked: 7, twitch: 0.6, // the hardest crooked landing the rider can hold, m/s across the bike, and how much one less hard throws it over, rad/s per m/s
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s
@@ -272,7 +273,7 @@ function surfaceRoll({ wheels: { front, rear } }) {
 
 /** Suspension contact of one wheel. Over-travel is resolved on the spot, so nothing sinks through. */
 function probe(bike, wheel, isFront, T, dt) {
-  const { pos, vel, w } = bike, previous = wheel.compression, packed = min(1, bike.sim.packed / T.packTime * 2);
+  const { pos, vel, w } = bike, previous = wheel.compression, packed = min(1, bike.sim.packed / T.packTime * 2) * (isFront ? 1 - bike.throttle * max(0, -bike.rider) : 1); // on the gas with the body back the front comes up all the same
   hubOffset(bike, isFront, previous, T, wheel.pos).add(pos);
   contact(wheel.pos.x, wheel.pos.y, wheel.pos.z, c);
   // Not the contact normal: that turns round an edge as the wheel rolls over it, which must not take the bike along.
@@ -584,7 +585,7 @@ function ground(bike, T, riderMove, bodyMove, dt) {
   const lockedFront = front.grounded && front.slip > 0.1 && inp.front > 0.3, top = redline(bike.gear, T);
   const locks = v < 0 && -rearForce > drive ? sim.overDrive > 1 : sim.overDrive < -1; // rolling back, the brake pushes the way the throttle does
   const spin = locks ? -v : sim.overDrive > 1 && !(v < 0 && -rearForce > drive) ? min((sim.overDrive - 1) * 12, max(0, top - v)) : 0;
-  sim.wheelSpeed += (v + spin - sim.wheelSpeed) * min(1, 20 * dt);
+  sim.wheelSpeed += (v + spin - sim.wheelSpeed) * min(1, (spin > 0 && v + spin > sim.wheelSpeed ? T.spinUp : 20) * dt);
   rear.speed = sim.wheelSpeed;
   front.speed = lockedFront ? 0 : v;
   spinWheels(bike, dt);
@@ -672,7 +673,7 @@ function land(bike, T) {
   if (bike.U.dot(n) < 0.2) crash(bike, bike.pitch > 0 ? 'under-rotated' : 'over the bars');
   else if (max(abs(drift), abs(fall)) > T.crooked || abs(bike.lean) > T.tipFall) crash(bike, abs(fall) > abs(drift) ? 'lowside' : 'highside');
   else if (along < -3 && !front.on && !rear.on) crash(bike, 'highside'); // down the walls of the stunt park one may come tail first, the way one went up
-  else if (impact > T.packFrom && abs(ahead) > T.noseMost) crash(bike, ahead > 0 ? 'looped out' : 'over the bars');
+  else if (impact > T.noseFrom && abs(ahead) > T.noseMost) crash(bike, ahead > 0 ? 'looped out' : 'over the bars');
   else {
     rates.lean += T.twitch * (drift + fall);
     bike.events.push({ type: 'land', airTime, impact, turned });
@@ -686,7 +687,7 @@ function air(bike, T, riderMove, dt) {
   if (!bike.air) { // `ref` is the bike without its whip, `w` its spin in its own axes, `spin` what it left the ground with, nose up > 0, with the rider in the middle: from here on only the wheels change that. `held`: how far the body was held on a low ramp without a throw, which turns nothing in the air until it is let go
     const ref = quat.clone();
     bike.air = { ref, w: bike.w.clone().applyQuaternion(ref.clone().invert()), whip: 0, whipRate: 0, whipMax: 0, turned: 0, spin: 0, trim: 0, held: bike.rider * (1 - smoothstep(abs(sim.pull), 0.5, 1.5)) * (1 - smoothstep(vel.y, T.steepFrom, T.steepFull)) };
-    const rate = -bike.air.w.x, thrown = clamp(rate + sim.pull, -T.fastest, T.fastest); bike.air.spin = sim.pull > 0 ? max(rate, thrown) : min(rate, thrown); sim.pull = 0;
+    const rate = -bike.air.w.x, thrown = rate + sim.pull; bike.air.spin = sim.pull > 0 ? max(rate, min(thrown, T.fastest)) : min(rate, max(thrown, -T.fastest)); sim.pull = 0; // what the ramp itself gives is not limited
   }
   const a = bike.air;
   bike.airTime += dt;
@@ -726,7 +727,7 @@ function air(bike, T, riderMove, dt) {
   bike.steerAngle += (inp.steer * 0.35 - bike.steerAngle) * min(1, 8 * dt);
   engine(bike, T, bike.speed, dt);
   const top = redline(bike.gear, T);
-  const spinTo = inp.rear > 0.3 ? 0 : max(sim.wheelSpeed, (sim.wheelSpeed + (top - sim.wheelSpeed) * bike.throttle * (1 - inp.clutch)));
+  const coasts = inp.clutch > 0.5 ? sim.wheelSpeed : min(sim.wheelSpeed, bike.vel.length()), spinTo = inp.rear > 0.3 ? 0 : coasts + (top - coasts) * bike.throttle * (1 - inp.clutch); // off the gas the engine slows it, to the speed the bike flies at
   sim.wheelSpeed += (spinTo - sim.wheelSpeed) * min(1, 6 * dt);
   a.spin += T.rearReel * (sim.wheelSpeed - rear.speed);
   rear.speed = sim.wheelSpeed;
