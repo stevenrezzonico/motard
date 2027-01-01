@@ -57,7 +57,7 @@ One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round o
 - **Dirt** has three quarters of the grip. The bike steps out sooner, but more slowly, and grips almost as well while it slides, so slide it on the gas. A locked front wheel still throws you off.
 - **Grass** holds less than that and slows you down.
 - The tyres carry dirt on to the asphalt: the first metres after it are slippery.
-- **Jumps** like 50 to 55 km/h, the bumps 40, with the body in the middle: too far forward, and you go over the bars on landing.
+- **Jumps** like 50 to 55 km/h, the bumps anything up to 80, with the body in the middle or back: too far forward, and you go over the bars on landing.
 
 The clock starts at the chequered line. Top right you see the lap you are on, the last one with its gap to the best, and the best, which the browser remembers. A short cut or a jump left out makes the lap not count. Going wide costs only time, and so does a crash: the clock runs on. **B** twice goes to the start for a new lap. The small track of the playground has the same clock.
 

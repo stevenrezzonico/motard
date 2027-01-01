@@ -96,7 +96,7 @@ export const TUNING = {
   tuck: 0.3, stretch: 0.35, // stick with the spin, the rider folds up and it goes faster, stick against it, they open up and it goes slower: by how much of the inertia
   rearReel: 0.036, frontReel: 0.025, // spin of the bike for each m/s that a wheel gains or loses in the air, rad/s: gas lifts the nose, both brakes drop it
   airHold: 6, // how firmly the rider steadies the bike in the air, 1/s
-  airTrim: 0.7, // hands off, the rider keeps the nose on the flight path with so much spin at most, rad/s
+  airTrim: 0.7, // hands off, or with the body on the side that helps, the rider keeps the nose on the flight path with so much spin at most, rad/s
   landAhead: 0.2, noseMost: 1.2, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back
   legs: 7.5, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
   crooked: 7, twitch: 0.6, // the hardest crooked landing the rider can hold, m/s across the bike, and how much one less hard throws it over, rad/s per m/s
@@ -691,12 +691,12 @@ function air(bike, T, riderMove, dt) {
   const rightY = -2 * (a.ref.x * a.ref.y + a.ref.z * a.ref.w);
   const upright = upY > 0.25 && abs(F.y) < 0.85;
   const path = clamp(0.6 * atan2(vel.y, max(flat, 3)), -0.45, 0.45);
-  // Hands off, small errors only: what a rider holds with the body and a touch of gas or brake.
-  const level = upright && abs(a.turned) < FLIPPED ? clamp(T.airSettle * (path - asin(clamp(F.y, -1, 1))) - a.spin, -T.airTrim, T.airTrim) * (1 - min(1, abs(bike.rider) * 3)) : 0;
+  // Small errors only, hands off or with the body where the nose has to go: what a rider holds with it and a touch of gas or brake.
+  const level = upright && abs(a.turned) < FLIPPED ? clamp(T.airSettle * (path - asin(clamp(F.y, -1, 1))) - a.spin, -T.airTrim, T.airTrim) : 0, helps = level * bike.rider < 0 ? 1 : 1 - min(1, abs(bike.rider) * 3);
   const folded = -bike.rider * sign(a.spin) * smoothstep(abs(a.spin), 0.8, 1.6); // > 0: the stick goes with the flip
   const twist = upright && flat > 3 && vel.x * F.x + vel.z * F.z > 0 ? atan2(vel.z * F.x - vel.x * F.z, vel.x * F.x + vel.z * F.z) : 0;
   const ease = min(1, T.airHold * control * dt);
-  a.trim += (level - a.trim) * ease;
+  a.trim += (level * helps - a.trim) * ease;
   a.w.x = -(a.spin + a.trim) / (1 - folded * (folded > 0 ? T.tuck : T.stretch)) + T.airLean * riderMove / dt; // local +X points left, so nose up is negative
   if (upright) a.w.y += (-T.airSettle * twist - a.w.y) * ease; // else, on its side off a wall, it goes on turning as it left the ground
   a.w.z += ((upright ? T.airSettle * asin(clamp(rightY, -1, 1)) : 0) - a.w.z) * ease;

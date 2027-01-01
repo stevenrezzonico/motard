@@ -31,6 +31,15 @@ for (const [name, pace, most, body] of [['careful', 0.6, 125, { sway: 0, weight:
   assert.ok(gone >= line.length - 3 && laps.last > 80 && laps.last < t, `${gone} of ${line.length} places in ${t} s, a lap of ${laps.last} s`); assert.equal(laps.cut, false); assert.ok(air > 2, `${air} s in the air`); assert.ok(far < 6, `${far} m off the middle`);
 });
 
+test('the row of bumps can be ridden with the body back, on any gas that would not loop the bike out on level ground', () => {
+  const first = MAP.objects.find((o) => o.type === 'mound' && o.prims.at(-1).y0 < 0.5), s = Math.sin(first.yaw), c = Math.cos(first.yaw);
+  for (const [weight, throttle] of [[0, 1], [-0.5, 0.6], [-0.5, 1], [-1, 0.6], [-1, 1]]) for (let from = throttle < 1 ? 30 : 54; from <= 84; from += 3) {
+    const bike = createBike({ x: first.x - 9 * s, z: first.z - 9 * c, yaw: first.yaw }); bike.vel.set(s * from / 3.6, 0, c * from / 3.6);
+    for (let t = 0; t < 8 && (bike.pos.x - first.x) * s + (bike.pos.z - first.z) * c < 45; t += 1 / 60) stepBike(bike, { steer: 0, weight, throttle }, 1 / 60);
+    assert.ok(!bike.crashed, `${bike.crashed} from ${from} km/h, body ${weight}, gas ${throttle}`);
+  }
+});
+
 test('no blade of grass stands on a kerb: the picture of the ground has earth there', () => {
   const layer = new Uint32Array(N * N), pieces = TRACKS.flatMap(kerbs), at = (i, j) => ((layer[j * N + i] >> 8 & 255) / 255 - 0.5) * 2 * FAR; ground.raw(layer);
   const read = (x, z) => { const u = (x + LOT) * N / (2 * LOT) - 0.5, v = (z + LOT) * N / (2 * LOT) - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };

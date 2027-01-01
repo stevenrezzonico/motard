@@ -10,7 +10,7 @@
     "tabletop": [{ "bend": 9, "angle": 18 }, { "straight": 2 }, { "flat": 7 }, { "down": 6 }],
     "takeoff": [{ "bend": 8, "angle": 20 }, { "straight": 1.6 }, { "down": 3.2 }],
     "landing": [{ "to": [3.4, 1] }, { "flat": 1 }, { "down": 6 }],
-    "whoop": [{ "to": [1.7, 0.42] }, { "down": 1.7 }],
+    "whoop": [{ "to": [3.5, 0.42] }, { "down": 3.5 }],
     "finish": [{ "bend": 10, "angle": 19 }, { "straight": 2.4 }, { "flat": 9 }, { "down": 7 }]
   },
   "objects": [
@@ -24,7 +24,7 @@
     { "type": "mound", "shape": "tabletop", "at": [-80, -28], "yaw": 90, "width": 9.5 },
     { "type": "mound", "shape": "takeoff", "at": [-48, -28], "yaw": 90, "width": 9.5, "note": "a double: over the gap, or roll through it" },
     { "type": "mound", "shape": "landing", "at": [-36, -28], "yaw": 90, "width": 9.5 },
-    { "type": "mound", "shape": "whoop", "at": [-18, -70], "yaw": -90, "width": 9.5, "repeat": { "count": 7, "step": [-4.6, 0] } },
+    { "type": "mound", "shape": "whoop", "at": [-18, -70], "yaw": -90, "width": 9.5, "repeat": { "count": 5, "step": [-7.5, 0] } },
     { "type": "mound", "shape": "finish", "at": [-68, -118], "yaw": 90, "width": 9.5 },
     { "type": "area", "at": [119, -20], "size": [16, 96], "ground": "asphalt", "note": "the paddock" },
     { "type": "area", "at": [148, 112], "size": [18, 60], "ground": "dirt", "note": "run-off outside the first corner" },
