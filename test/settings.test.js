@@ -5,9 +5,9 @@ import { BIKE, LIVERY, PARTS, RIDER, fit, paintOf, strokes } from '../src/livery
 import { mat } from '../src/look.js';
 
 test('whatever was stored comes back as valid settings', () => {
-  const plain = { name: 'MOTARD', number: '45', swing: true, volume: 100, graphics: 'auto', colors: {}, shapes: {} };
+  const plain = { name: 'MOTARD', number: '45', swing: true, rumble: true, volume: 100, graphics: 'auto', colors: {}, shapes: {} };
   for (const raw of [undefined, null, 7, 'x', [], {}, { colors: null }, { shapes: 'five' }, { shapes: { frontWheel: 'square', tyres: 'five', rearWheel: 'toString' } }, { graphics: 'best' }, { graphics: 'constructor' }, { graphics: 7 }]) assert.deepEqual(clean(raw), plain);
-  assert.deepEqual(clean({ name: ' zoé <b>o\'hara-9 and more', number: 'a1b234', swing: false, graphics: 'ultra', colors: { boots: 0xff0000, frame: 'red', lens: -1, chain: 1, constructor: 1 }, shapes: { rearWheel: 'five' } }), { name: ' ZOE BOHARA-', number: '123', swing: false, volume: 100, graphics: 'ultra', colors: { boots: 0xff0000, chain: 1 }, shapes: { rearWheel: 'five' } });
+  assert.deepEqual(clean({ name: ' zoé <b>o\'hara-9 and more', number: 'a1b234', swing: false, rumble: false, graphics: 'ultra', colors: { boots: 0xff0000, frame: 'red', lens: -1, chain: 1, constructor: 1 }, shapes: { rearWheel: 'five' } }), { name: ' ZOE BOHARA-', number: '123', swing: false, rumble: false, volume: 100, graphics: 'ultra', colors: { boots: 0xff0000, chain: 1 }, shapes: { rearWheel: 'five' } });
   assert.deepEqual([0, 35, 100, 101, -5, 2.5, '50', null].map((volume) => clean({ volume }).volume), [0, 35, 100, 100, 100, 100, 100, 100]);
   assert.deepEqual([clean({ name: '', number: '' }).name, clean({ name: '', number: '' }).number], ['', '']);
 });

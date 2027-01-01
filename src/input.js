@@ -69,7 +69,7 @@ export function mapInput(keys, pad, memory, dt) {
 export function toStandard(pad) {
   if (!pad || pad.mapping === 'standard') return pad;
   // On an unknown layout axis 3 is often a trigger resting at -1, which would hold the rider fully forward: use only the left stick.
-  if (pad.buttons.length < 15 || !/xbox|045e/i.test(pad.id)) return { axes: pad.axes.slice(0, 2), buttons: pad.buttons };
+  if (pad.buttons.length < 15 || !/xbox|045e/i.test(pad.id)) return { axes: pad.axes.slice(0, 2), buttons: pad.buttons, vibrationActuator: pad.vibrationActuator };
   const { axes, buttons: raw } = pad, buttons = [];
   const trigger = (v = 0) => ({ value: v === 0 ? 0 : (v + 1) / 2 }); // exactly 0 means nothing reported yet
   for (const [standard, hid] of [[PAD.clutch, 0], [PAD.reset, 1], [PAD.camera, 4], [PAD.rearBrake, 6], [PAD.clutchOrZoom, 7], [PAD.mute, 10], [PAD.pause, 11]]) buttons[standard] = raw[hid];
@@ -78,7 +78,7 @@ export function toStandard(pad) {
   // The D-pad axis turns clockwise from -1 (up) in eight steps; released it lies outside -1..1.
   const hat = axes[9] ?? 0, step = hat !== 0 && Math.abs(hat) < 1.01 ? Math.round((hat + 1) * 3.5) : -1;
   for (const [name, middle] of [['up', 0], ['right', 2], ['down', 4], ['left', 6]]) buttons[PAD[name]] = { pressed: step >= 0 && [0, 1, 7].includes((step - middle + 8) % 8) };
-  return { axes: [axes[0], axes[1], axes[2] ?? 0, axes[5] ?? 0], buttons }; // the right stick is axes 2 and 5
+  return { axes: [axes[0], axes[1], axes[2] ?? 0, axes[5] ?? 0], buttons, vibrationActuator: pad.vibrationActuator }; // the right stick is axes 2 and 5
 }
 
 let mine = 0; // index of the pad that was used last
@@ -90,10 +90,10 @@ function findPad() {
   return toStandard(pad);
 }
 
-/** busy(): true while the keys belong to something else, the menu. */
+/** busy(): true while the keys belong to something else, the menu. The state also has `motors`, what shakes the gamepad, unless the keys were used last: then it lies on the table. */
 export function createInput(busy = () => false) {
   const down = new Set(), tapped = new Set(), memory = createInputState();
-  let fresh = false; // whether A was up since the menu opened: letting go of a clutch pulled before that chooses nothing
+  let typed = false, fresh = false; // typed: the keys were used last; whether A was up since the menu opened: letting go of a clutch pulled before that chooses nothing
   const known = new Set([...Object.values(KEYS), 'KeyA', 'KeyD', 'KeyU', 'KeyO', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code) || busy()) return; // leave browser shortcuts and the menu alone
@@ -107,7 +107,9 @@ export function createInput(busy = () => false) {
   return (dt) => {
     const keys = new Set([...down, ...tapped]); // a press shorter than one frame still counts
     tapped.clear();
-    const state = mapInput(keys, findPad(), memory, dt), menu = busy();
+    const pad = findPad(), state = mapInput(keys, pad, memory, dt), menu = busy();
+    if (keys.size) typed = true; else if (pad && used(pad)) typed = false;
+    state.motors = typed ? null : pad?.vibrationActuator;
     if (menu) memory.tap = 0; // a quick A that closes the menu must not go on as a tap of the clutch
     state.ok &&= fresh;
     fresh = menu && (fresh || !memory.held.ok);

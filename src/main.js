@@ -15,6 +15,7 @@ import { take } from './mapfile.js';
 import { giveUp, play, works } from './stored.js';
 import { createBikeModel } from './bike.js';
 import { createSound } from './sound.js';
+import { createRumble } from './rumble.js';
 import { createStudio } from './studio.js';
 
 const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
@@ -102,11 +103,11 @@ function start() {
   wear(settings);
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const label = createLabel(), sound = createSound(), studio = createStudio(scene, model);
+  const label = createLabel(), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
-    save(chosen); scene.setSwing(chosen.swing); setVolume(chosen.volume);
+    save(chosen); scene.setSwing(chosen.swing); rumble.set(chosen.rumble); setVolume(chosen.volume);
     if (!dressed && chosen.graphics === lastGraphics) return; // nothing to see; what waits below still comes
     lastGraphics = chosen.graphics;
     menu.drawing(other ? '' : graphics.running);
@@ -120,6 +121,7 @@ function start() {
   }, studio, (what) => studio.show(what, bike));
 
   scene.setSwing(settings.swing);
+  rumble.set(settings.rumble);
   sound.setVolume(volume);
   model.update(bike, 0); // the first frame's time can lie before `last`: it then draws without a tick
   const graphics = createGraphics(scene, { choice: settings.graphics, card: cardName(), area: Math.max(innerWidth * innerHeight, screen.width * screen.height), density: devicePixelRatio || 1 }, menu.drawing);
@@ -146,6 +148,7 @@ function start() {
     laps?.put(bike, at === SPAWN);
     if (at === SPAWN) createCones().forEach((c, i) => Object.assign(cones[i], c));
     scene.snapCamera();
+    rumble.rest();
   }
 
   function tick(dt) {
@@ -161,6 +164,7 @@ function start() {
     if (controls.pause) menu.open();
     const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
     sound.update(bike, cones, events, dt);
+    rumble.update(bike, events, controls.motors, dt);
     if (Math.abs(bike.speed) > 4) $('help').classList.toggle('off', true); // add() would touch the page every time
     hud(bike, (!bike.crashed && laps?.say) || now, laps, controls.connected, sound.state);
     model.update(bike, dt);
@@ -170,9 +174,10 @@ function start() {
     requestAnimationFrame(frame);
     const real = (time - last) / 1000, dt = Math.min(Math.max(real, 0), 0.05);
     last = time;
-    if (game.paused || !innerWidth || !innerHeight) return sound.rest(); // on a page without a size every graphics card looks fast
+    if (game.paused || !innerWidth || !innerHeight) { rumble.rest(); return sound.rest(); } // on a page without a size every graphics card looks fast
     try { graphics.tick(real, !menu.shown, menu.shown || still()); } catch (error) { game.paused = true; return fail(error); }
     if (menu.shown) {
+      rumble.rest();
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
       browsed = true;
