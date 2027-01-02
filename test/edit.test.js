@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EMPTY, THINGS, add, copy, createEdit, culprit, find, inWords, listOf, move, remove, snap, title, turn, whole } from '../src/edit.js';
+import { EMPTY, THINGS, add, addSpot, copy, createEdit, culprit, dirt, dropSpot, find, fit, group, into, joints, moveSpot, setDirt, stand, inWords, listOf, move, remove, snap, title, turn, whole } from '../src/edit.js';
 import { OBJECTS, PAINT, readMap, writeMap } from '../src/map.js';
 import { figures, pick } from '../src/plan.js';
 
@@ -93,4 +93,47 @@ test('the topmost thing is clicked, a small one from a bit beside it too, and a 
   assert.deepEqual([at(10.8, 0).whole, at(14, 0).whole, at(-20, 0).whole, at(-20, 9).whole, at(0, 90)], ['objects[1]', 'objects[0]', 'objects[2]', 'objects[2]', undefined]);
   assert.equal(at(-20, 9).where, 'objects[2].items[1].items[0]'); assert.equal(whole(at(-20, 9).where), 'objects[2]');
   assert.equal(at(0, -60).whole, 'start');
+});
+
+test('what is in an open group is chosen and moved on its own, whichever way its groups look', () => {
+  const edit = start({ ...EMPTY, objects: [{ type: 'group', at: [20, 10], yaw: 90, items: [{ type: 'cone', at: [3, 0] }, { type: 'group', at: [0, 9], yaw: 90, items: [{ type: 'stack', at: [1, 2] }] }] }] }), inner = 'objects[0].items[1]', where = `${inner}.items[0]`;
+  const at = (path) => { const { x, z } = stand(edit.raw, path), o = figures(edit.map).find((f) => f.where === path); assert.ok(Math.hypot(x - o.x, z - o.z) < 1e-6, path); return [x, z]; };
+  at('objects[0].items[0]');
+  const [x, z] = at(where), by = into({ x: 0, z: 0, yaw: stand(edit.raw, inner).yaw }, 4, 1.5);
+  edit.change((raw) => move(find(raw, where), ...by), where);
+  const [nx, nz] = at(where); assert.ok(Math.hypot(nx - x - 4, nz - z - 1.5) < 1e-6);
+  assert.deepEqual([whole(where), whole(where, 'objects[0]'), whole(where, inner), whole('objects[10]', 'objects[1]')], ['objects[0]', inner, where, 'objects[10]']);
+  assert.equal(edit.change((raw) => copy(raw, where)).made, `${inner}.items[1]`);
+  assert.equal(edit.change((raw) => add(raw, { type: 'cone' }, [5, 5], inner)).made, `${inner}.items[2]`);
+  edit.change((raw) => remove(raw, where)); assert.equal(find(edit.raw, inner).items.length, 2);
+});
+
+test('a thing looks the same once it is in a group of its own', () => {
+  for (const [name, it] of things.filter(([, it]) => it.type)) {
+    const edit = start(EMPTY), where = edit.change((raw) => { const made = add(raw, it, [30, 20]); turn(find(raw, made), 30); return made; }).made, before = places(edit.map, where);
+    edit.change((raw) => group(raw, where));
+    assert.ok(find(edit.raw, where).type === 'group' && same(places(edit.map, where), before), name);
+  }
+});
+
+test('a track gets new places, moved and deleted ones, and its dirt stays where it was', () => {
+  const it = { type: 'track', points: [[0, 0], [0, 10], [10, 10], [20, 10], [20, 0]], dirt: [[1, 2], [4, 1]] }, on = () => dirt(it).map(Number).join('');
+  assert.equal(on(), '11001');
+  addSpot(it, 1, [5, 12]); assert.equal(on(), '111001'); assert.deepEqual(it.points[2], [5, 12]);
+  addSpot(it, 3, [15, 12]); assert.equal(on(), '1110001');
+  dropSpot(it, 0); assert.equal(on(), '110001');
+  moveSpot(it, 5, [21, -1]); assert.deepEqual(it.points[5], [21, -1]);
+  for (const parts of ['000000', '111111', '101010', '100001', '011110']) { setDirt(it, [...parts].map((c) => c === '1')); assert.equal(on(), parts); }
+  setDirt(it, it.points.map(() => false)); assert.equal(Object.hasOwn(it, 'dirt'), false);
+  const line = { type: 'line', from: [0, 0], to: [1, 1] }; moveSpot(line, 1, [4, 4]); assert.deepEqual(line.to, [4, 4]);
+});
+
+test('a part of a side view that is pulled to where it ends stays what it is', () => {
+  const kind = (part) => Object.keys(part)[0], shapes = [all, load('maps/lot'), load('maps/circuit')].flatMap((raw) => [...Object.values(raw.shapes), ...raw.objects.map((o) => o.shape)]).filter(Array.isArray);
+  assert.ok(shapes.length > 10);
+  for (const shape of shapes) shape.forEach((part, i) => {
+    const from = joints(shape)[i], to = joints(shape)[i + 1], next = joints([...shape.slice(0, i), fit(kind(part), from, to.u, to.y)]).at(-1);
+    assert.ok(Math.hypot(next.u - to.u, next.y - to.y) < 0.25, JSON.stringify([shape, i, next, to]));
+  });
+  assert.deepEqual([fit('flat', { u: 3, y: 2, a: 0.5 }, 9, 7), fit('to', { u: 3, y: 2, a: 0 }, 5, -4), fit('down', { u: 3, y: 2, a: 0 }, 1, 0)], [{ flat: 6 }, { to: [2, 0] }, { down: 0.5 }]);
 });

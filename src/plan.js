@@ -69,11 +69,11 @@ const LOOKS = {
 };
 const ORDER = ['area', 'track', 'hill', 'mound', 'grid', 'strip', 'circles', 'lane', 'paint', 'puddle', 'bowl', 'pool', 'pit']; // from below; all others stand on top of these
 
-/** All that can be seen and clicked on a map of readMap(), from below to above: { where: in the file, whole: what moves with it, stands: there is no room for another, faces, bands, arrows, words, far: half its size, x, z: its middle }. */
-export function figures(map) {
+/** All that can be seen and clicked on a map of readMap(), from below to above: { where: in the file, whole: what moves with it while the group `inside` is open, stands: there is no room for another, faces, bands, arrows, words, far: half its size, x, z: its middle }. */
+export function figures(map, inside) {
   const all = [...map.objects.map((o) => [o.type, o]), ...map.paint.map((o) => ['paint', o]), ...map.puddles.map(([x, z, r], i) => ['puddle', { where: `puddles[${i}]`, x, z, r }])].map(([kind, o]) => {
     const { faces = [], bands = [], arrows = [], words } = kind === 'puddle' ? { faces: [[oval(o, o.r), 'rgba(96, 140, 170, .55)']] } : LOOKS[o.type](o);
-    return { where: o.where, whole: whole(o.where), rank: ORDER.includes(kind) ? ORDER.indexOf(kind) : ORDER.length, stands: !ORDER.includes(kind) || ORDER.indexOf(kind) > ORDER.indexOf('paint'), faces, bands, arrows, words };
+    return { where: o.where, whole: whole(o.where, inside), rank: ORDER.includes(kind) ? ORDER.indexOf(kind) : ORDER.length, stands: !ORDER.includes(kind) || ORDER.indexOf(kind) > ORDER.indexOf('paint'), faces, bands, arrows, words };
   });
   const { x, z, yaw } = map.start, at = frame(map.start);
   all.push({ where: 'start', whole: 'start', rank: ORDER.length + 1, stands: true, faces: [[[at(1.5, 0), at(0.6, 0.7), at(-1.5, 0.45), at(-1.5, -0.45), at(0.6, -0.7)], '#ff6a2b']], bands: [], arrows: [[x, z, yaw, 2]] });
@@ -131,9 +131,15 @@ export function createPlan(canvas) {
     pan(dx, dy) { view.x = max(-LOT, min(LOT, view.x + dx / view.k)); view.z = max(-LOT, min(LOT, view.z + dy / view.k)); },
     /** Brings a figure into the picture. */
     show({ x, z }) { const [px, py] = [middle()[0] - (x - view.x) * view.k, middle()[1] - (z - view.z) * view.k]; if (px < view.left + 20 || px > canvas.clientWidth - 20 || py < 20 || py > canvas.clientHeight - 20) { view.x = x; view.z = z; } },
+    /** Which of the places of a thing is under the pointer: { k, mid: true for a new one behind it }, or undefined. */
+    grip({ spots, mids }, px, py) {
+      const [mx, my] = middle(), near = (reach) => ([x, z]) => hypot(mx - (x - view.x) * view.k - px, my - (z - view.z) * view.k - py) < reach, k = spots.findIndex(near(10));
+      if (k >= 0) return { k };
+      const mid = mids.findIndex(near(8)); return mid < 0 ? undefined : { k: mid, mid: true };
+    },
     /** The whole lot. */
     fit() { view.x = view.z = 0; view.k = max(1.5, min((canvas.clientWidth - view.left) / 340, canvas.clientHeight / 340)); },
-    /** state: { figures, ground, fence, chosen, over: under the pointer, wrong: a Set of what stands wrong, shift: [x, z] the chosen one is pulled by }. */
+    /** state: { figures, ground, fence, chosen, over: under the pointer, wrong: a Set of what stands wrong, shift: [x, z] the chosen one is pulled by, inside: an open group, spots, mids: places [x, z] of the chosen one that can be pulled, and between them, spot: the number of the chosen one }. */
     draw(state) {
       const { clientWidth: w, clientHeight: h } = canvas, d = devicePixelRatio || 1, { k, x, z } = view, [mx, my] = middle(), px = 1 / k;
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
@@ -146,10 +152,11 @@ export function createPlan(canvas) {
       ctx.strokeStyle = CONCRETE; ctx.lineWidth = max(1, 3 * px); ctx.strokeRect(-LOT, -LOT, 2 * LOT, 2 * LOT);
       for (const { side, from, to } of state.fence) { const e = side === 'north' || side === 'east' ? LOT : -LOT, along = side === 'north' || side === 'south'; trace(along ? [[from, e], [to, e]] : [[e, from], [e, to]]); ctx.strokeStyle = PAINTED.red; ctx.stroke(); ctx.setLineDash([3, 3]); ctx.strokeStyle = WHITE; ctx.stroke(); ctx.setLineDash([]); }
       const pulled = state.shift && (abs(state.shift[0]) || abs(state.shift[1])), last = [];
-      for (const f of state.figures) if (f.whole === state.chosen) last.push(f); else paint(f, state);
+      for (const f of state.figures) if (f.whole === state.chosen) last.push(f); else { ctx.globalAlpha = state.inside && !f.where.startsWith(`${state.inside}.`) ? 0.3 : 1; paint(f, state); }
+      ctx.globalAlpha = 1;
       if (pulled) { ctx.save(); ctx.translate(...state.shift); }
       for (const f of last) paint(f, state);
-      if (pulled) ctx.restore();
+      if (pulled) ctx.restore(); else for (const [places, size] of [[state.mids, 4], [state.spots, 6]]) places.forEach(([x, z], i) => { ctx.beginPath(); ctx.arc(x, z, size * px, 0, TAU); ctx.fillStyle = size > 4 && i === state.spot ? ORANGE : size > 4 ? '#fff' : '#9aa0a6'; ctx.fill(); ctx.strokeStyle = DARK; ctx.lineWidth = 1.5 * px; ctx.stroke(); });
       const metres = k > 12 ? 5 : k > 5 ? 10 : 50, long = metres * k; // the scale
       ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(w - 24 - long, h - 26, long, 2); ctx.font = '14px Bahnschrift, "Roboto Condensed", sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`${metres} m`, w - 24, h - 38);
     },

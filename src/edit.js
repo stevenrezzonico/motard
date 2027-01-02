@@ -1,7 +1,8 @@
 // Changes a map the way its file has it: what there is to add, and moving, turning, copying and taking away. Works on the data of the file alone, so that notes, names, groups and rows stay what they are. The page to it is editor.js.
 import { PAINT, materials, readMap } from './map.js';
+import { along, frame, profile } from './pieces.js';
 
-const { PI, cos, hypot, max, min, round, sin } = Math, STEPS = 200; // that one can go back
+const { PI, abs, atan2, cos, hypot, max, min, round, sin } = Math, STEPS = 200; // that one can go back
 const BIG = 158, START = 156; // metres from the middle, the furthest the place of a thing and the start may be; map.js says so
 export const WIDE = ['hill', 'area', 'track']; // these cover much of the lot, and the plan moves them only once they are chosen
 
@@ -42,12 +43,12 @@ export const title = (it) => (!it ? '' : Array.isArray(it) ? 'Puddle' : it.type 
 // ---- where a thing stands in the file: 'start', 'objects[3]' or 'objects[3].items[1]', as map.js names it ----
 const path = (where) => [...where.matchAll(/(\w+)\[(\d+)\]/g)].flatMap(([, list, i]) => [list, +i]);
 export const find = (raw, where) => (where === 'start' ? raw.start : path(where).reduce((o, key) => o?.[key], raw));
-/** The same for what moves as one: the group or the row it belongs to. */
-export const whole = (where) => where.match(/^\w+(\[\d+\])?/)[0];
+/** The same for what moves as one: the group or the row it belongs to. inside: a group that is open; what is in there moves on its own. */
+export const whole = (where, inside) => (inside && where.startsWith(`${inside}.items[`) ? where.slice(0, where.indexOf(']', inside.length) + 1) : where.match(/^\w+(\[\d+\])?/)[0]);
 /** What is wrong, in words: with names in place of places in the file. */
 export const inWords = (raw, fault) => fault.replace(/(objects|paint|puddles)\[\d+\](\.items\[\d+\])*/g, (where) => title(find(raw, where)) || where).replace(/^start(\.at)?/, 'Start').replace(/^[^:]+/, (where) => where.replace(/\.(?=[a-z])/g, ', '));
 /** Where the thing stands that a fault is about, or ''. */
-export const culprit = (fault) => fault.match(/^(start|(objects|paint|puddles)\[\d+\])/)?.[0] ?? '';
+export const culprit = (fault, inside) => { const [where] = fault.match(/^(start|(objects|paint|puddles)\[\d+\](\.items\[\d+\])*)/) ?? ['']; return where && whole(where, inside); };
 
 // ---- changes ----
 const tidy = (v) => round(v * 1000) / 1000 || 0, within = (v, far) => max(-far, min(far, v));
@@ -55,6 +56,16 @@ const turned = ([x, z], degrees) => { const s = sin(degrees * PI / 180), c = cos
 const spotOf = (it) => (Array.isArray(it) ? it : it.at ?? [0, 0]);
 /** How far a thing goes when it is pulled by (dx, dz) metres: to the next place on a grid. */
 export const snap = (it, dx, dz, grid) => { const far = it.type || Array.isArray(it) ? BIG : START; return [dx, dz].map((d, i) => { const v = spotOf(it)[i]; return d ? tidy(within(round((v + d) / grid) * grid, far) - v) : 0; }); };
+/** Where a thing stands on the lot, and the way it looks: { x, z, yaw }; '': the lot itself. In a row the first one counts. */
+export const stand = (raw, where) => {
+  let o = raw, home = { x: 0, z: 0, yaw: 0 };
+  for (const key of path(where)) { o = o[key]; if (typeof key === 'string') continue; const [left, ahead] = spotOf(o), [x, z] = frame(home)(ahead, left); home = { x, z, yaw: home.yaw + (o.yaw ?? 0) * PI / 180 }; }
+  return home;
+};
+/** The group a thing is in, or ''. */
+export const home = (where) => where.slice(0, max(0, where.lastIndexOf('.items[')));
+/** A place of the lot as something that stands there sees it: [to the left, ahead]. */
+export const into = ({ x, z, yaw }, px, pz) => turned([px - x, pz - z], -yaw * 180 / PI);
 export function move(it, dx, dz) { const [x, z] = spotOf(it); if (!Array.isArray(it)) it.at = [x, z]; Object.assign(spotOf(it), [tidy(x + dx), tidy(z + dz)]); }
 /** Gives a thing that is made of places a place of its own, in the middle of them, so that it turns about that. */
 function anchor(it) {
@@ -71,10 +82,41 @@ export function turn(it, by) {
   it.yaw = ((it.yaw ?? 0) + by + 540) % 360 - 180;
   if (it.repeat?.step) it.repeat.step = turned(it.repeat.step, by);
 }
-/** Each returns where the new one is. */
-export function add(raw, it, [x, z] = [0, 0]) { const list = listOf(it), all = raw[list] ??= [], own = structuredClone(it); if (own.points) anchor(own); if (!Array.isArray(own)) own.at = [0, 0]; move(own, x, z); all.push(own); return `${list}[${all.length - 1}]`; }
-export function copy(raw, where) { const [list, i] = path(where), own = structuredClone(raw[list][i]); move(own, ...snap(own, -3, 0, 0.5)); raw[list].splice(i + 1, 0, own); return `${list}[${i + 1}]`; }
-export function remove(raw, where) { const [list, i] = path(where); raw[list].splice(i, 1); }
+/** Each returns where the new one is. group: where to put it, if not on the lot. */
+export function add(raw, it, [x, z] = [0, 0], group = '') { const list = group ? `${group}.items` : listOf(it), all = group ? find(raw, group).items : raw[list] ??= [], own = structuredClone(it); if (own.points) anchor(own); if (!Array.isArray(own)) own.at = [0, 0]; move(own, x, z); all.push(own); return `${list}[${all.length - 1}]`; }
+const among = (raw, where) => { const keys = path(where), i = keys.pop(); return [keys.reduce((o, key) => o[key], raw), i]; };
+export function copy(raw, where) { const [all, i] = among(raw, where), own = structuredClone(all[i]); move(own, ...snap(own, -3, 0, 0.5)); all.splice(i + 1, 0, own); return where.replace(/\d+\]$/, `${i + 1}]`); }
+export function remove(raw, where) { const [all, i] = among(raw, where); all.splice(i, 1); }
+/** Puts a thing into a new group of its own, which more can be added to. */
+export function group(raw, where) { const [all, i] = among(raw, where), it = all[i]; if (!it.at) anchor(it); all[i] = { type: 'group', at: it.at, items: [{ ...it, at: [0, 0] }] }; }
+
+// ---- the places that a track, a curve or a line goes through ----
+export const spots = (it) => it?.points ?? (it?.from ? [it.from, it.to] : []);
+/** Which of the parts of a track, each from one place to the next, are dirt. */
+export const dirt = ({ points, dirt: parts = [] }) => points.map((_, i) => parts.some(([a, b]) => (a < b ? i >= a && i < b : i >= a || i < b)));
+export function setDirt(it, parts) {
+  const n = parts.length, all = parts.every(Boolean) ? [[0, 0]] : parts.flatMap((on, i) => { if (!on || parts.at(i - 1)) return []; let end = i; while (parts[end % n]) end++; return [[i, end % n]]; });
+  if (all.length) it.dirt = all; else delete it.dirt;
+}
+export function moveSpot(it, k, spot) { if (it.points) it.points[k] = spot; else it[k ? 'to' : 'from'] = spot; }
+/** A new one after the one numbered k; its part of a track is what the part it lies in was. */
+export function addSpot(it, k, spot) { const parts = it.type === 'track' && dirt(it); it.points.splice(k + 1, 0, spot); if (parts) { parts.splice(k + 1, 0, parts[k]); setDirt(it, parts); } }
+export function dropSpot(it, k) { const parts = it.type === 'track' && dirt(it); it.points.splice(k, 1); if (parts) { parts.splice(k, 1); setDirt(it, parts); } }
+
+// ---- the side view of what one rides on ----
+export const shapeOf = (raw, it) => (typeof it.shape === 'string' ? raw.shapes[it.shape] : it.shape);
+/** Changes the shape of a thing; a shape with a name, for all that have it. */
+export function setShape(raw, it, shape) { if (typeof it.shape === 'string') raw.shapes[it.shape] = shape; else it.shape = shape; }
+/** Where each part of a shape starts, and where the last one ends: { u: metres forward, y: metres up, a: its slope, radians }. */
+export const joints = (shape) => [{ u: 0, y: 0, a: 0 }, ...profile(shape).map((p) => { const { u, y } = along(p, p.l); return { u, y, a: p.a1 ?? atan2(p.ty, p.tu) }; })];
+/** The part of this kind that starts at a joint and ends as near to (u, y) as such a one can. */
+export function fit(kind, from, u, y) {
+  const tenth = (v) => round(v * 10) / 10, far = (v) => max(0.5, min(100, tenth(v))), du = u - from.u, dy = y - from.y, on = du * cos(from.a) + dy * sin(from.a), off = dy * cos(from.a) - du * sin(from.a);
+  if (kind === 'to') return { to: [far(du), max(0, min(15, tenth(y)))] };
+  if (kind !== 'bend') return { [kind]: far(kind === 'straight' ? on : du) };
+  const turn = 2 * atan2(off, on), angle = round(turn * 180 / PI) || 1;
+  return { bend: max(1, min(100, tenth(hypot(on, off) / 2 / max(sin(abs(turn) / 2), 0.01)))), angle };
+}
 
 /** Gives a material another name, or takes it away, and with it from all that is made of it. */
 export function rename(raw, from, to) {
@@ -100,7 +142,7 @@ export function createEdit(changed) {
       const raw = structuredClone(now.raw);
       try {
         const made = work(raw);
-        const next = lay(raw), lost = keeps && /^(objects|paint)/.test(keeps) && ![...next.map.objects, ...next.map.paint].some((o) => o.where.startsWith(keeps));
+        const next = lay(raw), lost = keeps && find(raw, keeps)?.type !== 'group' && /^(objects|paint)/.test(keeps) && ![...next.map.objects, ...next.map.paint].some((o) => o.where.startsWith(keeps));
         if (lost) return { refused: next.faults.find((fault) => fault.startsWith(keeps)) ?? 'This cannot be built.' };
         past.push(now); if (past.length > STEPS) past.shift();
         future = []; go(next);

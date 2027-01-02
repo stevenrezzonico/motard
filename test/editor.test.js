@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const store = new Map(), elements = {};
 const element = (own) => ({
   on: {}, kids: [], hidden: false, disabled: false, textContent: '', value: '', clientWidth: 1390, clientHeight: 1000,
-  addEventListener(type, f) { this.on[type] = f; }, append(...kids) { this.kids.push(...kids); }, replaceChildren(...kids) { this.kids = kids; }, before(kid) { const home = el(this.home); home.kids.splice(home.kids.indexOf(this), 0, kid); }, remove() { this.gone = true; }, focus() { document.activeElement = this; }, setPointerCapture() {}, click() { this.on.click(); }, ...own,
+  addEventListener(type, f) { this.on[type] = f; }, append(...kids) { this.kids.push(...kids); }, replaceChildren(...kids) { this.kids = kids; }, before(kid) { const home = el(this.home); home.kids.splice(home.kids.indexOf(this), 0, kid); }, remove() { this.gone = true; }, contains() { return false; }, parentElement: {}, getBoundingClientRect: () => ({ left: 0, top: 0 }), focus() { document.activeElement = this; }, setPointerCapture() {}, click() { this.on.click(); }, ...own,
 });
 Object.assign(globalThis, {
   document: { getElementById: (id) => (elements[id] ??= element()), createElement: () => element() }, location: { reload() { store.set('started', 'again'); } }, confirm: () => true,
@@ -75,4 +75,33 @@ test('every control of every thing takes what it shows', () => {
     for (const c of controls) { c.on.change(); assert.ok(!/must|missing/.test(el('mapperNote').textContent), `${b.textContent}, ${c.ariaLabel}: ${el('mapperNote').textContent}`); }
     el('mapRemove').click();
   }
+});
+
+test('a track is drawn by pulling its places, a group is opened, a thing stands in a row, and a ramp changes from the side', () => {
+  const box = element({ offsetWidth: 390 }), editor = createEditor(box), press = (name) => el('things').kids.slice(-Object.keys(THINGS).length).flatMap((fold) => fold.kids[1].kids).find((b) => b.textContent === name).click();
+  const at = ([x, z]) => { const [vx, vz, k] = draft().view; return { target: box, button: 0, clientX: 890 - (x - vx) * k, clientY: 500 - (z - vz) * k }; }, click = (spot) => { box.on.pointerdown(at(spot)); box.on.pointerup(at(spot)); }, pull = (from, to) => { box.on.pointerdown(at(from)); box.on.pointermove(at(to)); box.on.pointerup(at(to)); };
+  editor.focus(); el('mapEmpty').click();
+  press('Track'); const [x, z] = last().at, lies = (k) => { const [left, ahead] = last().points[k]; return [x + left, z + ahead]; };
+  pull(lies(1), [x - 30, z + 20]); assert.deepEqual([last().points[1], last().points.length, el('spotName').textContent], [[-30, 20], 6, 'Place 2 of 6']);
+  const [a, b] = [lies(3), lies(4)]; pull([(a[0] + b[0]) / 2 + 2.5, 0 + (a[1] + b[1]) / 2], [x + 40, z]); assert.deepEqual([last().points.length, last().points[4]], [7, [40, 0]]);
+  el('spotDirt').checked = true; el('spotDirt').on.change(); assert.deepEqual(last().dirt, [[4, 5]]);
+  editor.key('Delete', { target: el('picked') }); assert.deepEqual([last().points.length, last().dirt, el('picked').textContent], [6, undefined, 'Track']);
+  el('mapRemove').click();
+
+  press('Barrier'); enter(el('copies'), 'How many in a row', 3); assert.deepEqual(last().repeat, { count: 3, step: [5, 0], turn: 0 });
+  enter(el('copies'), 'Next one (m): to the left', 4); control(el('details'), 'Colour: one more, in turn').click(); enter(el('details'), 'Colour 2', 'red'); assert.deepEqual([last().repeat.step, last().paint], [[4, 0], ['plain', 'red']]);
+  el('mapGroup').click(); assert.deepEqual([last().type, last().items.length, el('mapGroup').textContent], ['group', 1, 'Open the group']);
+  el('mapGroup').click(); assert.equal(el('mapLeave').hidden, false); press('Cone'); assert.deepEqual([last().items.length, el('picked').textContent], [2, 'Cone']);
+  const before = last().items[1].at; editor.key('ArrowUp', { target: el('picked') }); assert.deepEqual(last().items[1].at, [before[0], before[1] + 0.5]);
+  press('Arrow'); assert.deepEqual([draft().raw.paint.length, el('mapLeave').hidden], [1, true], 'paint does not go among things');
+  const objects = draft().raw.objects.length; click([-150, -150]); assert.equal(el('picked').textContent, 'Nothing chosen');
+
+  press('Tabletop'); const parts = el('side').kids.at(-2), corner = el('side').kids.at(-4), part = () => last().shape;
+  assert.equal(draft().raw.objects.length, objects + 1); assert.equal(parts.kids.length, 3);
+  enter(parts, 'Part 2: length', 12); assert.deepEqual(part()[1], { flat: 12 });
+  enter(parts, 'Part 2', 'to'); assert.equal(part()[1].to[0], 12); enter(parts, 'Part 2: height', 2); assert.equal(part()[1].to[1], 2);
+  el('side').kids.at(-1).click(); assert.deepEqual(part().map((p) => Object.keys(p)[0]), ['bend', 'to', 'flat', 'down'], 'before the way down');
+  control(parts, 'Delete part 3').click(); assert.equal(part().length, 3);
+  const end = part().at(-1).down, width = 322 - 28; corner.on.pointerdown({ clientX: 14 + width, clientY: 116 }); corner.on.pointermove({ clientX: 14 + width - 30, clientY: 116 }); corner.on.pointerup({});
+  assert.ok(part().at(-1).down < end && part().at(-1).down >= 0.5);
 });

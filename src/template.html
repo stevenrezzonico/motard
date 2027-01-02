@@ -106,6 +106,15 @@
   #details summary { padding: 5px 0; font-size: 16px; cursor: pointer; }
   #menu .form button { height: 30px; margin: 4px 0; font-size: 16px; }
   .one { padding: 4px 0 8px; }
+  .form .line { flex-wrap: wrap; justify-content: flex-end; }
+  .form small { min-width: 14px; font-size: 14px; color: var(--dim); }
+  #menu .form .small { width: auto; min-width: 30px; height: 28px; margin: 0; padding: 0 8px; text-align: center; }
+  #menu .form label { font-size: 16px; }
+  #side .line select { width: 96px; margin-right: auto; }
+  #menu #side input[type=number] { width: 58px; }
+  #side canvas { position: static; width: 322px; height: 130px; border: 1px solid var(--line); border-radius: 4px; cursor: grab; touch-action: none; }
+  #menu #side p, #menu #spotHint { margin-top: 2px; }
+  #tools div[hidden] { display: none; }
   #menu #mapperNote { height: auto; padding: 8px 0 0; margin: 0; font-size: 15px; line-height: 1.4; color: #ff9d86; background: none; }
   #menu #mapperNote:empty { display: none; }
   #menu #picked { margin-top: 12px; font-size: 20px; color: var(--ink); }
@@ -216,12 +225,19 @@
     <label>Name<input type="text" id="mapName" maxlength="40" autocomplete="off" spellcheck="false"></label>
     <div class="row"><button type="button" id="mapPlay">Play</button><button type="button" id="mapUndo">Undo</button><button type="button" id="mapRedo">Redo</button></div>
     <div role="status"><button type="button" id="mapperNote"></button></div>
+    <div class="row"><button type="button" id="mapLeave">Leave the group</button></div>
     <h3 id="picked" tabindex="0" role="status"></h3>
     <p id="pickedHint">Click something on the lot, or add something from below.</p>
     <div id="tools">
       <div class="row"><button type="button" id="mapLeft">Turn left</button><button type="button" id="mapRight">Turn right</button></div>
       <div class="row"><button type="button" id="mapCopy">Copy</button><button type="button" id="mapRemove">Delete</button></div>
+      <div class="row"><button type="button" id="mapGroup">Make it a group</button></div>
+      <p id="spotHint">Pull its white dots to change its way, and the grey ones to get more of them. Click a white dot to choose it.</p>
+      <div id="spotPart" class="form"><div class="line"><span id="spotName"></span><button type="button" id="spotDrop" class="small">Delete</button></div><label>Dirt from here to the next<input type="checkbox" id="spotDirt"></label></div>
+      <div id="shapePart" class="form"><h3>From the side</h3><label>Shape<select id="shapeName"></select></label><div id="side"></div></div>
+      <h3>Details</h3>
       <div id="details" class="form"></div>
+      <div id="copiesPart" class="form"><h3>Copies</h3><div id="copies"></div></div>
     </div>
     <h3>Add</h3>
     <div id="things" class="parts"></div>
@@ -232,7 +248,7 @@
     <div class="row"><button type="button" id="mapEmpty">Empty lot</button><button type="button" id="mapTake">Copy the one I ride</button></div>
     <input type="file" id="mapperFile" accept=".json" hidden>
     <button type="button" id="mapperDone">Done</button>
-    <p>Drag a thing to move it, drag the ground or use the right button to look elsewhere, and zoom with the wheel. Hills, tracks and patches of ground move once they are chosen. Arrow keys move what is chosen, Q and E turn it, Ctrl+D copies, Delete takes it away, Ctrl+Z goes back; hold Shift for small steps. It needs a mouse and a keyboard.</p>
+    <p>Drag a thing to move it, drag the ground or use the right button to look elsewhere, and zoom with the wheel. Hills, tracks and patches of ground move once they are chosen. Double-click a group to get at what is in it. Arrow keys move what is chosen, Q and E turn it, Ctrl+D copies, Delete takes it away, Ctrl+Z goes back; hold Shift for small steps. It needs a mouse and a keyboard.</p>
   </section>
 </dialog>
 <div class="hud" id="error"></div>

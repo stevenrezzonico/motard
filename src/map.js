@@ -95,7 +95,7 @@ export const OBJECTS = {
   mound: { shape: [shape], width: width(2, 40) },
   area: { size: [pair(num(2, 316))], ground: [one('asphalt', 'dirt')] },
 };
-const FRESH = [as({ turn: num(0, 1).is }, (v, where, map) => (Array.isArray(v) ? pair(num(0, 1))(v, where, map) : num(0, 1)(v, where))), 0.7], INKS = [inTurn(color(PAINTS)), 'white'], THICK = width(0.05, 3, 0.12);
+const FRESH = [as({ range: num(0, 1).is }, (v, where, map) => (Array.isArray(v) ? pair(num(0, 1))(v, where, map) : num(0, 1)(v, where))), 0.7], INKS = [inTurn(color(PAINTS)), 'white'], THICK = width(0.05, 3, 0.12);
 export const PAINT = {
   line: { from: [spot], to: [spot], width: THICK, color: INKS, fresh: FRESH, renewed: [num(0, 1), 0] },
   curve: { points: [list(spot, 3, 100)], width: THICK, color: INKS, fresh: FRESH },
@@ -118,7 +118,7 @@ const TOP = {
 
 const tableOf = (type, what) => { const own = (what === 'paint' ? PAINT : OBJECTS)[type]; return type === 'group' ? GROUP : { ...(own.from || own.points ? ANYWHERE : HERE), ...own }; };
 /** What the editor may change of a thing in a list of the file, of the start, and of what has no place on the lot: key: [check, what it is if left out]. */
-export const FIELDS = { start: START, puddle: PUDDLE, fence: FENCE, material: MATERIAL, map: { author: TOP.author, ground: TOP.ground } }, fieldsOf = (it, what) => (Array.isArray(it) ? PUDDLE : it.type ? tableOf(it.type, what) : START);
+export const FIELDS = { start: START, puddle: PUDDLE, fence: FENCE, material: MATERIAL, map: { author: TOP.author, ground: TOP.ground }, repeat: REPEAT }, fieldsOf = (it, what) => (Array.isArray(it) ? PUDDLE : it.type ? tableOf(it.type, what) : START);
 export const materials = (raw) => [...Object.keys(OWN), ...Object.keys(raw.materials ?? {}).filter((name) => name !== 'note')];
 
 /** Lays out a list of the file: each thing in its place on the lot, with x, z and yaw; groups are taken apart and repeats written out. */
