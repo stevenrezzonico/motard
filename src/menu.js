@@ -5,7 +5,7 @@ import { make } from './form.js';
 import { ACTIONS, bind, buttonName, free, keyName } from './keys.js';
 import { BIKE, RIDER } from './livery.js';
 import { CHOSEN, HOUSE, MAP, TROUBLE, readMap, source, writeMap } from './map.js';
-import { give as save, take } from './mapfile.js';
+import { give as save, link, take } from './mapfile.js';
 import { clean, cleanName, cleanNumber } from './settings.js';
 import { again, draft, play } from './stored.js';
 
@@ -15,9 +15,9 @@ const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the 
 const PAGES = { paused: [], settings: ['toSettings', 'back'], garage: ['toGarage', 'garageDone', 'bike'], wardrobe: ['toWardrobe', 'wardrobeDone', 'rider'], mapper: ['toMapper', 'mapperDone'], controls: ['toControls', 'controlsDone'], maps: ['toMaps', 'mapsDone'], tricks: ['toTricks', 'tricksDone'] }; // each with the button that leads there, the one back, and what it shows
 const PATIENCE = 6; // s to press the key or button one wants
 
-/** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. tricks: { lessons(), or nothing where there are none, records(), learn(number) }. */
+/** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. tricks: { lessons(), or nothing where there are none, records(), learn(number), filmed(): whether there is a ride to see again, film(): shows it }. */
 export function createMenu(settings, change, studio, show, tricks) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), swap = $('swap'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), names = Object.fromEntries([...graphics.options].map((o) => [o.value, o.text]));
+  const $ = (id) => document.getElementById(id), box = $('menu'), film = $('toFilm'), name = $('name'), number = $('number'), swing = $('swing'), ghost = $('ghost'), rumble = $('rumble'), swap = $('swap'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), names = Object.fromEntries([...graphics.options].map((o) => [o.value, o.text]));
   let held = '', wait = 0, asking = null, deaf = false; // asking: what gets the next key or button, { kind, name, el, left }; deaf: the button it got was A, and letting go of that chooses nothing
 
   const editors = Object.fromEntries(Object.entries({ garage: BIKE, wardrobe: RIDER }).map(([id, groups]) => [id, createGarage(id, groups, box, PALETTE, studio, () => settings, (chosen) => apply({ ...settings, ...chosen }))]));
@@ -31,12 +31,13 @@ export function createMenu(settings, change, studio, show, tricks) {
     $('plan').hidden = page !== 'mapper';
     if (!box.open) box.showModal();
     show(PAGES[page][2] ?? '');
+    film.disabled = !tricks.filmed();
     if (page === 'maps') list(); else if (page === 'tricks') learned(); else if (page === 'controls') note('');
     ({ paused: $('resume'), settings: number, controls: first, maps: $('mapList').firstChild ?? $('loadMap'), tricks: $('lessonList').firstChild ?? $('tricksDone'), ...editors })[page].focus();
   }
   function back() { const [door] = PAGES[shown()]; if (door) { open('paused'); $(door).focus(); } else box.close(); }
   function fill() {
-    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; rumble.checked = settings.rumble; swap.checked = settings.swap; volume.value = settings.volume; graphics.value = settings.graphics; values.checked = settings.values;
+    name.value = settings.name; number.value = settings.number; swing.checked = settings.swing; ghost.checked = settings.ghost; rumble.checked = settings.rumble; swap.checked = settings.swap; volume.value = settings.volume; graphics.value = settings.graphics; values.checked = settings.values;
     for (const { fill } of Object.values(editors)) fill();
     label();
   }
@@ -101,6 +102,7 @@ export function createMenu(settings, change, studio, show, tricks) {
     apply({ ...settings, [key]: text });
   });
   swing.addEventListener('change', () => apply({ ...settings, swing: swing.checked }));
+  ghost.addEventListener('change', () => apply({ ...settings, ghost: ghost.checked }));
   rumble.addEventListener('change', () => apply({ ...settings, rumble: rumble.checked }));
   swap.addEventListener('change', () => apply({ ...settings, swap: swap.checked }));
   volume.addEventListener('input', louder);
@@ -110,10 +112,17 @@ export function createMenu(settings, change, studio, show, tricks) {
   file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]).then(tell); file.value = ''; }); // emptied, or the same file could not be chosen again once it is mended
   $('loadMap').addEventListener('click', () => file.click());
   $('saveMap').addEventListener('click', () => save());
+  $('linkMap').addEventListener('click', async () => {
+    try {
+      const text = await link();
+      try { await navigator.clipboard.writeText(text); tell('The link is copied. Whoever opens it rides this map.'); } catch { prompt('Copy this link:', text); } // not every browser lets a page do that
+    } catch (error) { tell(`No link for this map: ${error.message}`); }
+  });
   $('sameMap').addEventListener('click', again);
   $('sameMap').hidden = TROUBLE === null;
   $('mapNow').textContent = MAP.name;
   $('resume').addEventListener('click', () => box.close());
+  film.addEventListener('click', () => { box.close(); tricks.film(); });
   for (const [page, [door, done]] of Object.entries(PAGES)) if (door) { $(door).addEventListener('click', () => open(page)); $(done).addEventListener('click', back); }
   $('usualControls').addEventListener('click', () => { const { keys, pad, swap, rumble } = clean(); apply({ ...settings, keys, pad, swap, rumble }); fill(); });
   $('defaults').addEventListener('click', () => { const { shapes, colors, keys, pad, swap, rumble } = settings; apply({ ...clean(), shapes, colors, keys, pad, swap, rumble }); fill(); }); // the bike, the rider and the controls have buttons of their own

@@ -30,7 +30,7 @@ test('light becomes screen colour once: in `fast` in every shader that draws lig
     createRenderer({ getContext: () => gl, clientWidth: 64, clientHeight: 36 }, { world: mesh(), movers: mesh(), detail: { size: 4, layers: 1, data: new Uint8Array(64) }, art: { width: 8, height: 8 } }, quality);
     for (const create of [createLines, createSkids, createWetTracks, createSmoke, createSparks]) create(gl, quality);
     const calls = codes.map((code) => code.split('grade(').length - 1).filter(Boolean); // one is its definition
-    assert.deepEqual(calls, Array(quality.hdr ? 1 : 12).fill(2), name); // 12: surfaces, those with holes and lines, each also as the simpler one for the first pictures, sky, skids, wet tracks, smoke, sparks and their glow
+    assert.deepEqual(calls, Array(quality.hdr ? 1 : 13).fill(2), name); // 13: surfaces, those with holes and lines, each also as the simpler one for the first pictures, the ghost, sky, skids, wet tracks, smoke, sparks and their glow
   }
 });
 

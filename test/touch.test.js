@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toPad } from '../src/touch.js';
+import { toPad, motorOf } from '../src/touch.js';
+import { drags } from '../src/drag.js';
 import { createInput, createInputState, mapInput } from '../src/input.js';
 import { PAD } from '../src/keys.js';
 
@@ -43,4 +44,21 @@ test('fingers stand in for a gamepad whatever its buttons were given to, mean no
   real.buttons[2] = { pressed: true, value: 1 }; now(); assert.ok(!touch.on);
   touch.on = true; listeners.keydown({ code: 'KeyW', preventDefault() {} }); now(); assert.ok(!touch.on);
   delete globalThis.addEventListener; Object.defineProperty(globalThis, 'navigator', before);
+});
+
+test('a phone shakes with the same orders as a gamepad, the harder the longer, and not before the first tap', () => {
+  const told = [], nav = { vibrate: (ms) => told.push(ms), userActivation: { hasBeenActive: false } }, motor = motorOf(nav), shake = (strongMagnitude, weakMagnitude) => motor.playEffect('dual-rumble', { duration: 120, strongMagnitude, weakMagnitude });
+  shake(1, 0); assert.deepEqual(told, []); nav.userActivation.hasBeenActive = true;
+  shake(1, 0); shake(0.5, 0); shake(0, 0.5); shake(0.1, 0.2); motor.reset(); assert.deepEqual(told, [60, 30, 18, 0]);
+  assert.equal(motorOf({}), undefined, 'an iPhone'); assert.equal(motorOf(undefined), undefined);
+});
+
+test('a finger turns the picture, a second one zooms, one that stays clicks, and one that began elsewhere does nothing', () => {
+  const on = {}, el = { addEventListener: (type, f) => { on[type] = f; }, setPointerCapture() {} }, told = [], at = (pointerId, clientX, clientY = 0) => ({ pointerId, clientX, clientY });
+  drags(el, (e) => e.clientX >= 0, (x, y) => told.push(['turn', x, y]), (by) => told.push(['zoom', by]), () => told.push(['click']));
+  on.pointerdown(at(1, 10)); on.pointermove(at(1, 12)); on.pointerup(at(1, 12)); assert.deepEqual(told.splice(0), [['click']]);
+  on.pointerdown(at(1, 10)); on.pointermove(at(1, 20, 5)); assert.deepEqual(told.splice(0), [['turn', 10, 5]]);
+  on.pointerdown(at(2, 120, 5)); on.pointermove(at(2, 220, 5)); on.pointerup(at(2, 220, 5)); assert.deepEqual(told.splice(0), [['zoom', 2]]);
+  on.pointermove(at(1, 30, 5)); on.pointercancel(at(1)); on.pointermove(at(1, 99)); assert.deepEqual(told.splice(0), [['turn', 10, 0]]);
+  on.pointerdown(at(3, -5)); on.pointermove(at(3, 50)); on.pointerup(at(3, 50)); assert.deepEqual(told, []);
 });

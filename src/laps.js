@@ -29,7 +29,7 @@ export function createLaps(map) {
   const c = course(map);
   if (!c) return null;
   const { line, long, half, jumps } = c, name = `${map.name} ${long.toFixed(1)}`, store = bests('motard-laps'), stored = store.of(name), start = nearest(line, map.start.x, map.start.z); // another track under the same name has a best lap of its own
-  const s = { running: false, time: 0, cut: false, last: null, best: stored > 0 ? stored : null, gap: null, say: null, home: hypot(start.x - map.start.x, start.z - map.start.z) < half };
+  const s = { name, running: false, time: 0, cut: false, last: null, best: stored > 0 ? stored : null, gap: null, say: null, home: hypot(start.x - map.start.x, start.z - map.start.z) < half };
   let x = 0, z = 0, ahead = 0, place = null, on = false, gone = 0, beside = 0, away = 0, show = 0; // ahead: m past the line; place: of the track, where the bike last was on it; gone: m of the track since the line; beside: m ridden off the track
 
   const say = (title, detail, kind = 'done') => { s.say = { name: title, detail, kind }; show = SHOW; };

@@ -25,14 +25,14 @@ function failed(gl) {
 /** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
   const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
-  let parts, whole, renderer, effects, quality, ratio, density, standing = false, lost = null, plain, loading = false, jumped = true, room = 1, sharp = 0, bare = false; // plain: the shaders that take longest are still on their way, and simpler ones draw; loading: the parts are, at the start
+  let parts, whole, renderer, effects, quality, ratio, density, standing = false, lost = null, plain, loading = false, jumped = true, finest = 0, room = 1, sharp = 0, bare = false; // plain: the shaders that take longest are still on their way, and simpler ones draw; loading: the parts are, at the start
 
   function resize() {
     renderer.resize(ratio);
     camera.aspect = canvas.clientWidth / canvas.clientHeight;
   }
-  function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, quality.ratio); resize(); }
-  const draw = (at, dt, inHead) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead, sharp); jumped = false; };
+  function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, Math.max(quality.ratio, finest)); resize(); }
+  const draw = (at, dt, inHead, ghost) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead, sharp, ghost); jumped = false; };
   const faulty = () => { draw(bikeAt, 0); return quality.hdr && failed(renderer.gl); }; // the simplest profile has none below it: better a picture with faults than none
   /** Waits for the shaders the first picture needs and draws one. Throws if this card cannot. */
   function prove() {
@@ -109,6 +109,8 @@ export function createScene(canvas, cones, model) {
     bare(on) { bare = on; repaint(); },
     /** The mesh of all that moves, as Builder made it. */
     get movers() { return parts.movers; },
+    /** At least so many pixels per CSS pixel, if the screen has them; 0: as the profile says. */
+    sharpen(least) { finest = least; fullResolution(); },
     /** Lowers the resolution one step, fullResolution() takes that back; returns false at the lower limit. */
     lowerResolution() {
       if (ratio <= 0.7) return false;
@@ -124,15 +126,16 @@ export function createScene(canvas, cones, model) {
       draws(5);
       return (performance.now() - began) / 5;
     },
-    render(bike, head, dt) {
+    /** ghost: of ghost.js, or null. again: a replay, whose tracks are on the ground already. */
+    render(bike, head, dt, ghost, again) {
       settle();
       poseCones(cones);
-      for (const effect of effects) effect.update(bike, dt);
+      for (const effect of effects) if (!again || !effect.tracks) effect.update(bike, dt);
       stir(bike, dt);
       if (view.update(bike, head, dt) || standing) jumped = true;
       standing = false;
       sharp = bikeAt.copy(bike.pos).sub(camera.position).dot(camera.forward); // below 0 for the cameras the rider wears
-      draw(bikeAt.copy(bike.pos), dt, !head.visible);
+      draw(bikeAt.copy(bike.pos), dt, !head.visible, ghost);
     },
     /** Shows a bike at `at` from a point `far` from the middle of the picture. turn: rad, from the world's z towards its x; up: rad; covers: the part of the width on the left that something else needs. */
     stand(at, middle, turn, up, far, fov, covers) {

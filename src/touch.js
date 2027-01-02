@@ -5,6 +5,7 @@ import { clamp } from './math.js';
 const REACH = 52; // CSS pixels, about 8 mm: from the middle of a stick to its end
 const GUARD = 0.27; // tan 15°, as for the body on the gamepad: a thumb that steers strays this much up or down, which must be no gas and no brake
 const REST = 8; // CSS pixels up or down in which the bike rolls
+const FAINT = 0.2, BUZZ = 60; // what is weaker than that is not worth the battery; ms the strongest shake lasts, a little longer than rumble.js waits before the next
 const PULL = 24; // CSS pixels: from here on a finger in the middle moves the camera
 
 /** Pure: fingers -> a gamepad in the standard order. A finger: { on: the stick 'ride' or 'body', 'view', or the button's name in PAD, dx, dy: how far it is from where it came down, in CSS pixels }. */
@@ -23,9 +24,15 @@ export function toPad(fingers) {
   return { axes, buttons };
 }
 
+/** The motor of a phone as input.js and rumble.js know it from a gamepad. It is only on or off, so a weaker shake is a shorter one; undefined where there is none, as on an iPhone. */
+export const motorOf = (nav) => (nav?.vibrate ? { playEffect(_, { strongMagnitude, weakMagnitude }) {
+  const by = Math.max(strongMagnitude, 0.6 * weakMagnitude);
+  if (by > FAINT && nav.userActivation?.hasBeenActive !== false) nav.vibrate(Math.round(by * BUZZ)); // before the first tap the browser would only complain
+}, reset() { nav.vibrate(0); } } : undefined);
+
 /** The controls on the page. They are there on a device that is made for fingers, or once a finger is used, and go when a key or a gamepad is. */
 export function createTouch() {
-  const $ = (id) => document.getElementById(id), box = $('touch'), bases = { ride: $('rideStick'), body: $('bodyStick') }, full = $('wide'), fingers = new Map(); // by pointerId
+  const $ = (id) => document.getElementById(id), box = $('touch'), bases = { ride: $('rideStick'), body: $('bodyStick') }, vibrationActuator = motorOf(globalThis.navigator), full = $('wide'), fingers = new Map(); // by pointerId
   const show = (on) => { if (box.hidden !== on) return; box.hidden = !on; clear(); };
   function draw({ on, el, up, x0, y0, dx, dy }) {
     const base = bases[on];
@@ -61,7 +68,7 @@ export function createTouch() {
   return {
     get on() { return !box.hidden; },
     /** The gamepad they make, once per frame: a tap shorter than that still counts. */
-    get pad() { const pad = toPad([...fingers.values()]); for (const [id, f] of fingers) if (f.up) fingers.delete(id); return pad; },
+    get pad() { const pad = { ...toPad([...fingers.values()]), vibrationActuator }; for (const [id, f] of fingers) if (f.up) fingers.delete(id); return pad; },
     /** The fingers that are down now mean nothing any more: the menu has opened, and nobody tells when they go up. */
     clear,
     hide() { show(false); },

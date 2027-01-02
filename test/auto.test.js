@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PACE, TOO_LATE, better, createGraphics, guess, lag } from '../src/auto.js';
+import { PACE, TOO_LATE, better, createGraphics, finer, guess, lag } from '../src/auto.js';
 
 const angle = (name) => `ANGLE (${name} Direct3D11 vs_5_0 ps_5_0, D3D11)`, HD = 1904 * 991;
 const XE = 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A1) Direct3D11 vs_5_0 ps_5_0, D3D11)';
@@ -19,6 +19,17 @@ test('the first guess fits the graphics card and the screen', () => {
   assert.equal(guess('Apple GPU', 844 * 390, 3), 'normal', 'an unknown card gets no more, however small the screen');
   assert.equal(guess(angle('NVIDIA, NVIDIA GeForce RTX 4080 (0x00002704)'), 3840 * 2160, 1), 'ultra');
   assert.equal(guess(angle('NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503)'), 3840 * 2160, 1), 'high');
+});
+
+test('a fast phone gets a sharper picture once it stands still, a slow one and a computer do not; one that was too slow with it goes back to the usual one', () => {
+  const ADRENO = { card: 'Adreno (TM) 740', area: 915 * 412, density: 2.6, phone: true };
+  assert.deepEqual([finer('fast', 2, 377e3, 2.6), finer('fast', 5.5, 377e3, 2.6), finer('fast', 9, 377e3, 2.6), finer('fast', 2, 377e3, 1.5), finer('high', 9, 377e3, 2.6)], [2, 1.5, 0, 2, 0]);
+  const start = (ms, more) => { let f; withStorage(() => { f = fake({ ms: { fast: ms, normal: ms * 2.1, high: ms * 3.8 }, ...ADRENO, ...more }); f.run(3, 16.7, true, false); assert.equal(f.scene.fine, 0, 'not while riding'); f.run(3, 16.7, false, true); }); return f; };
+  assert.deepEqual([start(9).scene.fine, start(4).scene.fine, start(4, { phone: false }).scene.fine], [0, 2, 0]);
+  const quick = start(1); assert.deepEqual([quick.log, quick.scene.fine], [['fast', 'high'], 2]);
+  const late = start(4); late.scene.speed = () => 30; late.run(6, 30); assert.deepEqual([late.scene.fine, late.scene.lower > 0, late.log], [0, true, ['fast']]);
+  late.scene.speed = () => 4; late.run(200, 16.7, false, true); assert.equal(late.scene.fine, 0, 'not again');
+  const own = start(3, { choice: 'normal' }); assert.deepEqual([own.log, own.scene.fine], [['normal'], 1.5]);
 });
 
 test('up only with a large reserve', () => {
@@ -47,7 +58,7 @@ function fake({ ms = {}, broken = [], ...first } = {}) {
   const log = [], scene = {
     gl: null, lost: null, lower: 0, tests: 0,
     setProfile(name) { if (broken.includes(name)) throw new Error('no'); log.push(name); scene.gl = {}; scene.lost = null; scene.lower = 0; },
-    speed() { scene.tests++; return ms[log.at(-1)] ?? 11; }, lowerResolution() { return scene.lower < 2 && !!++scene.lower; }, fullResolution() { scene.lower = 0; },
+    speed() { scene.tests++; return ms[log.at(-1)] ?? 11; }, lowerResolution() { return scene.lower < 2 && !!++scene.lower; }, fullResolution() { scene.lower = 0; }, fine: 0, sharpen(n) { scene.fine = n; },
   };
   const g = createGraphics(scene, { choice: 'auto', card: XE, area: HD, density: 1, ...first }, () => {});
   /** Rides (or rests) for some seconds with pictures so many ms apart. */

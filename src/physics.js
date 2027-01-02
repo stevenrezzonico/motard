@@ -158,7 +158,7 @@ export function createBike(at = SPAWN) {
 }
 export function resetBike(bike, at) { Object.assign(bike, createBike(at)); }
 
-function axes(bike) {
+export function axes(bike) {
   bike.F.set(0, 0, 1).applyQuaternion(bike.quat);
   bike.U.set(0, 1, 0).applyQuaternion(bike.quat);
   bike.R.set(-1, 0, 0).applyQuaternion(bike.quat);
@@ -176,7 +176,7 @@ function hubOffset(bike, front, compression, T, out) {
     .addScaledVector(strut, compression - T.suspensionSag);
 }
 
-function placeHubs(bike, T) {
+export function placeHubs(bike, T = TUNING) {
   const { pos, wheels: { front, rear } } = bike;
   hubOffset(bike, true, front.compression, T, front.pos).add(pos);
   hubOffset(bike, false, rear.compression, T, rear.pos).add(pos);

@@ -17,16 +17,19 @@ const FAMILIES = [
   [/Mali|Adreno|PowerVR/, 0.2], // phones, from very slow to as fast as a laptop: they start low, and the test at the first start finds the fast ones
 ];
 const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 24 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the circuit, with grass all over, takes up to 1.6 times as much, which shows when the speed is measured
-/** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel. The 0.65 million on top are the work that does not depend on the size. */
-const cost = (profile, area, density) => COST[profile] * (0.65 + area * Math.min(density, PROFILES[profile].ratio) ** 2 / 1e6);
+/** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel; fine: at least so many of them are drawn. The 0.65 million on top are the work that does not depend on the size. */
+const cost = (profile, area, density, fine = 0) => COST[profile] * (0.65 + area * Math.min(density, Math.max(PROFILES[profile].ratio, fine)) ** 2 / 1e6);
+const FINE = [2, 1.5]; // pixels per CSS pixel on a phone that has time for them: there the eye is close, and a sharp picture counts for more than a richer one
 
 /** The best profile that should hold 60 pictures a second, with some reserve. An unknown card gets no more than `normal`. */
-export function guess(card, area, density) {
+export function guess(card, area, density, fine) {
   const speed = FAMILIES.find(([name]) => name.test(card))?.[1];
-  return ORDER.findLast((p) => (speed || !['high', 'ultra'].includes(p)) && cost(p, area, density) / (speed ?? 0.7) < 15) ?? ORDER[0];
+  return ORDER.findLast((p) => (speed || !['high', 'ultra'].includes(p)) && cost(p, area, density, fine) / (speed ?? 0.7) < 15) ?? ORDER[0];
 }
 /** What a card can do that takes so many milliseconds for a picture in this profile: this one, or a higher one if that leaves a large reserve. */
-export const better = (profile, ms, area, density) => ORDER.findLast((p) => p === profile || ms * cost(p, area, density) / cost(profile, area, density) < 10);
+export const better = (profile, ms, area, density, fine) => ORDER.findLast((p) => p === profile || ms * cost(p, area, density, fine) / cost(profile, area, density) < 10);
+/** How many pixels per CSS pixel a phone has time for, when a picture takes it so long with those of the profile; 0: no more than those. */
+export const finer = (profile, ms, area, density) => FINE.find((r) => r > PROFILES[profile].ratio && ms * cost(profile, area, density, r) / cost(profile, area, density) < 10) ?? 0;
 
 /**
  * How far the pictures are behind a pace, in seconds, from that before and the time since the last picture: grows while they come slower on the average, and shrinks while they come faster.
@@ -55,9 +58,9 @@ function remember(name, profile, most) { try { localStorage.setItem(STORE, JSON.
  * Puts the first profile on and looks after it. choice: 'auto' or a profile, which only a card that cannot draw it changes. shown(profile): called after every change with what is drawn now.
  * Down goes only `auto`, and only while nobody would notice the half second it takes; until then, and below the lowest, the resolution drops; that is taken back at rest once the card is fast enough again. Up it goes once per start.
  */
-export function createGraphics(scene, { choice, card, area, density }, shown) {
-  const known = recall(card);
-  let best = known.profile ?? guess(card, area, density), running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0, steps = 0, since = 0, { most } = known, tried = !!most, rose = false, fell = false; // fell: the card gave the picture up while it was in use; steps: of the resolution, down; since: seconds since the last change of it
+export function createGraphics(scene, { choice, card, area, density, phone }, shown) {
+  const known = recall(card), least = phone ? FINE.at(-1) : 0;
+  let best = known.profile ?? guess(card, area, density, least), sharp = 0, blunt = false, running, mine, age, late, usual, allowed, heavy, spared = false, wait = 0, tries = 0, steps = 0, since = 0, { most } = known, tried = !!most, rose = false, fell = false; // sharp: how many pixels per CSS pixel are drawn instead of the profile's own, 0 for those, null until the phone's speed is known; blunt: that was too much, and is not tried again before the next start; fell: the card gave the picture up while it was in use; steps: of the resolution, down; since: seconds since the last change of it
 
   /** This profile, or the next lower one that works here. */
   function use(profile) {
@@ -66,7 +69,7 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
       if (works === ORDER[0]) throw error;
       console.error(`${works} graphics do not work here: ${error.message}`);
     }
-    running = works; mine = scene.gl; age = late = usual = allowed = steps = 0; heavy = false;
+    running = works; mine = scene.gl; age = late = usual = allowed = steps = 0; heavy = false; if (phone && !blunt) { if (sharp) scene.sharpen(0); sharp = null; }
     if (running !== profile) { most = true; keep(); }
     shown(running);
   }
@@ -105,11 +108,12 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
         }
         if (!tried && age > 1) {
           tried = true;
-          const more = better(running, Math.min(scene.speed(), scene.speed()), area, density); // the page has only just started: the better of two tries counts
+          const more = better(running, Math.min(scene.speed(), scene.speed()), area, density, least); // the page has only just started: the better of two tries counts
           if (more !== running) { use(more); rose = true; }
           return keep();
         }
       }
+      if (sharp === null && calm && age > 1) { sharp = finer(running, Math.min(scene.speed(), scene.speed()), area, density); if (sharp) scene.sharpen(sharp); }
       if (steps && calm && since > 60) { // what kept the card busy may be gone
         scene.fullResolution(); since = 0;
         if (scene.speed() < FLUID) late = age = steps = 0; else for (let n = steps; n--;) scene.lowerResolution();
@@ -123,6 +127,7 @@ export function createGraphics(scene, { choice, card, area, density }, shown) {
       if (late < TOO_LATE) return;
       late = age = 0;
       if (scene.speed() < FLUID) { allowed = usual * 1.1; return; } // not the card's fault: the screen, or a browser that saves power, shows no more. That is then the pace, until they come faster again
+      if (sharp) { sharp = 0; blunt = true; return scene.sharpen(0); }
       heavy = running !== ORDER[0];
       if (scene.lowerResolution()) { steps++; since = 0; } else age = -Infinity; // nothing left to try: looking on would only cost pictures
     },

@@ -68,6 +68,18 @@ test('the menu starts a lesson where it belongs; what it asks for gives points, 
   assert.deepEqual(errors, []);
 });
 
+test('the replay starts in the menu, stops, slows down and winds by key, leaves the ride alone and goes back to the menu', async () => {
+  const { window, els, errors, ready, key, run } = page(); await ready(); run(2);
+  const { __game: { replay, bike } } = window, tap = (code) => { key(code); run(4); key(code, 'keyup'); run(6); };
+  key('Escape'); key('Escape', 'keyup'); run(3); assert.ok(els.toFilm.disabled, 'nothing has happened yet'); els.menu.close(); window.__game.drive = () => ({ throttle: 1, weight: 1 }); run(200); window.__game.drive = null;
+  key('Escape'); key('Escape', 'keyup'); run(3); const now = JSON.stringify(bike.pos); assert.ok(!els.toFilm.disabled); els.toFilm.on.click[0]();
+  assert.ok(!els.menu.open && !els.film.hidden && replay.on); run(30); assert.ok(replay.at > 0.4 && replay.at < 0.6 && !replay.still, `${replay.at}`);
+  tap('Space'); const at = replay.at; run(20); assert.ok(replay.still && replay.at === at); tap('Space'); run(20); assert.ok(replay.at > at); els.filmSpeed.on.click[0](); assert.equal(replay.speed, 0.5);
+  key('KeyD'); run(30); key('KeyD', 'keyup'); assert.ok(replay.at > at + 1, 'wound on'); run(300); assert.ok(replay.still && replay.at === replay.end);
+  tap('Space'); assert.ok(replay.at < 0.1, 'from the start again'); assert.equal(JSON.stringify(bike.pos), now);
+  tap('Escape'); assert.ok(els.film.hidden && els.menu.open && !replay.on); els.menu.close(); run(60); assert.ok(JSON.stringify(bike.pos) !== now); assert.deepEqual(errors, []);
+});
+
 test('a finger brings the touch controls, rides and opens the menu, in which nothing is held any longer; a key puts them away', async () => {
   const { window, els, errors, ready, key, run } = page(); await ready(); run(2);
   const { bike } = window.__game, { touch } = els, on = (name) => ({ dataset: { on: name }, classList: { toggle() {} } });

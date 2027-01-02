@@ -28,6 +28,13 @@ function sound(raw, first, right) {
 }
 export const cleanKeys = (raw) => sound(raw, KEYS, (v) => typeof v === 'string' && free(v)), cleanPad = (raw) => sound(raw, PAD, (v) => Number.isInteger(v) && v >= 0 && v < BUTTONS.length);
 
+/** What the controls are called in a sentence. device: 'touch', 'pad' or 'keys'. */
+export function called({ keys, pad, swap }, device) {
+  if (device === 'touch') return { throttle: 'left thumb up', frontBrake: 'left thumb down', rearBrake: 'its button', clutch: 'its button', steer: 'left thumb', body: 'right thumb', reset: 'the round arrow' };
+  const on = device === 'pad', k = (...names) => names.map((name) => keyName(keys[name])).join(' '), sticks = ['left stick', 'right stick'], [steer, body] = on ? (swap ? sticks.reverse() : sticks) : [k('steerLeft', 'steerRight'), k('forward', 'back', 'bodyLeft', 'bodyRight')];
+  return { ...Object.fromEntries(['throttle', 'frontBrake', 'rearBrake', 'clutch', 'reset', 'camera'].map((name) => [name, on ? buttonName(pad[name]) : k(name)])), steer, body };
+}
+
 /** The table at the edge of the picture: [what, on the gamepad, on the keyboard]. */
 export function guide({ keys, pad, swap }) {
   const k = (...names) => names.map((name) => keyName(keys[name])).join(' '), b = (name) => buttonName(pad[name]), views = ['up', 'down', 'left', 'right'], own = views.some((name) => pad[name] !== PAD[name]), short = (...names) => names.map((name) => b(name).replace(/D-pad (\w+)/, (_, way) => ({ up: '↑', down: '↓', left: '←', right: '→' })[way])).join(' '); // short: or the table would reach the gauges

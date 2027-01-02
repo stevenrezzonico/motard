@@ -11,7 +11,7 @@ import { createGrade } from './grade.js';
 import { ENV_POWER, EXPOSURE, FOG, SUN, SUN_COLOR, SUN_POWER, surfaceData } from './look.js';
 import { prepared } from './movers.js';
 import { rings } from './rings.js';
-import { SHARES, earlyShaders, shadowShaders, surfaceShaders } from './shaders.js';
+import { SHARES, earlyShaders, ghostShaders, shadowShaders, surfaceShaders } from './shaders.js';
 import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
 import { rise } from './terrain.js';
@@ -142,7 +142,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       picture: target(gl, [[UNIT.uScene, gl.R11F_G11F_B10F]]),
     }),
   };
-  const sky = createSky(gl, quality), bake = quality.photo && startBake(gl, smooth);
+  const spirit = program(gl, ...ghostShaders(quality)), sky = createSky(gl, quality), bake = quality.photo && startBake(gl, smooth);
 
   // ---- what the parts bring, now or later ----
   once(world, (mesh) => { cells = createCells(mesh); inPicture = cells.list(); inOther = cells.list(); still = upload({ ...mesh, indices: cells.indices }); });
@@ -209,8 +209,8 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       if (many) resizeMany();
       first = true;
     },
-    /** camera: { viewProj, position, near, far }. focus: the middle of the shadows. effects: drawn over the solid things, in order; late() of those that have it comes after the motion blur. dt: seconds since the last picture. jump: the camera or the bike was put elsewhere, so nothing moved. sharp: metres to what the lens is focused on, for `photo`; 0: everything is sharp. */
-    draw(camera, focus, effects = [], dt = 0, jump = false, inHead = false, sharp = 0) {
+    /** camera: { viewProj, position, near, far }. focus: the middle of the shadows. effects: drawn over the solid things, in order; late() of those that have it comes after the motion blur. dt: seconds since the last picture. jump: the camera or the bike was put elsewhere, so nothing moved. sharp: metres to what the lens is focused on, for `photo`; 0: everything is sharp. ghost: { bones, share } of a second bike and rider. */
+    draw(camera, focus, effects = [], dt = 0, jump = false, inHead = false, sharp = 0, ghost = null) {
       if (missing) return;
       const e = camera.viewProj.elements;
       jump ||= first; first = false;
@@ -255,6 +255,14 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       everything(real ? surface : plain, inPicture, true);
       sky.draw();
       for (const effect of effects) effect.draw(camera, many || null);
+      if (ghost?.share) { // first how far away it is, then its colour once: nothing of its inside shows
+        const { from, cones } = moving.plain, body = () => part(moving, cones, from); // the cones come after bike and rider
+        send(boneBuffer, ghost.bones); spirit.use(); gl.uniform1f(spirit.at.uShare, ghost.share);
+        gl.colorMask(false, false, false, false); body(); gl.colorMask(true, true, true, true);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
+        body();
+        gl.disable(gl.BLEND); gl.depthFunc(gl.LESS);
+      }
       if (!quality.hdr) return;
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, passes.picture.buffer);

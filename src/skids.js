@@ -195,6 +195,7 @@ export function createWetTracks(gl, quality) {
   }
 
   return {
+    tracks: true,
     update(bike, dt) {
       if (!dt) return; // `ridden` stays as well, or a reset in a picture without time would go unseen
       now += dt;
@@ -303,6 +304,7 @@ export function createSkids(gl, quality) {
   }
 
   return {
+    tracks: true,
     update(bike, dt) {
       if (!dt) return;
       for (const t of trails) lay(t, bike, dt);

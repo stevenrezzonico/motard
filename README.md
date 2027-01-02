@@ -54,6 +54,8 @@ Every stunt gives points once it is finished: the longer or the further round, t
 
 **Lessons and records** in the pause menu keeps the best of each stunt, for each map: the longest wheelie in metres, the longest stoppie, jump, drift and so on. Like lap times, they start again with each new version of the game. On the playground the same page has ten short lessons, from the first wheelie to a 360. Each puts you where it starts, tells you what to do with your own controls, and goes on to the next one once it is done.
 
+**Replay** in the pause menu shows the last 30 seconds again, from any camera: stop it, wind to any place, play it at half or a quarter of the speed, and drag the picture to look round.
+
 ## Your own bike and rider
 
 Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each, and there are six exhausts: single, megaphone, dual, under the tail, two under the tail, and low. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for whoever rides it: four helmets (motocross, road, enduro, open with goggles and a scarf), race suit, T-shirt or hoodie, race suit, shorts or jeans, race gloves, light ones or bare hands, cross boots, high sneakers or skate shoes. Every piece goes with every other, "Whole outfit" puts on one from head to toe, and bare skin takes a tone of its own.
@@ -66,7 +68,7 @@ The settings change the number and the name on bike and rider, the volume, wheth
 
 A map is one text file: where you start, what stands on the lot and what is painted on it. Ramps, loops, bowls, pools, pits, banks, containers, cones, tracks, hills and jumps of earth may stand anywhere, at any angle.
 
-1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save this one** under **Maps** in the pause menu: that gives you the file of the map you are riding on.
+1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save this one** under **Maps** in the pause menu: that gives you the file of the map you are riding on. **Copy a link** gives you a link instead that holds the whole map: whoever opens it rides that map.
 2. Change it in any text editor. [`docs/MAP.md`](docs/MAP.md) lists all pieces, shapes, materials and paints, with their limits.
 3. Press **Open a map** there and choose the file, or drop it on the game. The game starts again with it, and the browser remembers it.
 
@@ -82,7 +84,7 @@ One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round o
 - The tyres carry dirt on to the asphalt: the first metres after it are slippery.
 - **Jumps** like 50 to 55 km/h, the bumps anything up to 80, with the body in the middle or back: too far forward, and you go over the bars on landing.
 
-The clock starts at the chequered line. Top right you see the lap you are on, the last one with its gap to the best, and the best, which the browser remembers until the game gets a new version. A short cut or a jump left out makes the lap not count. Going wide costs only time, and so does a crash: the clock runs on. **B** twice goes to the start for a new lap. The small track of the playground has the same clock.
+The clock starts at the chequered line. Top right you see the lap you are on, the last one with its gap to the best, and the best, which the browser remembers until the game gets a new version. Your best lap rides along as a blue ghost; the settings can turn it off. A short cut or a jump left out makes the lap not count. Going wide costs only time, and so does a crash: the clock runs on. **B** twice goes to the start for a new lap. The small track of the playground has the same clock.
 
 ## The airport
 
@@ -127,7 +129,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `park.js`, `stunts.js`, `score.js`, `lessons.js`, `laps.js`, `input.js`, `keys.js`, `touch.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, points, records, lessons, lap times, controls and the player's own keys |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `score.js`, `lessons.js`, `laps.js`, `ghost.js`, `replay.js`, `film.js`, `input.js`, `keys.js`, `touch.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, points, records, lessons, lap times, the ghost, the replay, controls and the player's own keys |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `edit.js`, `plan.js`, `form.js`, `side.js`, `editor.js` | the map editor: changing a map, the lot from above, the values of a thing, its side view, and the page |

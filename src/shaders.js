@@ -272,6 +272,24 @@ export const surfaceShaders = (quality, { cut = false, mirrored = false, plain =
   const photo = quality.photo && !plain;
   return [SURFACE_VS(cut, rich(quality, plain), mark, mirrored, photo, share), photo ? surfaceFs(quality, cut ? 'cut' : mark ? 'mark' : share) : SURFACE_FS(quality, cut, plain, mark, mirrored)];
 };
+/** Bike and rider as light: clear in the middle, bright along their edges. */
+export const ghostShaders = ({ hdr }) => [`${HEAD}${PLACE}
+layout(location = 1) in vec3 aNormal;
+out vec3 vNormal, vTo;
+void main() {
+  mat3x4 m = place();
+  vec3 world = vec4(aPos, 1.) * m;
+  vNormal = vec4(aNormal, 0.) * m; vTo = uEye.xyz - world;
+  gl_Position = uViewProj * vec4(world, 1.);
+}`, `${HEAD}${hdr ? '' : GRADE_GLSL}
+uniform float uShare;
+in vec3 vNormal, vTo;
+out vec4 color;
+void main() {
+  float edge = 1. - abs(dot(normalize(vNormal), normalize(vTo)));
+  vec3 c = vec3(.25, .9, 1.6) * (.4 + 1.6 * edge * edge);
+  color = vec4(${hdr ? 'c' : 'grade(c)'}, uShare * (.3 + .6 * edge));
+}`];
 export const shadowShaders = (quality, { cut = false } = {}) => [`${HEAD}${SHADOW_GLSL(quality)}${PLACE}${cut ? HOLES_FROM : ''}
 uniform int uCascade;
 void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${quality.photo ? `${SHADOW_GLSL(quality)}uniform int uCascade;` : ''}${HOLES(quality.photo)}

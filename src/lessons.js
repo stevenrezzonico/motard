@@ -1,5 +1,5 @@
 // Short exercises, one stunt each, for the playground: what to do with the player's own controls, and whether it was done.
-import { buttonName, keyName } from './keys.js';
+import { called } from './keys.js';
 import { amount, KINDS } from './score.js';
 import { read, write } from './stored.js';
 
@@ -18,14 +18,6 @@ export const LESSONS = [
   ['wheelie', 100, 'Long wheelie', STRIP, 'The same as the first one, but 100 m. Small moves of the gas ({throttle}) hold the balance point. If it tips to one side, put the body to the other.'],
   ['spin', 1, '360', LOT, 'At 35 km/h do a stoppie. At 20 km/h steer fully and lean the body a little into the turn. After half a turn let the rear down: full gas, body back, and round in a wheelie.'],
 ];
-
-/** What the controls are called: on the screen, on the gamepad or on the keyboard. */
-function words({ keys, pad, swap }, device) {
-  const k = (...names) => names.map((name) => keyName(keys[name])).join(' ');
-  if (device === 'touch') return { throttle: 'left thumb up', frontBrake: 'left thumb down', rearBrake: 'its button', clutch: 'its button', steer: 'left thumb', body: 'right thumb', reset: 'the round arrow' };
-  const [steer, body] = swap ? ['right stick', 'left stick'] : ['left stick', 'right stick'], own = device === 'pad' ? (name) => buttonName(pad[name]) : (name) => k(name);
-  return { ...Object.fromEntries(['throttle', 'frontBrake', 'rearBrake', 'clutch', 'reset'].map((name) => [name, own(name)])), ...(device === 'pad' ? { steer, body } : { steer: k('steerLeft', 'steerRight'), body: k('forward', 'back', 'bodyLeft', 'bodyRight') }) };
-}
 
 export function createLessons() {
   const done = new Set((() => { try { return JSON.parse(read(STORE)); } catch { return null; } })() ?? []); // by what they are called; a new version does not make one forget
@@ -48,10 +40,10 @@ export function createLessons() {
     /** What to show, [title, text, goal], or null. device: 'touch', 'pad' or 'keys'. riding: then there is no time to read how. */
     text(binds, device, riding) {
       if (!now) return null;
-      const called = words(binds, device), next = LESSONS.find((l) => !done.has(l[2]));
+      const names = called(binds, device), next = LESSONS.find((l) => !done.has(l[2]));
       if (praise) return [`${now[2]}: done`, next ? `Next: ${next[2]}` : 'These were all the lessons.', ''];
       const goal = `Goal: ${enough(now)}.${best ? ` Best try: ${amount(best, KINDS[now[0]][1])}.` : ''}`;
-      return riding ? [now[2], goal, ''] : [now[2], now[4].replace(/\{(\w+)\}/g, (_, name) => called[name]), `${goal} Reset twice (${called.reset}): back to where it starts.`];
+      return riding ? [now[2], goal, ''] : [now[2], now[4].replace(/\{(\w+)\}/g, (_, name) => names[name]), `${goal} Reset twice (${names.reset}): back to where it starts.`];
     },
   };
 }

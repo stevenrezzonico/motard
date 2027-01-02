@@ -1,8 +1,9 @@
 // A page of the menu that changes the bike or the rider: the shapes of the pieces, the parts by group, a palette, and the bike or the rider itself, to turn, to zoom and to click on.
 import { OUTFITS } from './clothes.js';
+import { drags } from './drag.js';
 import { RIDER, SHAPES, css, paintOf, shapeOf, worn } from './livery.js';
 
-const TURN = 0.008, STEP = 0.2, CLOSER = 0.9, CLICK = 5; // rad per pixel dragged; rad per key press; zoom per key press or notch of the wheel; px a click may wander
+const TURN = 0.008, STEP = 0.2, CLOSER = 0.9; // rad per pixel dragged; rad and zoom per key press
 const KEYS = { KeyJ: [-STEP, 0, 1], KeyL: [STEP, 0, 1], KeyI: [0, STEP / 2, 1], KeyK: [0, -STEP / 2, 1], KeyU: [0, 0, CLOSER], KeyO: [0, 0, 1 / CLOSER] };
 const MIXED = ''; // what the select of a whole set holds while its pieces are of several shapes
 const SKIN = [0xf3d3ba, 0xe5b797, 0xcf9a76, 0xb67f58, 0x98633f, 0x77492d, 0x56331f, 0x3a2216]; // what the skin has in place of the palette
@@ -11,7 +12,7 @@ const SETTLE = 120; // ms the choice rests on a part before the picture turns to
 /** id: the page's, which the ids of all that is on it begin with. groups: BIKE or RIDER of livery.js. box: the menu's dialog, whose backdrop lies over the picture. studio: of studio.js. now(): the settings so far; choose({ colors }) or choose({ shapes }): new ones. */
 export function createGarage(id, groups, box, palette, studio, now, choose) {
   const $ = (name) => document.getElementById(id + name), page = $(''), rows = [], pieces = [], make = (tag, own) => Object.assign(document.createElement(tag), own);
-  let first, chosen = null, wait = 0, held = null;
+  let first, chosen = null, wait = 0;
 
   function add(list, fold, label, parts, title) {
     const line = make('label', {}), input = make('input', { type: 'color' }), row = { parts, title, line, input, fold };
@@ -90,25 +91,13 @@ export function createGarage(id, groups, box, palette, studio, now, choose) {
   // ---- the bike or the rider ---- the pointer's events beside the page land on the dialog
   const outside = (e) => !page.hidden && e.target === box && e.clientX > box.offsetWidth;
   box.addEventListener('mousedown', (e) => { if (outside(e)) e.preventDefault(); }); // or the part would lose the focus
-  box.addEventListener('pointerdown', (e) => { if (outside(e)) { held = { x: e.clientX, y: e.clientY, far: 0 }; box.setPointerCapture(e.pointerId); } });
-  box.addEventListener('pointermove', (e) => {
-    if (!held) return;
-    const dx = e.clientX - held.x, dy = e.clientY - held.y;
-    held = { x: e.clientX, y: e.clientY, far: held.far + Math.abs(dx) + Math.abs(dy) };
-    if (held.far > CLICK) studio.turn(-dx * TURN, dy * TURN);
-  });
-  box.addEventListener('pointerup', (e) => {
-    const click = held && held.far <= CLICK;
-    held = null;
-    if (!click) return;
+  drags(box, outside, (dx, dy) => studio.turn(-dx * TURN, dy * TURN), (by) => studio.zoom(1 / by), (e) => {
     const part = studio.pick(e.clientX / innerWidth, e.clientY / innerHeight), row = rows.find((r) => r.parts.length === 1 && r.parts[0] === part);
     if (!row) return;
     row.fold.open = true;
     select(row, 'click');
     row.input.focus();
   });
-  box.addEventListener('pointercancel', () => { held = null; });
-  box.addEventListener('wheel', (e) => { if (outside(e)) { e.preventDefault(); studio.zoom(e.deltaY > 0 ? 1 / CLOSER : CLOSER); } }, { passive: false });
 
   return {
     fill,

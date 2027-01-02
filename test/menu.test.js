@@ -5,7 +5,7 @@ import { createMenu } from '../src/menu.js';
 import { BIKE, RIDER, css, paintOf } from '../src/livery.js';
 import { clean, wear } from '../src/settings.js';
 
-const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {}, turn() {}, zoom() {} }, none = () => {};
+const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {}, turn() {}, zoom() {} }, none = () => {}, tricks = { filmed: () => true };
 /** Just enough of a page for the menu: its elements by id, and what listens to the window. */
 function page() {
   const game = {}, elements = {};
@@ -16,7 +16,7 @@ function page() {
 
 test('the Escape that closes the menu does not open it again', () => {
   const { game, elements } = page();
-  const menu = createMenu(clean(), none, studio, none), input = createInput(() => menu.shown);
+  const menu = createMenu(clean(), none, studio, none, tricks), input = createInput(() => menu.shown);
   const press = () => { // the menu hears a key before the game does, as its element lies in the page
     let stopped = false;
     const e = { key: 'Escape', code: 'Escape', target: {}, preventDefault() {}, stopPropagation() { stopped = true; } };
@@ -31,7 +31,7 @@ test('the Escape that closes the menu does not open it again', () => {
 
 test('the volume slider moves with mouse, keys and gamepad, and tells the game each time', () => {
   const { elements } = page(), told = [];
-  const menu = createMenu(clean({ volume: 50 }), (chosen) => told.push(chosen.volume), studio, none), slider = elements.volume;
+  const menu = createMenu(clean({ volume: 50 }), (chosen) => told.push(chosen.volume), studio, none, tricks), slider = elements.volume;
   Object.assign(slider, { type: 'range', stepUp(n) { this.value = Math.min(100, +this.value + 5 * n); } });
   menu.open();
   assert.equal(slider.value, 50);
@@ -45,7 +45,7 @@ test('the volume slider moves with mouse, keys and gamepad, and tells the game e
 
 test('the whole menu by gamepad: move, choose, change to the side, back, close', () => {
   const { elements } = page(); let now;
-  const menu = createMenu(clean({ number: 999 }), (chosen) => { now = chosen; wear(chosen); }, studio, none), REST = { nav: { x: 0, y: 0 } }, el = (id) => document.getElementById(id), at = () => Object.keys(elements).find((id) => elements[id] === document.activeElement);
+  const menu = createMenu(clean({ number: 999 }), (chosen) => { now = chosen; wear(chosen); }, studio, none, tricks), REST = { nav: { x: 0, y: 0 } }, el = (id) => document.getElementById(id), at = () => Object.keys(elements).find((id) => elements[id] === document.activeElement);
   const press = (controls) => { menu.update({ ...REST, ...controls }, 1 / 60); menu.update(REST, 1 / 60); };
   const list = ['resume', 'toSettings', 'number', 'graphics', 'back'].map((id) => Object.assign(el(id), { offsetParent: {} }));
   el('menu').querySelectorAll = () => list;
@@ -72,7 +72,7 @@ test('the whole menu by gamepad: move, choose, change to the side, back, close',
 test("the rider's page paints the rider, and its own button leaves the bike alone", () => {
   const { elements } = page(), made = [], { createElement } = document; let now = clean({ colors: { tank: 7 }, shapes: { tail: 'edge' } }), shown;
   document.createElement = (tag) => { const el = Object.assign(createElement(), { tag }); made.push(el); return el; };
-  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, studio, (what) => { shown = what; }), rest = { nav: { x: 0, y: 0 } };
+  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, studio, (what) => { shown = what; }, tricks), rest = { nav: { x: 0, y: 0 } };
   menu.open(); elements.toWardrobe.on.click();
   assert.deepEqual([shown, elements.wardrobe.hidden, elements.garage.hidden], ['rider', false, true]);
   const inputs = made.filter(({ tag, type }) => tag === 'input' && type === 'color'), shell = inputs[inputs.length - Object.values(RIDER).reduce((sum, parts) => sum + (Object.keys(parts).length > 1) + Object.keys(parts).length, 0) + 1], seen = new Set();
@@ -107,7 +107,7 @@ test("the bike's page paints one part, a whole group and what was clicked on the
   document.createElement = (tag) => { const el = createElement(); (made[tag] ??= []).push(el); el.closest = () => null; el.offsetParent = {}; return el; };
   document.getElementById('menu').offsetWidth = 390; elements.menu.setPointerCapture = none; Object.assign(globalThis, { innerWidth: 1000, innerHeight: 500 });
   wear(now);
-  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, { ...studio, pick: () => 'cases' }, (what) => { shown = what; });
+  const menu = createMenu(now, (chosen) => { now = chosen; wear(chosen); }, { ...studio, pick: () => 'cases' }, (what) => { shown = what; }, tricks);
   const input = (part) => made.input[Object.values(BIKE).flatMap((parts) => [null, ...Object.keys(parts)]).indexOf(part)]; // each group starts with the row for all of it
   menu.open(); elements.toGarage.on.click();
   assert.ok(shown === 'bike' && !elements.garage.hidden && document.activeElement === made.summary[0]);
@@ -135,7 +135,7 @@ test("the bike's page paints one part, a whole group and what was clicked on the
 
 test('a key and a button are changed in the menu, by keyboard and by gamepad', () => {
   const { elements } = page(); let now = clean();
-  const menu = createMenu(now, (chosen) => { now = chosen; }, studio, none), cells = elements.binds.kids.filter((k) => k.dataset), cell = (kind, name) => cells.find((c) => c.dataset.kind === kind && c.dataset.name === name), press = (code, more) => elements.menu.on.keydown({ key: code, code, target: {}, preventDefault() {}, stopPropagation() {}, ...more });
+  const menu = createMenu(now, (chosen) => { now = chosen; }, studio, none, tricks), cells = elements.binds.kids.filter((k) => k.dataset), cell = (kind, name) => cells.find((c) => c.dataset.kind === kind && c.dataset.name === name), press = (code, more) => elements.menu.on.keydown({ key: code, code, target: {}, preventDefault() {}, stopPropagation() {}, ...more });
   const frame = (more) => menu.update({ nav: { x: 0, y: 0 }, button: -1, ...more }, 1 / 60), note = () => elements.bindsNote.textContent, gas = cell('keys', 'throttle'), pull = cell('pad', 'throttle');
   menu.open(); elements.toControls.click(); assert.equal(elements.controls.hidden, false); assert.deepEqual([gas.textContent, pull.textContent], ['W', 'RT']);
   gas.click(); assert.equal(gas.textContent, 'Press...'); press('Enter', { repeat: true }); press('F5'); assert.match(note(), /browser/); press('KeyS');
@@ -152,7 +152,7 @@ test('a key and a button are changed in the menu, by keyboard and by gamepad', (
 test('the maps are a list to choose from: those of the game, and what the editor is making once one can ride it', () => {
   const { elements } = page(), store = new Map(), raw = { format: 'motard-map', version: 2, name: 'Mine', start: { at: [0, 0] }, objects: [] }; let started = 0;
   Object.assign(globalThis, { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, location: { reload() { started++; } } });
-  const menu = createMenu(clean(), none, studio, none), list = () => { menu.open(); elements.toMaps.click(); return elements.mapList.kids; }, name = (b) => b.kids[0];
+  const menu = createMenu(clean(), none, studio, none, tricks), list = () => { menu.open(); elements.toMaps.click(); return elements.mapList.kids; }, name = (b) => b.kids[0];
   assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Airport']);
   store.set('motard-draft', JSON.stringify({ raw: { ...raw, objects: [{ type: 'bowl', at: [0, 0] }] } })); assert.equal(list().length, 3, 'the start lies in a bowl');
   store.set('motard-draft', JSON.stringify({ raw })); assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Airport', 'Mine']);

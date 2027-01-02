@@ -85,7 +85,15 @@
   #touch > [data-on=rearBrake] { left: calc(var(--side) + 69px); }
   #taps { position: absolute; right: var(--other); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; }
   #taps button { position: static; width: 44px; height: 44px; }
-  #taps svg { width: 24px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  #film { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; touch-action: none; cursor: grab; }
+  #film[hidden] { display: none; }
+  body:has(#film:not([hidden])) :is(.hud:not(#camera), #touch) { visibility: hidden; }
+  #film div { display: flex; align-items: center; gap: 8px; padding: 8px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: rgba(10, 12, 14, .6); cursor: auto; }
+  #film p { padding: 0 max(18px, env(safe-area-inset-left)) 8px; font-size: 14px; text-shadow: 0 0 4px rgba(0, 0, 0, .8); pointer-events: none; }
+  #film button { flex: none; min-width: 44px; height: 44px; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: rgba(255, 255, 255, .1); border: 0; border-radius: 8px; cursor: pointer; }
+  #film input { flex: 1; min-width: 0; height: 44px; accent-color: var(--hot); cursor: pointer; }
+  #film .still path:first-child, #film button:not(.still) path + path { display: none; }
+  #taps svg, #film svg { width: 24px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
   #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
   #error button { padding: 8px 20px; font: inherit; }
   #menu { position: fixed; inset: 0 auto 0 0; width: min(390px + env(safe-area-inset-left), 100vw); border: 0 solid #14171b; border-left-width: env(safe-area-inset-left); height: 100%; max-height: none; padding: 22px 34px 18px; scroll-padding: 76px 0 24px; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
@@ -216,10 +224,21 @@
     <button type="button" tabindex="-1" data-on="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
 </div>
+<div id="film" hidden>
+  <p id="filmHint"></p>
+  <div>
+    <button type="button" tabindex="-1" id="filmPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/><path d="M8 5l11 7-11 7z"/></svg></button>
+    <input type="range" tabindex="-1" id="filmAt" min="0" step="0.01" aria-label="Place in the replay">
+    <button type="button" tabindex="-1" id="filmSpeed" aria-label="Speed"></button>
+    <button type="button" tabindex="-1" id="filmCamera" aria-label="Next camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4"/></svg></button>
+    <button type="button" tabindex="-1" id="filmDone">Back</button>
+  </div>
+</div>
 <dialog id="menu" aria-label="Pause menu">
   <section id="paused">
     <h2>Paused</h2>
     <button type="button" id="resume">Resume</button>
+    <button type="button" id="toFilm">Replay<small>the last 30 seconds</small></button>
     <button type="button" id="toMaps">Maps<small id="mapNow"></small></button>
     <button type="button" id="toTricks">Lessons and records</button>
     <button type="button" id="toMapper">Map editor</button>
@@ -243,7 +262,7 @@
     <div id="mapList"></div>
     <p id="mapNote" role="status"></p>
     <h3>Files</h3>
-    <div class="row"><button type="button" id="loadMap">Open a map</button><button type="button" id="saveMap">Save this one</button><button type="button" id="sameMap">Try again</button></div>
+    <div class="row"><button type="button" id="loadMap">Open a map</button><button type="button" id="saveMap">Save this one</button><button type="button" id="linkMap">Copy a link</button><button type="button" id="sameMap">Try again</button></div>
     <input type="file" id="mapFile" accept=".json" hidden>
   </section>
   <section id="controls" hidden>
@@ -268,6 +287,7 @@
     <label>Graphics<select id="graphics"><option value="auto">Auto</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="high">High</option><option value="ultra">Ultra (high-end PC)</option></select></label>
     <p id="graphicsNote" role="status"></p>
     <label>Side view in wheelies and stoppies<input type="checkbox" id="swing"></label>
+    <label>Ghost of your best lap<input type="checkbox" id="ghost"></label>
     <label>Show inputs and values<input type="checkbox" id="showValues"></label>
     <button type="button" id="defaults">Reset the settings</button>
     <p>Left and right change the volume, the graphics or, on the gamepad, the number. The name needs a keyboard.</p>
