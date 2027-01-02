@@ -126,7 +126,7 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 | `color` | of its frame | `"#d9a01f"` |
 | `stripes` | black and yellow edges | `true` |
 
-**`wall`**: a ramp that bends up into a high wall of concrete, 6 degrees short of upright. `at` is the middle of its foot, `yaw` the way up.
+**`wall`**: a ramp that bends up into a high wall of concrete, 6 degrees short of upright, on which the rider gets some help. `at` is the middle of its foot, `yaw` the way up.
 
 | Field | Values | If left out |
 |---|---|---|

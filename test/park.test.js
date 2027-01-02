@@ -84,11 +84,11 @@ test('the loop: round with speed, down again without', () => {
   assert.ok(ride(at, 9, steady(p, 0), 6).low > -0.5, 'round the loop without speed or gas');
 });
 
-test('the high wall: up without gas and back down on both wheels, up to 80 km/h, the faster the higher; with the gas held it throws the bike off', () => {
-  const p = get('wall'), up = (v, gas) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas }; }, gas ? 12 : 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
+test('the high wall: up without gas and back down on both wheels, up to 80 km/h, the faster the higher, and with the gas held as well; the body thrown back with it throws the bike off', () => {
+  const p = get('wall'), up = (v, gas, weight = 0) => { let top = 0; const { bike, named } = ride({ x: p.x - 14 * p.sin, z: p.z - 14 * p.cos, yaw: p.yaw }, v, (b) => { top = max(top, b.pos.y); return { throttle: gas, weight: b.pos.y > 2 ? weight : 0 }; }, gas ? 12 : 7); return { bike, top, named, u: (bike.pos.x - p.x) * p.sin + (bike.pos.z - p.z) * p.cos }; };
   const tops = [9, 11, 13, 15, 17, 19.4, 22].map((v) => { const { bike, top, u } = up(v, 0); assert.ok(!bike.crashed && u < 0, `${v} m/s: ${bike.crashed} at ${u}`); return top; });
   assert.ok(tops.every((top, i) => !i || top > tops[i - 1] + 0.5) && tops.at(-1) > 16, tops.join());
-  assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => up(v, 0.5).bike.crashed));
+  assert.ok(up(15, 0).named.some((n) => n.startsWith('WALL RIDE')) && [9, 12, 15, 20].every((v) => !up(v, 0.5).bike.crashed && up(v, 0.5, -1).bike.crashed));
 });
 
 test('the high wall: carved with the stick, the bike goes on turning in the air and comes down nose first, if the body goes with it', () => {
@@ -102,6 +102,20 @@ test('the high wall: carved with the stick, the bike goes on turning in the air 
     for (const slant of [0, 0.1, 0.2, 0.3]) for (const v of [11.1, 12.2, 13.3, 14.4]) { const r = turn(side, slant, v, 0.9, 0.9); assert.ok(!r.crashed && r.out < 0, `${slant} rad at ${v} m/s: ${JSON.stringify(r)}`); named += r.half; }
   }
   assert.ok(named > 14, `only ${named} of 32 counted as a WALL 180`);
+});
+
+test('the high wall forgives a late hand: gas held too long, the stick alone or the body late; the body thrown all the way back it does not', () => {
+  const p = get('wall'), carve = (side, slant, v, gas, until, steer, sway, late, weight = 0) => {
+    const yaw = p.yaw + side * slant; let t = 0, top = 0;
+    return ride({ x: p.x - 9 * sin(yaw), z: p.z - 9 * cos(yaw), yaw }, v, (b) => {
+      top = max(top, b.pos.y); const wall = b.pos.y > 3 || (top > 4 && b.pos.y > 2); if (wall) t += 1 / 60;
+      return { throttle: top < until ? gas : 0, steer: wall ? -steer * side : 0, sway: wall && t > late ? -sway * side : 0, weight: wall ? weight : 0 };
+    }, 7).bike.crashed;
+  };
+  // m/s, rad off straight, the gas and up to which height, the stick, the body and how many seconds later: four rides that all ended in a fall once
+  for (const [v, slant, ...hands] of [[12.2, 0.06, 0.6, 7, 1, 0, 0], [11, 0.3, 0.6, 6, 1, 1, 0.3], [14.7, 0.3, 0.5, 7, 1, 1, 0.9], [11, 0.2, 0.5, 6, 1, 0.4, 0.5]])
+    for (const side of [1, -1]) for (const dv of [-1, 0, 1]) for (const ds of [-0.05, 0.05]) { const fell = carve(side, slant + ds, v + dv, ...hands); assert.ok(!fell, `${fell}: ${[side, slant + ds, v + dv, ...hands]}`); }
+  for (const side of [1, -1]) for (const v of [9, 12, 15, 20]) assert.ok(carve(side, 0.15, v, 0.5, 7, 0.9, 0.9, 0, -1), `${v} m/s`);
 });
 
 test('the high wall leans back by 6 degrees all the way up, and is higher than the bike can climb, flat out and however the gas is held', () => {
