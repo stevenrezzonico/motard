@@ -586,6 +586,12 @@ test('in the air the body makes a flip faster, slower or stops it, but never tur
   assert.ok(seen > 4 && back < 0.5, `it turns back by ${back} rad`);
 });
 
+test('a backflip turns slower without the swing from front to back before the lip, a frontflip as before', () => {
+  const pace = (how) => { let most = 0; flip({ gas: 0.5, air: (b) => { most = Math.max(most, Math.abs(b.air.w.x)); return -(how.way ?? 1); }, ...how }); return most; };
+  const [swung, plain, pulled, front] = [{}, { dir: 0 }, { dir: 0, far: 0, lead: 0 }, { dir: 0, way: -1 }].map(pace);
+  assert.ok(plain > 3.4 && plain < 3.8 && pulled < 3.8 && swung > 5 && front > 4.2, `${swung}, without ${plain}, ${pulled}, forward ${front}`);
+});
+
 test('a wheelie up the ramp helps a backflip', () => {
   const spin = (nose) => {
     const bike = createBike(); resetBike(bike, { x: 24, z: -13.6, yaw: 0 });
@@ -791,7 +797,7 @@ test('brake, throttle and the body back never roll the bike backwards on its rea
 
 test('the ride is still the one that was tuned: position, rotation, speed and rpm after a few scripted seconds', () => {
   const DRY = { ...TUNING, wetGrip: 1, planing: 0, waterDrag: 0, wetSlide: 1, plough: 0 }; // some of them run through puddles, which were only looks then
-  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed, all but the first when each tyre began to hold what it carries, the fifth when the body held in the air turned the bike again and when it turned it faster, the first, fourth and fifth when the body to the side tipped the bike over in a turn, and all when landings kept the suspension down longer and a spinning wheel got its weight. Change them only together with a deliberate retune.
+  // Numbers from the version on three.js; the second to fourth ride recorded again when a steered front wheel began to hold the bike back, the fifth when the wreck could land on its rider, the first when the tail it scrapes was cut 4.5 cm shorter and when a dumped clutch stopped making speed, all but the first when each tyre began to hold what it carries, the fifth when the body held in the air turned the bike again, and when it turned it slower without a swing and when it turned it faster, the first, fourth and fifth when the body to the side tipped the bike over in a turn, and all when landings kept the suspension down longer and a spinning wheel got its weight. Change them only together with a deliberate retune.
   const tuned = [
     [3, 8, undefined, (t) => (t < 0.45 ? { throttle: 1, clutch: t < 0.3 ? 1 : 0, weight: -0.6 } : t < 1.5 ? { throttle: 0.3, weight: -0.3, sway: 0.2 } : { rearBrake: 1 }), null,
       [-2.927000407, 0.650560474, -35.984472188, 0.015985083, -0.276424514, 0.006835942, 0.960878367, 5.36222069, 0.150543233]],
@@ -801,8 +807,8 @@ test('the ride is still the one that was tuned: position, rotation, speed and rp
       [-27.147411307, 0.480036301, -38.078246061, -0.286493971, -0.683088017, 0.252223542, 0.622651789, 15.729885713, 0.999999134]],
     [3, 14, undefined, (t) => (t < 0.9 ? { steer: 0.7, throttle: 0.3 } : { steer: 0.7, rearBrake: 1 }), null,
       [-14.531109081, 0.561547974, -31.522623251, -0.157547193, -0.61230161, 0.205390231, 0.747047839, 7.825508049, 0.204232357]],
-    [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'over the bars',
-      [23.390942053, 0.709301612, 9.372310549, -0.393741762, -0.340103989, 0.450562684, 0.725458455, 4.360345049, 0.288164539]],
+    [3.4, 14, KICKER, (t) => ({ throttle: 0.1, weight: t > 1.2 && t < 2 ? -1 : 0, sway: 0.1 }), 'landed on your head',
+      [23.759656585, 0.703731467, 9.596790945, 0.174196227, -0.761259939, -0.174965655, 0.599604869, 3.979441125, 0.283211432]],
     [4, 15, { x: 25, z: 36, yaw: 1.5 }, () => ({ throttle: 0.5 }), 'hit a wall',
       [30.850160534, 0.303700017, 37.829907635, 0.036497587, 0.200373227, 0.678616728, 0.705689615, 0.000977217, 0.000761958]],
   ];
