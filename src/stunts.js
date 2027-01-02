@@ -83,7 +83,7 @@ function halfTurn(s, { F, grounded, wheels: { front, rear } }) {
 export function updateStunts(s, bike, events, dt) {
   if (bike.crashed) {
     Object.assign(s, createStunts());
-    return { name: bike.crashed.toUpperCase(), detail: 'B / R to reset', kind: 'crash' };
+    return { name: bike.crashed.toUpperCase(), detail: '', kind: 'crash' };
   }
   const half = halfTurn(s, bike);
   if (bike.air) s.air = { half, turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };

@@ -81,7 +81,7 @@ function createLabel(custom) {
 
 /** Remembers where the bike last rode upright on open ground, to put it back there after a crash. */
 function createRespawn() {
-  let spots = [], wait = 0, sinceReset = 9;
+  let spots = [], wait = 0, sinceReset = 9, still = 0;
   const open = ({ x, z }) => { let free = bare(x, z) && cover(x, z).turf < 0.5; walls(x, rise(x, z) + 0.5, z, 2.2, () => { free = false; }); return free && Math.hypot(land.x, land.z) < 0.12; };
   return {
     update(bike, dt) {
@@ -91,10 +91,16 @@ function createRespawn() {
       spots.push({ x: bike.pos.x, z: bike.pos.z, yaw: Math.atan2(bike.F.x, bike.F.z) });
       if (spots.length > 4) spots.shift(); // the oldest is about 2 s back, clear of the mistake
     },
-    /** A second press within 2.5 s goes to the start. */
-    next() {
-      const at = sinceReset < 2.5 ? SPAWN : spots[0] ?? SPAWN;
-      sinceReset = 0; spots = []; wait = 0.5;
+    /** Whether a fall is over: bike and rider have lain still for a moment, or it takes too long. */
+    fallen({ crashed, crashTime, vel, ragdoll }, dt) {
+      still = crashed && Math.max(vel.length(), ragdoll.vel.length()) < 1 ? still + dt : 0;
+      return still > 0.6 || (!!crashed && crashTime > 6);
+    },
+    /** pressed: by the player, whose second press within 2.5 s goes to the start. Otherwise the place is kept, so that a press that comes just too late does not lead to the start. */
+    next(pressed) {
+      const at = pressed && sinceReset < 2.5 ? SPAWN : spots[0] ?? SPAWN;
+      if (pressed) sinceReset = 0;
+      spots = pressed ? [] : spots.slice(0, 1); wait = 0.5;
       return at;
     },
   };
@@ -159,7 +165,7 @@ function start() {
 
   function tick(dt) {
     const controls = { ...input(dt), ...game.drive?.(bike) };
-    if (controls.reset) reset(respawn.next());
+    if (respawn.fallen(bike, dt) || controls.reset) reset(respawn.next(controls.reset));
     browsed &&= !!(controls.view.x || controls.view.y || controls.view.zoom);
     label.camera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(browsed ? { x: 0, y: 0, zoom: 0 } : controls.view, dt), dt);
     stepBike(bike, controls, dt);

@@ -43,6 +43,17 @@ test('the page starts, rides, crashes, goes back to the start and opens its menu
   assert.deepEqual(errors, []);
 });
 
+test('after a fall the bike stands up by itself, not in the menu; a press that comes just too late stays there, a second one goes to the start', async () => {
+  const { window, els, errors, ready, key, run } = page(); await ready();
+  const { __game: game } = window, { bike } = game, press = () => { key('KeyR'); key('KeyR', 'keyup'); run(2); }, fromStart = () => Math.hypot(bike.pos.x, bike.pos.z + 66);
+  const fall = () => { game.drive = () => ({ throttle: 0.5 }); run(200); game.drive = () => ({ frontBrake: 1, weight: 1 }); for (let i = 0; i < 300 && !bike.crashed; i++) run(1); game.drive = null; assert.ok(bike.crashed); };
+  fall(); key('Escape'); key('Escape', 'keyup'); run(500); assert.ok(bike.crashed, 'the menu stops the time'); els.menu.close();
+  run(30); assert.ok(bike.crashed, 'one sees it lie there'); run(420); assert.equal(bike.crashed, null);
+  const { x, z } = bike.pos; assert.ok(fromStart() > 5 && bike.vel.length() < 0.5, `${fromStart()} m from the start`);
+  press(); assert.ok(Math.hypot(bike.pos.x - x, bike.pos.z - z) < 0.5, 'the same place'); press(); assert.ok(fromStart() < 0.5);
+  assert.deepEqual(errors, []);
+});
+
 test('a D-pad still held from the menu does not move the camera; pressed again it does', async () => {
   const { window, els, errors, ready, key, run } = page(), pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }, up = (on) => { pad.buttons[12] = { pressed: on, value: +on }; run(5); };
   window.navigator.getGamepads = () => [pad];
