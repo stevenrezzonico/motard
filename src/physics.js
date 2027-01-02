@@ -149,7 +149,7 @@ export function createBike(at = SPAWN) {
     wheelie: false, stoppie: false, scrape: false, // scrape: the tail drags on the ground
     crashed: null, crashTime: 0, ragdoll: null, events: [],
     wet: 0, deep: 0, plunge: 0, // the wreck, and the ragdoll as well: 0..1 water on it and how deep it lies in a puddle; plunge only grows, by how hard it hits the water, m/s
-    sim: { shift: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, carry: 0, packed: 0, slam: 0, pull: 0, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity, wall: 0, round: 0 },
+    sim: { shift: 0, clutch: 0, flywheel: 0, kick: 0, wheelSpeed: 0, overDrive: 0, reverse: false, freshBrake: false, burn: 0, folded: 0, solo: 0, swung: 0, carry: 0, packed: 0, slam: 0, pull: 0, wound: 0, heave: 0, heaved: false, cocked: 0, foot: 0, load: TUNING.gravity, wall: 0, round: 0 },
   };
   for (const w of [bike.wheels.front, bike.wheels.rear]) { w.compression = TUNING.suspensionSag; w.grounded = true; }
   axes(bike);
@@ -360,7 +360,8 @@ function engine(bike, T, speed, dt) {
   sim.flywheel += ((held ? bike.throttle : 0) - sim.flywheel) * min(1, (held ? 8 : 5) * dt);
   sim.kick = engaged * T.clutchKick * sim.flywheel * sqrt(bike.throttle) * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1];
   const revs = max(0.15, (0.15 + 0.85 * bike.throttle) * inp.clutch + min(1, wheelRpm) * engaged);
-  bike.rpm += (revs - bike.rpm) * min(1, 8 * dt);
+  sim.clutch = inp.clutch; // for the ear alone, as are the revs: a free engine shoots up and takes its time to come down
+  bike.rpm += (revs - bike.rpm) * min(1, (8 + inp.clutch * (revs > bike.rpm ? 4 : -5)) * dt);
   const push = T.enginePower * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1] * driveCurve(max(wheelRpm, 0.35));
   const coast = T.engineBrake * GEAR_TOP[0] / GEAR_TOP[bike.gear - 1] * min(1, wheelRpm) * (1 - min(1, bike.throttle * 6)) * clamp(speed, -1, 1);
   return engaged * (push * bike.throttle * (sim.shift > 0 ? 0.5 : 1) - coast) + T.clutchPush * sim.kick;

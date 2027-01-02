@@ -136,6 +136,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js`, `airfield.js`, `airfield-look.js` | the lot and what stands around it |
 | `values.js` | inputs and state of the bike as text, for recordings |
+| `engine.js` | the voice of the single, stroke by stroke |
 | `sound.js`, `rumble.js` | engine, tyres, wind and impacts, to hear and to feel in the controller |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |
 | `renderer.js`, `gl.js`, `cells.js`, `movers.js`, `shaders.js`, `look.js`, `ground-look.js`, `livery.js` | drawing: surfaces, materials, colours |
