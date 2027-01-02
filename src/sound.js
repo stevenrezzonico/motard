@@ -32,7 +32,7 @@ export function soundOf(bike, clock, ear = earOf(bike)) {
   const wash = (wheel) => max(wheel.deep * smoothstep(max(abs(wheel.speed), speed), 1, 16), 0.7 * wheel.wet * slides(wheel)); // the water it throws, or slides on
   const rolling = (front.grounded || rear.grounded) && !crashed ? min(1, speed / 30) : 0, flat = crashed && contact(pos.x, pos.y, pos.z, under).d < 1.2;
   return {
-    engine: smoothstep(rpm, 0.03, 0.12) * (0.62 + 0.13 * min(1, rpm) + 0.25 * load) * (1 - 0.25 * smoothstep(fire, 38, 60)), fire, load, // up there it is sharp enough
+    engine: smoothstep(rpm, 0.03, 0.12) * (0.62 + 0.13 * min(1, rpm) + 0.25 * load) * (1 - 0.35 * smoothstep(fire, 38, 60)), fire, load, // up there it is sharp enough
     crack: crashed ? 0 : max(limited ? 0.12 : 0, 0.32 * ear.sour * (1 - 0.6 * bike.throttle), bike.throttle < 0.12 && rpm > 0.45 ? 0.03 : 0),
     skid: max(skid(rear), skid(front)), whine: 620 + 260 * min(1, speed / 20) + (skid(front) > skid(rear) ? 180 : 0),
     roll: min(1, rolling + earth * (0.25 * min(1, speed / 12) + 0.35 * max(rear.slip, front.slip) * smoothstep(max(abs(rear.speed), speed), 0.5, 5))), earth, wash: crashed ? max(...[bike, ragdoll].map((b) => b.deep * smoothstep(hypot(b.vel.x, b.vel.z), 0.5, 8))) : max(wash(front), wash(rear)), wind: min(1, (speed / 36) ** 2),
