@@ -71,6 +71,20 @@ test('containers cost what they may, and nothing fixed on them sticks out by mor
   }), `${p.x} ${p.y} ${p.z}`);
 });
 
+test('in ultra, too, containers stay in the boxes the physics has, and each point says how high on its container it is', () => {
+  const g = Builder(); addContainers(g, PROFILES.ultra);
+  const { vertices } = g.mesh(), f = new Float32Array(vertices), u16 = new Uint16Array(vertices), u8 = new Uint8Array(vertices);
+  for (let i = 0; i < f.length / 7; i++) {
+    if (u8[i * 28 + 24] !== SURFACE.container) continue;
+    const [x, y, z] = f.subarray(i * 7), code = u16[i * 14 + 9] / 65535 * 128, own = CONTAINERS.filter((c) => {
+      const dx = x - c.x, dz = z - c.z;
+      return Math.abs(dx * c.sin + dz * c.cos) < c.halfU + 0.01 && Math.abs(dx * c.cos - dz * c.sin) < c.halfV + 0.01 && y > c.y - 0.01 && y < c.y + CONTAINER.height + 0.01;
+    });
+    assert.ok(own.length, `${x} ${y} ${z}`);
+    if (code) assert.ok(code > 16 && code < 7 * 16 && own.some((c) => Math.abs(c.y + (code % 1 - 0.15) / 0.7 * CONTAINER.height - y) < 0.01), `${y}: ${code}`);
+  }
+});
+
 test('tyres are stacked where the physics has them', () => {
   for (const t of STACKS) {
     const own = tyres.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) < (t.wall ? TIRE.radius + 0.025 : 1));

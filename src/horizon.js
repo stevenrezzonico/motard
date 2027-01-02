@@ -4,6 +4,8 @@ import { Ry, Tr, circle, mm } from './builder.js';
 import { PIECES } from './detail/leaves.js';
 import { SURFACE, mat } from './look.js';
 import { rng } from './noise.js';
+import { FAR as PICTURES, SHEET, WIDE } from './photo/recipes/leaves.js';
+import { addGrass } from './photo/tree.js';
 import { STANDS, STAND_LENGTH } from './stands.js';
 import { cloud } from './textures.js';
 import { uv } from './trees.js';
@@ -12,7 +14,7 @@ import { LOT } from './world.js';
 const { PI, sin, cos, abs, min, max, hypot, floor, round, sqrt } = Math, UP = [0, 1, 0], NO_UV = Array(8).fill([0, 0]), BOTH = [0, 1, 2, 3, 4, 5];
 const clamp = (v) => min(1, max(0, v)), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 /** The green stuff, all of one surface; thousands of colours, so not by mat(). */
-const green = ([r, g, b], light = 1) => ({ surface: SURFACE.grass, color: min(255, r * light) << 16 | min(255, g * light) << 8 | min(255, b * light) });
+const pack = ([r, g, b], light = 1) => min(255, r * light) << 16 | min(255, g * light) << 8 | min(255, b * light), green = (color, light) => ({ surface: SURFACE.grass, color: pack(color, light) });
 
 // Bearings run from north (+z) over east (+x). Colours are sRGB; the tone of the grass texture darkens them by a third.
 const STRAW = [172, 157, 109], DRY = [138, 133, 82], GREEN = [98, 111, 59], LUSH = [70, 88, 40], EARTH = [122, 106, 88], GRAVEL = [150, 144, 134], FOREST = [58, 72, 44];
@@ -120,6 +122,40 @@ function addForest(g, fine, rand) {
   g.shade(1);
 }
 
+/** The same for the finest profile: every tree is a picture of one, on a card that faces the lot. The nearest rows first: what they hide then costs nothing. */
+function addWoods(g, rand) {
+  const some = (a, b) => a + (b - a) * rand(), [left, up] = SHEET.far;
+  const plant = (r, b, h, pale, low) => {
+    const x = r * sin(b), z = r * cos(b), l = hypot(x, z), ix = -x / l, iz = -z / l, stand = cloud(x + 900, z, 0.9) + some(-0.25, 0.25), kind = stand > 0.56 ? 'broad' : stand > 0.4 ? 'spruce' : low ? 'broad' : 'pine', [first, many] = PICTURES[kind];
+    const y = height(r, b) - 0.4 - (pale && kind === 'pine' ? h * 0.35 : 0), u = (left + (first + floor(rand() * many)) * WIDE) / 2048, w = h * 0.22 * some(0.85, 1.3), flip = rand() < 0.5 ? -1 : 1, at = (s, v) => [x - iz * s * w, y + v * h, z + ix * s * w], facing = (s, v) => [ix * 0.8 - iz * s * 0.6, v, iz * 0.8 + ix * s * 0.6], across = (s) => u + (WIDE / 2 + flip * s * (WIDE / 2 - 3)) / 2048;
+    const color = mix(mix(...{ broad: rand() < 0.1 ? [[152, 138, 76], [136, 134, 78]] : [[92, 112, 62], [114, 128, 72]], spruce: [[74, 92, 58], [92, 108, 66]], pine: [[92, 108, 74], [104, 118, 80]] }[kind], rand()), [140, 156, 168], pale);
+    const light = some(0.85, 1.15), top = pack(color, light), foot = kind === 'pine' ? pack(mix([124, 98, 80], [140, 156, 168], pale), light) : top; // of a pine the lower half is trunk
+    g.shade((_, high) => 0.35 + 0.6 * clamp((high - y) / h)).set({ surface: SURFACE[kind === 'broad' ? 'leaves' : 'bark'] });
+    g.emit([at(-1, 0), at(1, 0), at(1, 1), at(-1, 1)], [facing(-1, 0.3), facing(1, 0.3), facing(1, 0.9), facing(-1, 0.9)], [[-1, 380], [1, 380], [1, 4], [-1, 4]].map(([s, v]) => [across(s), (up + v) / 2048]), [0, 1, 2, 0, 2, 3], undefined, [foot, foot, top, top]);
+  };
+  for (const [q, step, alone] of [[318, 14, 0.05], [324, 6, 0.03], [331, 5, 0.01], [340, 5.5, 0], [351, 6.5, 0], [364, 7, 0], [378, 7.5, 0], [393, 8, 0], [409, 8, 0]]) { // the wood from its edge to the first ridge; a few trees stand alone in the fields
+    for (let b = 0; b < 2 * PI; b += step / q * some(0.35, 1.5)) {
+      const r = max(ring(q + 7 * roll(b, 1) + rand() * 9, b), ring(ROAD, b) + 9), edge = q < 325;
+      if (rand() < wood(b) + alone) plant(r, b, (edge && rand() < 0.6 ? some(3, 8) : some(9, 17)) * (1 + 0.2 * roll(floor(b * 20), 4)), 0);
+    }
+  }
+  RIDGES.forEach(({ r, tree }, k) => { // the further ones are as small as they would be 1, 2 and 4 km away
+    for (const down of [16, 7, 0]) for (let b = 0; b < 2 * PI; b += tree * 0.42 / r * some(0.3, 1.7)) plant(r - down + rand() * 4, b, tree * (0.75 + 0.6 * rand() * rand() + 0.3 * roll(floor(b * 23), k)) + 1, 0.12 + k * 0.16, down > 7);
+  });
+  g.shade(1);
+}
+
+/** And tall grass along the wall and the fence, thinner further out. */
+function addVerge(g, rand) {
+  for (let k = 0; k < 4; k++) g.in(Ry(k * PI / 2), () => {
+    for (let z = -LOT; z < LOT; z += 0.1 + rand() * 0.9) {
+      const q = rand(), tall = cloud(z * 9, k * 77, 1) * 1.1 * (1 - q * q * 0.6), color = pack(mix(mix(GREEN, STRAW, rand() * 1.1), [168, 152, 108], rand() * 0.7));
+      g.in(Tr(LOT + 0.45 + q * q * 7, 0, z), () => addGrass(g, color, ...(rand() < 0.55 ? [0.9 + rand(), 0.16 + tall * 0.4] : [0.3 + rand() * 0.25, 0.3 + tall]), rand));
+      if (rand() < 0.3) g.in(Tr(LOT - 0.73, 0, z), () => addGrass(g, color, 0.2 + rand() * 0.2, 0.12 + rand() * 0.16, rand));
+    }
+  });
+}
+
 /** Grass and tall weeds in bunches along the wall, and in the gaps at its foot: blades of one triangle, seen from both sides. */
 function addWeeds(g, bunches, rand) {
   const blade = (x, y, z, a, h, lean, w) => {
@@ -179,9 +215,9 @@ export function addHorizon(g, { fine }) {
   const dry = (x, z) => (x > LOT && abs(z - 33) < 6) || [[x, z], [-z, x], [-x, -z], [z, -x]].some(stood);
   addLand(g, some(NEAR), fine ? 160 : 64, dry);
   addLand(g, some(FAR), fine ? 80 : 48, dry);
-  addForest(g, fine, rand);
+  if (fine > 1) addWoods(g, rng(43)); else addForest(g, fine, rand);
   addLandmarks(g, rand);
-  addWeeds(g, [0, 69, 300][fine], rand);
+  if (fine > 1) addVerge(g, rng(44)); else addWeeds(g, [0, 69][fine], rand);
   const asphalt = mat('asphalt', 0xdedad2), gravel = mat('asphalt', 0xfff6e6), slope = green(DRY), bed = (w, up, foot) => [[-w - foot, -0.3], [-w - 0.6, up, slope], [-w, up, gravel], [w, up, asphalt], [w + 0.6, up, gravel], [w + foot, -0.3, slope]];
   const steps = fine ? 96 : 36, round = Array.from({ length: steps + 1 }, (_, i) => { const b = (i / steps * 256 - 98) * PI / 180, r = ring(ROAD, b); return [r * sin(b), height(r, b), r * cos(b)]; });
   addRoad(g, round, bed(3.4, 0.5, 2.6));

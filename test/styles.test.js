@@ -12,12 +12,13 @@ import { hit } from '../src/studio.js';
 import { EXHAUSTS, MASKS, PIPES, PLASTICS, STYLES } from '../src/styles.js';
 
 const { abs, cos, hypot, max, min, sin } = Math, PIECES = ['fender', 'plate', 'shroud', 'side', 'tail'], ALL = [...Object.keys(STYLES), ...Object.keys(MASKS)], made = {};
+let fine = 1; // as Normal and High draw it; 2: Ultra, with more parts that could be in the way
 /** One half of the bike in one style: { mesh, at }, as studio.js has it. */
 function built(style, add) {
   const wear = Object.fromEntries(PIECES.filter((piece) => PLASTICS[style]?.[piece]).map((piece) => [piece, style])); if (PIPES[style]) wear.exhaust = style;
-  return made[style + add.name] ??= (() => {
+  return made[style + add.name + fine] ??= (() => {
     LIVERY.shape = wear;
-    const g = Builder(); g.fine = 1; add(g); LIVERY.shape = {};
+    const g = Builder(); g.fine = fine; add(g); LIVERY.shape = {};
     const mesh = g.mesh(), f = new Float32Array(mesh.vertices), at = new Float32Array(f.length / 7 * 3);
     for (let i = 0; i < f.length / 7; i++) for (let k = 0; k < 3; k++) at[i * 3 + k] = f[i * 7 + k];
     return { mesh, at, ids: new Uint8Array(mesh.vertices) };
@@ -29,7 +30,7 @@ function only({ mesh: { indices, owners }, at, ids }, parts, bone) {
   return { mesh: { indices: Uint32Array.from(keep.flatMap((t) => [...indices.subarray(t * 3, t * 3 + 3)])), owners: Uint8Array.from(keep, (t) => owners[t]) }, at };
 }
 const corners = ({ mesh: { indices }, at }) => Array.from(new Set(indices), (i) => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]);
-const each = (name, check, styles = Object.keys(STYLES)) => { for (const style of styles) test(`${style}: ${name}`, () => check(style)); };
+const each = (name, check, styles = Object.keys(STYLES)) => { for (const style of styles) for (const level of [1, 2]) test(`${style}: ${name}${level > 1 ? ', on Ultra' : ''}`, () => { fine = level; check(style); }); };
 
 each('nothing pokes through the shrouds and the side panels', (style) => {
   const body = built(style, addBody), poking = {};
@@ -116,7 +117,8 @@ each('a style draws every piece and is painted within its own picture', (style) 
   for (const [piece, x0, x1] of [['shroud', 0.54, 1.18], ['side', 0.03, 0.66]]) for (const { part, rows } of PLASTICS[style][piece].skins) if (part === piece) for (const [x, y] of rows.flat()) assert.ok(x >= x0 && x <= x1 && y >= 0.655 && y <= 0.955, `${style} ${piece}: ${x}, ${y}`);
 });
 
-for (const kind of Object.keys(EXHAUSTS)) test(`${kind} exhaust: clear of all it passes, whatever the plastics, and of the rear wheel and the swingarm over their whole travel`, () => {
+for (const kind of Object.keys(EXHAUSTS)) for (const level of [1, 2]) test(`${kind} exhaust: clear of all it passes, whatever the plastics, and of the rear wheel and the swingarm over their whole travel${level > 1 ? ', on Ultra' : ''}`, () => {
+  fine = level;
   const MINE = ['header', 'shield', 'can', 'canEnds'], CELL = 0.03, full = SUSPENSION_TRAVEL - TUNING.suspensionSag, pivot = xf(FIT, [...DRAWN.PIVOT, 0]), cut = new Set();
   const faces = ({ mesh: { indices, owners }, at }, turn = (p) => p) => Array.from(owners, (o, t) => { const p = [0, 1, 2].map((k) => { const i = indices[t * 3 + k] * 3; return turn([at[i], at[i + 1], at[i + 2]]); }); return { part: PARTS[o - 1], p, lo: [0, 1, 2].map((k) => min(...p.map((q) => q[k]))), hi: [0, 1, 2].map((k) => max(...p.map((q) => q[k]))) }; });
   const cells = ({ lo, hi }, each) => { for (let y = Math.floor(lo[1] / CELL); y <= hi[1] / CELL; y++) for (let z = Math.floor(lo[2] / CELL); z <= hi[2] / CELL; z++) each(y * 1000 + z); };

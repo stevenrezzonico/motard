@@ -1,11 +1,11 @@
 // Everything of the Motard 450 that stays on the chassis: frame, bodywork, cooling, engine, exhaust, foot controls.
 // Shapes from the owner's drawing, in its own space (x forward, y up, z to the rider's right, metres); FIT puts them on the physics.
-import { TAU, rad, mix, sstep, add, sub, mul, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
+import { TAU, rad, mix, sstep, add, sub, mul, dot, cross, len, norm, mm, Tr, Rx, Rz, xf, inv, aim, curve, circle, ell, rpoly, hull } from './builder.js';
 import { BONE } from './bones.js';
 import { DRAWN, FIT, SPEC } from './fit.js';
 import { shapeOf, shroudUV, sideUV } from './livery.js';
 import { mat } from './look.js';
-import { BARE, DUST, around, block, bolt, bothWays, dusty, hoseClamp, ring, speck, tie, weld } from './motard-parts.js';
+import { BARE, DUST, around, banjo, block, bolt, bothWays, dusty, hex, hoseClamp, made, refined, ring, speck, tie, weld } from './motard-parts.js';
 import { TAIL } from './physics.js';
 import { PIPES, PLASTICS } from './styles.js';
 
@@ -15,13 +15,13 @@ const STEER = mm(Tr(...HEAD), Rz(rad(SPEC.rake))), CYLINDER = mm(Tr(...CRANK), R
 const BORE = SPEC.bore / 2000, WALL = BORE + 0.017, FOOT = 0.074, DECK = SPEC.stroke / 2000 + 0.130, CAMS = DECK + 0.088; // half widths, then heights above the crank
 
 // Named after the parts of livery.js BIKE they belong to; a second colour is a piece's own until the player paints the part.
-const FRAME = mat('paint', 'frame'), SUBFRAME = mat('bright', 'subframe'), RUB = mat('plastic', 'frameGuards'), STEEL = mat('bright', 'bolts');
-const SHROUD = mat('livery', 0xffffff, 'shroud'), SIDE = mat('livery', 0xffffff, 'side'), BLADE = mat('paint', 'blade'), TAIL_PLASTIC = mat('paint', 'tail'), BELLY = mat('anod', 'belly'), INSIDE = mat('plastic', 'inside');
-const TANK = mat('paint', 'tank'), CAPS = mat('anod', 'caps'), BREATHER = mat('plastic', 0x131415, 'caps'), SEAT = mat('rubber', 'seat'), SEAMS = mat('plastic', 'seams');
-const CAST = mat('cast', 'cases'), STARTER = mat('anod', 0x1d1e21, 'cases'), COVER = mat('cast', 'covers'), GUARD = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
+const FRAME = made('powder', mat('paint', 'frame')), SUBFRAME = mat('bright', 'subframe'), RUB = made('scuffed', mat('plastic', 'frameGuards')), STEEL = mat('bright', 'bolts');
+const SHROUD = mat('livery', 0xffffff, 'shroud'), SIDE = mat('livery', 0xffffff, 'side'), BLADE = made('moulded', mat('paint', 'blade')), TAIL_PLASTIC = made('moulded', mat('paint', 'tail')), BELLY = made('carbon', mat('anod', 'belly')), INSIDE = mat('plastic', 'inside');
+const TANK = mat('paint', 'tank'), CAPS = mat('anod', 'caps'), BREATHER = mat('plastic', 0x131415, 'caps'), SEAT = made('hide', mat('rubber', 'seat')), SEAMS = mat('plastic', 'seams');
+const CAST = mat('cast', 'cases'), STARTER = mat('anod', 0x1d1e21, 'cases'), COVER = mat('cast', 'covers'), GLASS = mat('chrome', 0x6b4416, 'covers'), GUARD = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
 const CORE = mat('metal', 'radiators'), RADIATOR = mat('bright', 0x54575b, 'radiators'), GRILLE = mat('plastic', 'louvres'), THROTTLE = mat('bright', 'intake'), SENSOR = mat('plastic', 0x131415, 'intake'), INJECTOR = mat('bright', 0x7d6a45, 'intake');
-const SEAM = mat('metal', 0x4a4641, 'header'), SHIELD = mat('anod', 'shield'), CAN = mat('metal', 'can'), CAN_END = mat('anod', 'canEnds'), BAND = mat('bright', 0x54575b, 'canEnds'), OUTLET = mat('anod', 0x1d1e21, 'canEnds');
-const PEG = mat('anod', 'pegs'), PEG_MOUNT = mat('cast', 0x6d6f72, 'pegs'), PEG_END = mat('metal', 0x8b8d8f, 'pegs'), PEDAL = mat('bright', 'pedals'), TOE = mat('anod', 0x2a2c30, 'pedals'), CYLINDER_REAR = mat('anod', 0x1d1e21, 'pedals');
+const SEAM = mat('metal', 0x4a4641, 'header'), SHIELD = made('carbon', mat('anod', 'shield')), CAN = mat('metal', 'can'), CAN_END = mat('anod', 'canEnds'), BAND = mat('bright', 0x54575b, 'canEnds'), OUTLET = mat('anod', 0x1d1e21, 'canEnds');
+const PEG = mat('anod', 'pegs'), PEG_MOUNT = mat('cast', 0x6d6f72, 'pegs'), PEG_END = mat('metal', 0x8b8d8f, 'pegs'), PEDAL = mat('bright', 'pedals'), TOE = mat('anod', 0x2a2c30, 'pedals'), STAND = made('powder', mat('paint', 0x1b1c1f, 'pedals')), CYLINDER_REAR = mat('anod', 0x1d1e21, 'pedals');
 
 const rect = (a, b, r, seg = 3) => rpoly([[-a, -b], [a, -b], [a, b], [-a, b]], r, seg);
 
@@ -50,6 +50,7 @@ function frame(g) {
     g.both(() => { weld(g, ring([0.642, 0.296, 0.094], [-1, 0.4, 0.2], 0.0119)); weld(g, ring([0.600, 0.520, 0.1105], [0.1, 1, 0], 0.0150)); });
   }
   // guards where the boots rub
+  if (g.fine > 1) g.set(STEEL).both(() => { for (const [x, y, z] of [[0.634, 0.540, 0.1342], [0.611, 0.394, 0.1362]]) bolt(g, [x, y, z], [-0.1, 0, 1], 0.005); });
   g.set(RUB).both(() => g.skin([[[0.676, 0.560, 0.122], [0.640, 0.566, 0.135], [0.602, 0.552, 0.127]], [[0.664, 0.470, 0.124], [0.618, 0.470, 0.139], [0.566, 0.466, 0.127]], [[0.662, 0.372, 0.122], [0.612, 0.368, 0.136], [0.556, 0.372, 0.124]]], { nu: 8, nv: 8, t: 0.002 }));
 }
 
@@ -105,17 +106,17 @@ function panels(g) {
         const [material, at] = SHEETS[part];
         made.push(g.casts(true).set(material).skin(rows, { ...how, uv: at && ((u, v, p) => at(p[0], p[1], right > 0)), inner: INSIDE }));
       }
-      for (const [x, y, z] of bolts) screws.push(z ? [[x, y, z], [0, 0.12, 1]] : upon(made, x, y));
+      for (const [x, y, z] of bolts) screws.push(z && g.fine <= 1 ? [[x, y, z], [0, 0.12, 1]] : upon(made, x, y));
     }
     g.casts(false).set(STEEL);
-    for (const [p, d] of screws) bolt(g, p, d, 0.0052, true);
+    for (const [p, d, flat] of screws) bolt(g, p, g.fine > 1 ? mul(flat, sign(dot(flat, d))) : d, 0.0052, true);
   });
 }
 /** Where these sheets are at a point of the side view, and which way they face. */
 function upon(sheets, x, y) {
   for (const { ps, ns, w } of sheets) for (let i = 0; i + w + 1 < ps.length; i++) if ((i + 1) % w) for (const [a, b, c] of [[i, i + 1, i + w], [i + w + 1, i + w, i + 1]]) {
     const p = ps[a], q = sub(ps[b], p), r = sub(ps[c], p), d = q[0] * r[1] - r[0] * q[1], s = ((x - p[0]) * r[1] - r[0] * (y - p[1])) / d, t = (q[0] * (y - p[1]) - (x - p[0]) * q[1]) / d;
-    if (s >= 0 && t >= 0 && s + t <= 1) return [add(p, add(mul(q, s), mul(r, t))), ns[a]];
+    if (s >= 0 && t >= 0 && s + t <= 1) return [add(p, add(mul(q, s), mul(r, t))), ns[a], norm(cross(q, r))];
   }
 }
 
@@ -209,7 +210,25 @@ function crankcase(g) {
     const loom = [[0.792, 0.452, -0.090], [0.782, 0.486, -0.098], [0.752, 0.524, -0.106], [0.728, 0.590, -0.112], [0.716, 0.680, -0.104], [0.700, 0.760, -0.086]]; // clear of a second pipe on this side
     g.dirt().set(HOSE).tube(loom, 0.0042, { n: 4, seg: 6, caps: false }); g.set(TIE); for (const t of [0.35, 0.6, 0.85]) tie(g, curve(loom, t), sub(curve(loom, t + 0.02), curve(loom, t)), 0.0042);
   }
+  if (g.fine > 1) engineTrim(g);
   g.dirt();
+}
+
+/** What else is screwed to the engine where one looks at it from close by. */
+function engineTrim(g) {
+  // right: sight glass, oil line up to the head, and the plates that hold the engine in front
+  g.set(STEEL).in(Tr(0.716, 0.344, 0.0915), () => { g.lathe([[0.0125, 0], [0.0125, 0.005], [0.0095, 0.006], [0.0085, 0.003]], 18); g.set(GLASS).lathe([[0.0088, 0.0028], [0, 0.0042]], 14); });
+  g.set(STEEL); banjo(g, [0.838, 0.508, 0.0665], [0, 0, 1], [0, 1, 0.1]); banjo(g, [0.838, 0.636, 0.0705], [0, 0, 1], [0, -1, 0]); // between the cylinder and the header
+  g.set(HOSE).tube([[0.838, 0.514, 0.0685], [0.838, 0.535, 0.0712], [0.838, 0.585, 0.0712], [0.838, 0.628, 0.0710]], 0.0040, { n: 4, seg: 8, caps: false });
+  g.both(() => {
+    g.set(FRAME).in(Tr(0, 0, 0.0780), () => g.ext(hull([[0.896, 0.395, 0.013], [0.948, 0.352, 0.014], [0.958, 0.400, 0.010]], 16), 0.005, 0.0012)); g.set(STEEL);
+    for (const [x, y] of [[0.896, 0.395], [0.948, 0.352], [0.958, 0.400]]) bolt(g, [x, y, 0.0805], [0, 0, 1], 0.0055, true);
+  });
+  // left: plugs in the ignition cover, the slave cylinder's hose and screws, the gear that starts it
+  g.in(mm(Tr(...CRANK, -0.1085), Rx(PI)), () => { g.set(CAPS).lathe([[0.0130, 0], [0.0130, 0.003], [0.0105, 0.0045], [0, 0.0045]], 20); g.in(Tr(0, 0, 0.0035), () => hex(g, 0.0062, 0, 0.006)); });
+  g.set(STEEL); bolt(g, [0.860, 0.443, -0.1068], [0, 0, -1], 0.006); around(3, (a) => bolt(g, [0.722 + 0.0165 * cos(a + 0.4), 0.470 + 0.0165 * sin(a + 0.4), -0.0950], [0, 0, -1], 0.0032));
+  banjo(g, [0.722, 0.470, -0.0975], [0, 0, -1], [0, 1, 0]);
+  g.set(COVER).in(Tr(0, 0, -0.0790), () => g.ext(hull([[0.800, 0.492, 0.022], [0.768, 0.512, 0.016]], 24), 0.016, 0.004)); g.set(STEEL); for (const [x, y] of [[0.812, 0.506], [0.760, 0.520], [0.790, 0.476]]) bolt(g, [x, y, -0.0868], [0, 0, -1], 0.0038);
 }
 
 function cylinder(g) {
@@ -220,6 +239,11 @@ function cylinder(g) {
     for (let i = 0; i < 3; i++) g.vext(rect(WALL - 0.003, WALL - 0.002, 0.025), FOOT + 0.022 + i * 0.014, FOOT + 0.0255 + i * 0.014, 0);
     g.vext(rpoly([[-0.030, -WALL - 0.012], [0.030, -WALL - 0.012], [0.034, -WALL + 0.010], [-0.034, -WALL + 0.010]], 0.008, 2), 0.030, DECK, 0.002); g.vext(rpoly([[-0.034, -WALL - 0.013], [0.034, -WALL - 0.013], [0.038, -WALL + 0.010], [-0.038, -WALL + 0.010]], 0.008, 2), DECK, CAMS, 0.002);
     g.vext(rect(WALL + 0.002, WALL + 0.003, 0.022), DECK + 0.001, DECK + 0.014, 0.0015); g.vext(rect(WALL + 0.001, WALL + 0.005, 0.018), CAMS - 0.012, CAMS, 0.0015);
+    if (g.fine > 1) { // the bores of its long screws, more ribs, the chain's tensioner
+      g.set(CAST).both(() => { for (const x of [-1, 1]) g.tube([[x * (WALL - 0.011), FOOT + 0.006, WALL - 0.011], [x * (WALL - 0.011), CAMS - 0.010, WALL - 0.011]], 0.0100, { seg: 12, caps: false }); });
+      for (let i = 0; i < 4; i++) g.vext(rect(WALL - 0.002, WALL - 0.001, 0.024), DECK + 0.024 + i * 0.013, DECK + 0.0272 + i * 0.013, 0.0008);
+      g.in(aim([-WALL - 0.001, DECK + 0.018, -WALL + 0.018], [-1, 0, 0]), () => { g.ext(hull([[0, 0.016, 0.006], [0, -0.016, 0.006], [0, 0, 0.012]], 14), 0.008, 0.001); g.set(STEEL); hex(g, 0.0085, 0.004, 0.014); for (const y of [-0.016, 0.016]) bolt(g, [0, y, 0.004], [0, 0, 1], 0.0035); }); g.set(CAST);
+    }
     // ports
     g.in(aim([WALL - 0.012, DECK + 0.040, 0], [1, -0.06, 0]), () => g.lathe([[0.034, 0], [0.030, 0.012], [0.027, 0.020], [0.027, 0.026], [0.020, 0.026]], 16));
     g.in(aim([-WALL + 0.012, DECK + 0.050, 0], [-1, 0.55, 0]), () => g.lathe([[0.036, 0], [0.031, 0.014], [0.029, 0.026], [0.0225, 0.026]], 16));
@@ -243,6 +267,7 @@ function intake(g) {
     g.tube([[0, 0, -0.044], [0, 0, 0.040]], 0.009, { seg: 10, caps: false }); g.in(Tr(0, 0, 0.044), () => g.lathe([[0.006, -0.004], [0.022, -0.004], [0.022, -0.001], [0.019, 0.001], [0.022, 0.003], [0.022, 0.006], [0.006, 0.006]], 14));
     g.set(SENSOR).in(Tr(0, 0, -0.046), () => block(g, 0.040, 0.034, 0.018));
   });
+  if (g.fine > 1) { g.set(STEEL); for (const k of [0.002, 0.018, 0.084]) hoseClamp(g, at(k), d, k > 0.05 ? 0.0312 : 0.0302); }
   const j = at(0.030); g.set(INJECTOR).tube([[j[0], j[1] - 0.020, 0], [j[0] - 0.012, j[1] - 0.060, 0]], 0.008, { seg: 8 });
   g.set(HOSE).tube([at(0.080), add(at(0.105), [0, 0.006, -0.012]), [0.640, 0.760, -0.034], [0.580, 0.790, -0.036]], [0.030, 0.031, 0.034, 0.038], { n: 3, seg: 14, caps: false });
 }
@@ -250,16 +275,21 @@ function intake(g) {
 /** The colour of dark titanium that has been hot: blue, purple, straw and then bare, `run` metres from the engine. */
 function heat(run) {
   const s = run / 0.72, bare = [0.584, 0.521, 0.434];
-  return mat('bright', bare.reduce((color, base, i) => {
+  return made('titanium', mat('bright', bare.reduce((color, base, i) => {
     let c = mix([0.30, 0.46, 0.86][i], [0.62, 0.36, 0.62][i], sstep(0.02, 0.16, s)); c = mix(c, [1.05, 0.78, 0.42][i], sstep(0.12, 0.34, s)); c = mix(c, base, sstep(0.34, 0.85, s)) * (0.6 + 0.4 * base) * mix(0.32, 0.085, sstep(0.2, 0.8, s));
     return color * 256 + round((1.055 * pow(c, 1 / 2.4) - 0.055) * 255);
-  }, 0), 'header');
+  }, 0), 'header'));
 }
 /** A titanium pipe along `path`, one colour per ring of faces; section(t) gives its outline; run: how far from the engine it begins. */
 function titanium(g, path, section, run = 0) {
   const n = path.length - 1, rings = path.map((p, i) => { const m = aim(p, sub(path[min(i + 1, n)], path[max(i - 1, 0)])); return section(i / n).map(([x, y]) => xf(m, [x, y, 0])); }), k = rings[0].length, faces = [];
   const normals = rings.map((ring, i) => ring.map((_, j) => norm(cross(sub(ring[(j + 1) % k], ring[(j + k - 1) % k]), sub(rings[min(i + 1, n)][j], rings[max(i - 1, 0)][j])))));
   for (let j = 0; j < k; j++) { const next = (j + 1) % k; faces.push(j, next, next + k, j, next + k, j + k); }
+  if (g.fine > 1) { // in one piece, each ring with the colour of its place
+    const colors = rings.map((_, i) => heat(run += i && len(sub(path[i], path[i - 1]))).color), all = rings.flat(), list = [];
+    for (let i = 0; i < n; i++) for (const f of faces) list.push(f + i * k);
+    return void g.set(heat(run)).emit(all, normals.flat(), all, list, undefined, all.map((_, i) => colors[i / k | 0]));
+  }
   for (let i = 0; i < n; i++) {
     const step = len(sub(path[i + 1], path[i])), ps = [...rings[i], ...rings[i + 1]];
     g.set(heat(run + step / 2)).emit(ps, [...normals[i], ...normals[i + 1]], ps, faces); run += step;
@@ -269,21 +299,30 @@ function titanium(g, path, section, run = 0) {
 const along = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
 /** The header, from the cylinder to the silencer. */
-function pipe(g, way) {
+function pipe(g, way, side) {
   const radius = [0.0205, 0.0205, 0.0205, 0.0205, 0.0207, 0.0210, 0.0212, 0.0212, 0.0212, 0.0215, 0.0230, 0.0245], last = way.length - 1, on = (k) => curve(way, k / last), end = last - 1.265; // on: at a point of the way, by its number
-  g.casts(true); titanium(g, along(last * 5, (t) => curve(way, t)), (t) => circle(0, 0, curve(radius, t), 14));
+  const facets = g.fine > 1 ? 24 : 14;
+  g.casts(true); titanium(g, along(last * (g.fine > 1 ? 7 : 5), (t) => curve(way, t)), (t) => circle(0, 0, curve(radius, t), facets));
   g.casts(false).set(STEEL); const joint = on(end); g.in(aim(joint, sub(on(end + 0.11), joint)), () => { g.lathe([[0.0240, -0.007], [0.0262, -0.007], [0.0262, 0.007], [0.0240, 0.007]], 16); block(g, 0.010, 0.062, 0.010); });
   if (g.fine) { // two springs hold the joint, and beads close the bends
     const along = norm(sub(on(end + 0.165), on(end - 0.165))), side = norm(cross(along, [0, 1, 0]));
     for (const s of [-1, 1]) {
       const m = aim(add(joint, add(mul(side, s * 0.0315), mul(along, -0.026))), along);
       g.in(m, () => { for (const z of [-0.001, 0.053]) g.in(Tr(0.004 * s, 0, z), () => block(g, 0.013, 0.006, 0.0018)); }); // hooked into an ear at either end
-      g.tube(Array.from({ length: 61 }, (_, i) => xf(m, [0.0038 * cos(i * TAU / 8), 0.0038 * sin(i * TAU / 8), i / 60 * 0.052])), 0.0009, { n: 1, seg: 3, caps: false });
+      const n = g.fine > 1 ? 88 : 60, turn = TAU / 8;
+      g.tube(Array.from({ length: n + 1 }, (_, i) => xf(m, [0.0038 * cos(i * turn), 0.0038 * sin(i * turn), i / n * 0.052])), g.fine > 1 ? 0.00115 : 0.0009, { n: 1, seg: 3, caps: false });
     }
     g.set(SEAM); for (const k of [2.2, 6.82, 8.8]) weld(g, ring(on(k), sub(on(k + 0.11), on(k - 0.11)), curve(radius, k / last) - 0.0010), 0.0021);
   }
+  if (g.fine > 1) { // a clamp where the silencer begins, and the lambda probe with its lead
+    g.set(BAND).in(aim(way.at(-1), sub(way.at(-1), on(last - 0.1))), () => g.lathe([[0.0245, -0.011], [0.0268, -0.010], [0.0268, 0.005], [0.0245, 0.006]], 24));
+    const p = on(1.7), d = norm([0.25, 1, side * 0.5]), q = (k) => add(p, mul(d, k));
+    g.set(SEAM).in(aim(q(0.019), d), () => { g.lathe([[0.0105, 0], [0.0095, 0.006]], 14); hex(g, 0.0098, 0.006, 0.014); g.lathe([[0.0062, 0.014], [0.0062, 0.032], [0.0035, 0.036]], 12); });
+    g.set(HOSE).tube([q(0.054), q(0.085), add(q(0.11), [-0.03, 0.01, 0]), add(q(0.13), [-0.08, 0.03, 0])], 0.0024, { n: 5, seg: 5, caps: false });
+  }
   // heat shield where the header passes the rider's shin; its lower edge stands 3 mm further out than drawn, clear of the pipe
   g.set(SHIELD).skin([[[0.905, 0.582, 0.114], [0.840, 0.586, 0.1155], [0.768, 0.600, 0.1045]], [[0.905, 0.562, 0.1255], [0.840, 0.570, 0.1265], [0.766, 0.586, 0.1150]], [[0.905, 0.534, 0.1160], [0.838, 0.540, 0.1180], [0.762, 0.558, 0.1075]]], { nu: 8, nv: 8, t: 0.0015 });
+  if (g.fine > 1) { g.set(STEEL); for (const [x, y, z] of [[0.888, 0.561, 0.1262], [0.784, 0.582, 0.1172]]) bolt(g, [x, y, z], [0, 0.1, 1], 0.0045, true); }
 }
 
 /** A silencer from the end of the pipe on; see PIPES. */
@@ -318,7 +357,7 @@ function silencer(g, from, { to, long, six: size, round: [r0, r1] = [], open }) 
 function exhaust(g) {
   const port = xf(CYLINDER, [0.066, 0.204, 0]), { way: rest, mirrored, fork, hang, ...can } = PIPES[shapeOf('exhaust')], way = [port, ...rest];
   const sides = (twice, draw) => (twice ? g.both(draw) : draw());
-  sides(mirrored, () => pipe(g, way));
+  sides(mirrored, (side = 1) => pipe(g, way, side));
   sides(mirrored || fork, () => {
     if (fork) titanium(g.casts(true), along(12, (t) => curve(fork, t)), (t) => circle(0, 0, mix(0.0180, 0.0245, t), 14), 0.9);
     silencer(g, (fork ?? way).at(-1), can);
@@ -339,7 +378,17 @@ function footControls(g) {
   g.set(PEDAL).sweep([[0.640, 0.318, 0.136], [0.700, 0.300, 0.140], [0.770, 0.306, 0.146], [0.830, 0.338, 0.152]], () => ell(0.0065, 0.0095, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.640, 0.318, 0.116], [0.640, 0.318, 0.146]], 0.014, { seg: 12 });
   g.set(TOE).in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => g.box(0.034, 0.012, 0.036, 0.002, 0.002)); g.set(CYLINDER_REAR).tube([[0.612, 0.330, 0.112], [0.588, 0.392, 0.120]], 0.009, { seg: 10 });
   g.set(PEDAL).sweep([[0.716, 0.352, -0.112], [0.760, 0.334, -0.124], [0.810, 0.338, -0.134], [0.842, 0.356, -0.138]], () => ell(0.0055, 0.0085, 8, 0.7), { n: 4, up: [0, 1, 0] }); g.tube([[0.716, 0.352, -0.070], [0.716, 0.352, -0.118]], 0.0085, { seg: 10 });
-  g.set(TOE).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
+  if (g.fine > 1) { // a ribbed rubber on the lever, bolts that hold both, teeth on the pedal, and the side stand, folded
+    g.set(TOE).in(mm(Tr(0.842, 0.356, -0.131), Rx(PI)), () => g.lathe([[0.0070, 0], ...Array.from({ length: 7 }, (_, i) => [[0.0074, 0.002 + i * 0.0058], [0.0092, 0.0032 + i * 0.0058], [0.0092, 0.0060 + i * 0.0058]]).flat(), [0.0070, 0.0425], [0, 0.0425]], 14));
+    g.in(mm(Tr(0.838, 0.348, 0.158), Rz(rad(20))), () => { for (const x of [-0.011, -0.0035, 0.004, 0.0115]) g.in(Tr(x, 0.0068, 0), () => block(g, 0.0032, 0.0036, 0.033)); });
+    g.set(STEEL); bolt(g, [0.716, 0.352, -0.118], [0, 0, -1], 0.006); bolt(g, [0.640, 0.318, 0.146], [0, 0, 1], 0.0075, true);
+    const stand = [[0.606, 0.306, -0.140], [0.560, 0.296, -0.149], [0.480, 0.290, -0.152], [0.385, 0.300, -0.152]];
+    g.casts(true).set(STAND).sweep(stand, (t) => ell(mix(0.0085, 0.0070, t), mix(0.0115, 0.0085, t), 12, 0.8), { n: 3, up: [0, 1, 0] });
+    g.in(mm(Tr(0.372, 0.302, -0.154), Rz(rad(-8))), () => g.ext(rpoly([[-0.016, -0.016], [0.016, -0.012], [0.016, 0.010], [-0.012, 0.018]], 0.006, 3), 0.036, 0.0015));
+    g.casts(false).in(Tr(0.612, 0.312, -0.1315), () => g.ext(hull([[0, 0, 0.015], [0.020, 0.030, 0.011]], 16), 0.014, 0.0015)); g.set(STEEL); bolt(g, [0.608, 0.307, -0.1495], [0, 0, -1], 0.0075, true);
+    const from = [0.632, 0.338, -0.146], way = sub([0.530, 0.300, -0.161], from), m = aim(from, way), l = len(way);
+    g.tube(Array.from({ length: 121 }, (_, i) => xf(m, [0.0042 * cos(i * TAU / 7), 0.0042 * sin(i * TAU / 7), i / 120 * l])), 0.0011, { n: 1, seg: 3, caps: false });
+  } else g.set(TOE).tube([[0.842, 0.356, -0.132], [0.842, 0.356, -0.172]], 0.0085, { seg: 10 });
   g.dirt();
 }
 
@@ -348,8 +397,8 @@ const hollow = (deep) => (x, y, z) => 1 - deep * sstep(0.13, 0.06, abs(x)) * sst
 
 /** All of it, on the chassis' bone. */
 export function addBody(g) {
-  g.bone(BONE.chassis).shade(hollow(g.fine ? 0.2 : 0.45)).in(FIT, () => {
+  g.bone(BONE.chassis).shade(hollow(g.fine ? 0.2 : 0.45)).in(FIT, () => refined(g, () => {
     for (const part of [frame, subframe, seat, tank, panels, tail, belly, airbox, cooling, crankcase, cylinder, intake, exhaust, footControls]) part(g);
-  });
+  }));
   g.shade(1);
 }

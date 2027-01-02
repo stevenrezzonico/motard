@@ -89,6 +89,21 @@ test('a wheel in water throws drops, the faster the more, none of them burning; 
   assert.equal(drops(16, 0).length, 0);
 });
 
+test('in photo a tyre that spins tears clods out of the earth, and grass where that grows; on asphalt and in the other profiles there are none', () => {
+  const thrown = (quality, soil, turf) => {
+    const { bike, sparks, calls } = start(quality), { rear } = bike.wheels;
+    Object.assign(rear, { soil, turf, N: 8, speed: 10 });
+    for (let i = 0; i < 30; i++) sparks.update(bike, 1 / 60);
+    calls.length = 0;
+    sparks.draw(); sparks.late();
+    return sent(calls);
+  };
+  const clods = thrown(PROFILES.ultra, 1, 0), turf = thrown(PROFILES.ultra, 0, 1);
+  assert.ok(clods.length > 100 && clods.every((s) => s[8] < -1 && s[8] > -1.02), `${clods.length}`);
+  assert.ok(turf.some((s) => s[8] < -2) && turf.every((s) => s[8] < -1));
+  for (const none of [thrown(PROFILES.ultra, 0, 0), thrown(PROFILES.high, 1, 0)]) assert.equal(none.length, 0);
+});
+
 test('what falls into a puddle throws drops, the harder the more; sliding through it ploughs them up, and on dry ground there are none', () => {
   const [x, z] = [121, 95.5]; // in deep water
   const fall = (deep, plunge, speed, who = 'ragdoll') => {

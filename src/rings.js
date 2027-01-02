@@ -11,8 +11,7 @@ const APART = 0.5, MOST = 20; // metres from one ring of a track to the next, ri
 /** For the shaders: x, z, radius and steepness of every ring, the newest first; after the last one steepness is 0. */
 export const rings = new Float32Array(COUNT * 4);
 
-/** vec2 ringsAt(vec2 at, float grain): how the rings tilt still water at (x, z); grain: metres of ground in a pixel. */
-export const RINGS_GLSL = `
+const ringsAt = (more) => `
 layout(std140) uniform Rings { vec4 uRing[${COUNT}]; };
 vec2 ringsAt(vec2 at, float grain) {
   vec2 tilt = vec2(0);
@@ -20,10 +19,17 @@ vec2 ringsAt(vec2 at, float grain) {
     vec2 out2 = at - uRing[i].xy;
     float far = length(out2), off = far - uRing[i].z, wide = .11 + .09 * uRing[i].z; // the crests drift apart on the way
     if (abs(off) > 2.2 * wide) continue;
-    tilt += out2 / max(far, .01) * (uRing[i].w * sin(off * 4. / wide) * exp(-off * off / (wide * wide)) / (1. + grain * grain * 900.));
+    tilt += out2 / max(far, .01) * (uRing[i].w * sin(off * 4. / wide) * exp(-off * off / (wide * wide)) / (1. + grain * grain * 900.));${more}
   }
   return tilt;
 }`;
+/** vec2 ringsAt(vec2 at, float grain): how the rings tilt still water at (x, z); grain: metres of ground in a pixel. */
+export const RINGS_GLSL = ringsAt('');
+/** The same for `photo`: with the short waves that run ahead of the long ones. It leaves in crest how much the surface is bent there, 1/m, more than 0 on a crest. */
+export const FINE_RINGS_GLSL = `float crest = 0.;${ringsAt(`
+    float front = (off - .7 * wide) / (.6 * wide), low = uRing[i].w * exp(-off * off / (wide * wide)) / (1. + grain * grain * 900.), high = .6 * uRing[i].w * exp(-front * front) / (1. + grain * grain * 9000.);
+    tilt += out2 / max(far, .01) * (high * sin(off * 15. / wide));
+    crest += (low * 4. * cos(off * 4. / wide) + high * 15. * cos(off * 15. / wide)) / wide;`)}`;
 
 const rand = rng(23), some = (much) => (rand() * 2 - 1) * much, ALONG = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0), way = new Vector3();
 let live = []; // the oldest first

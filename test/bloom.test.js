@@ -20,14 +20,14 @@ test('every size of the glow is drawn from its neighbour, never from itself, dow
     const bloom = createBloom(gl, quality), n = quality.bloom;
     bloom.resize(1904, 992);
     bloom.draw();
-    const sizes = Array.from({ length: n }, (_, i) => Math.round(1904 / (2 << i)));
-    assert.deepEqual(steps.map(([, to]) => to.width), [...sizes, sizes[n - 1], ...sizes.slice(0, -1).reverse()]);
+    const sizes = Array.from({ length: n }, (_, i) => Math.round(1904 / ((quality.photo ? 4 : 2) << i)));
+    assert.deepEqual(steps.map(([, to]) => to.width), [...sizes, quality.photo ? 1 : sizes[n - 1], ...sizes.slice(0, -1).reverse()]); // at the turn comes the glare of the sun, in `photo` the light of the whole picture
     steps.forEach(([from, to, added], i) => {
       assert.equal(added, i >= n);
       if (i && i !== n) { assert.notEqual(from, to); assert.equal(from.width, sizes[sizes.indexOf(to.width) + (i < n ? -1 : 1)]); }
     });
     assert.equal(units[UNIT.uGlow].width, sizes[0]);
     assert.equal(blend, false);
-    assert.ok(clamped, 'one spark or one broken pixel would light up the whole picture');
+    assert.ok(clamped || quality.photo, 'one spark or one broken pixel would light up the whole picture'); // in `photo` lens.js sees to it
   }
 });

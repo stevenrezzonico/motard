@@ -5,12 +5,12 @@ import { BONE } from './bones.js';
 import { DRAWN, FIT, HUB_REAR, SCALE, SPEC, TEETH } from './fit.js';
 import { plateUV, shapeOf, tyreUV } from './livery.js';
 import { mat } from './look.js';
-import { BRAKE, DUST, LUBE, around, banjo, block, bolt, bothWays, dusty, spatter, tie, weld } from './motard-parts.js';
+import { BRAKE, DUST, LUBE, around, banjo, block, bolt, bothWays, dusty, hex, made, refined, spatter, tie, weld } from './motard-parts.js';
 import { CAST } from './motard-wheels.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 import { PLASTICS } from './styles.js';
 
-const { sin, cos, abs, PI, hypot, atan2 } = Math;
+const { sin, cos, abs, PI, hypot, atan2, sign, sqrt } = Math;
 const { HEAD, PIVOT, AXLE, PITCH, SPRING_TOP, SPRING_LOW } = DRAWN, RIM = 0.2159, CHAIN_Z = -DRAWN.CHAIN, COUNTER = [...DRAWN.SPROCKET, CHAIN_Z], SHOCK_TOP = [...DRAWN.SHOCK, 0], SHOCK_LOW = [...DRAWN.LINK, 0];
 const ARM = norm([...DRAWN.ARM, 0]), LENGTH = SPEC.swing / 1000, DISC = SPEC.disc / 2000;
 const leaning = (rake) => mm(Tr(...HEAD), Rz(rake)); // the steering's own space: y runs up the steering axis
@@ -21,13 +21,13 @@ const along = (d, up, z) => [PIVOT[0] + ARM[0] * d + ARM[1] * up, PIVOT[1] + ARM
 
 // Named after the parts of livery.js BIKE they belong to; a second colour is a piece's own until the player paints the part.
 const LAMP = mat('plastic', 'lamp'), MIRROR = mat('chrome', 0xc4c6c9, 'lamp'), BULB = mat('paint', 0xf2f1ec, 'lamp');
-const FENDER = mat('paint', 'fender'), GUARD = mat('plastic', 'guards'), PLATE = mat('livery', 0xffffff, 'plate'), INSIDE = mat('plastic', 'inside'), STEEL = mat('bright', 'bolts'), WEIGHT = mat('bright', 0x7d8184, 'bolts'), VALVE = mat('plastic', 0x131415, 'bolts');
-const ARM_CAST = mat('anod', 'swingarm'), BLOCK = mat('anod', 'blocks'), SLIDER = mat('paint', 'sliders'), GUIDE = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
-const SHOCK = mat('anod', 'shock'), SHOCK_FOOT = mat('bright', 0x54575b, 'shock'), SHOCK_CAP = mat('bright', 0x7d6a45, 'shock'), SHOCK_ROD = mat('chrome', 0xc4c6c9, 'shock'), SPRING = mat('paint', 'spring');
+const FENDER = made('moulded', mat('paint', 'fender')), GUARD = mat('plastic', 'guards'), PLATE = mat('livery', 0xffffff, 'plate'), INSIDE = mat('plastic', 'inside'), STEEL = mat('bright', 'bolts'), WEIGHT = mat('bright', 0x7d8184, 'bolts'), VALVE = mat('plastic', 0x131415, 'bolts');
+const ARM_CAST = mat('anod', 'swingarm'), BLOCK = mat('anod', 'blocks'), SLIDER = made('moulded', mat('paint', 'sliders')), GUIDE = mat('plastic', 'chainGuide'), HOSE = mat('rubber', 'hoses'), TIE = mat('plastic', 0x131415, 'hoses');
+const SHOCK = mat('anod', 'shock'), SHOCK_FOOT = mat('bright', 0x54575b, 'shock'), SHOCK_CAP = mat('bright', 0x7d6a45, 'shock'), SHOCK_ROD = mat('chrome', 0xc4c6c9, 'shock'), SPRING = made('powder', mat('paint', 'spring'));
 const OUTER = mat('anod', 'fork'), WIPER = mat('rubber', 0x111112, 'fork'), CHROME = mat('chrome', 'stanchions'), FORK_CAP = mat('anod', 'forkCaps'), CLAMP = mat('anod', 'clamps'), FOOT = mat('anod', 'forkFeet');
 const RIMS = [mat('anod', 'rearRim'), mat('anod', 'frontRim')], SPOKES = [mat('bright', 'rearSpokes'), mat('bright', 'frontSpokes')], NIPPLES = [mat('bright', 0x7d8184, 'rearSpokes'), mat('bright', 0x7d8184, 'frontSpokes')], HUBS = [mat('bright', 'rearHub'), mat('bright', 'frontHub')], CASTINGS = [mat('anod', 'rearSpokes'), mat('anod', 'frontSpokes')], TYRE = mat('tyre', 0xffffff, 'tyres'); // rear, front
-const DISCS = mat('bright', 'discs'), CARRIERS = [mat('bright', 0x54575b, 'carriers'), mat('anod', 'carriers')], SPROCKET = mat('anod', 'sprocket'), GEAR = mat('bright', 0x7d8184, 'sprocket');
-const BAR = mat('anod', 'bar'), BAR_PAD = mat('rubber', 'barPad'), GRIP = mat('rubber', 'grips'), GRIP_END = mat('metal', 0x8b8d8f, 'grips'), LEVER = mat('bright', 'levers'), SWITCH = mat('plastic', 'switches'), MASTER = mat('anod', 0x1d1e21, 'switches'), BANJO = mat('bright', 0x7d6a45, 'switches');
+const DISCS = made('disc', mat('bright', 'discs')), CARRIERS = [mat('bright', 0x54575b, 'carriers'), mat('anod', 'carriers')], SPROCKET = mat('anod', 'sprocket'), GEAR = mat('bright', 0x7d8184, 'sprocket');
+const BAR = mat('anod', 'bar'), BAR_PAD = made('pad', mat('rubber', 'barPad')), GRIP = made('grip', mat('rubber', 'grips')), GRIP_END = mat('metal', 0x8b8d8f, 'grips'), LEVER = mat('bright', 'levers'), SWITCH = mat('plastic', 'switches'), KILL = mat('plastic', 0xa01410, 'switches'), MASTER = mat('anod', 0x1d1e21, 'switches'), BANJO = mat('bright', 0x7d6a45, 'switches');
 const CALIPER = mat('anod', 'calipers'), CALIPER_REAR = mat('anod', 0x1d1e21, 'calipers'), BRACKET = mat('anod', 0x26282b, 'calipers'), PISTON = mat('bright', 0x54575b, 'calipers'), PAD = mat('rubber', 0x18191a, 'calipers');
 
 const stud = (g, p, d, r, h) => bolt(g, p, d, r, false, h);
@@ -41,7 +41,7 @@ function swingarm(g) {
     const at = [0, 0.10, 0.22, 0.36, 0.50, LENGTH + 0.040], z = [0.095, 0.108, 0.1185, 0.121, 0.1205, 0.119], tall = [0.026, 0.036, 0.043, 0.037, 0.028, 0.021], wide = [0.0105, 0.013, 0.0145, 0.0135, 0.0125, 0.0115], up = [0, 0.008, 0.010, 0.003, 0, 0];
     const box = (t) => { const a = curve(wide, t), b = curve(tall, t), i = s > 0 ? -a : Math.max(-a, lane - curve(z, t)); return [[i, -b], [a, -b], [a, b], [i, b]]; };
     g.sweep(at.map((d, i) => along(d, up[i], z[i])), (t) => rpoly(box(t), 0.008, 2), { n: 4, up: [0, 1, 0] });
-    g.casts(false); if (g.fine) for (const t of [0.24, 0.86]) { const d = curve(at, t), c = rpoly(box(t), 0.008, 2); weld(g, [...c, c[0]].map(([x, y]) => along(d, curve(up, t) + y, curve(z, t) + x)), 0.0024); } // the tube is welded to cast ends
+    g.casts(false); if (g.fine) for (const t of [0.24, 0.86]) { const d = curve(at, t), k = g.fine > 1 ? 0.0024 : 0, c = rpoly(box(t).map(([x, y]) => [x - k * sign(x), y - k * sign(y)]), 0.008, 2); weld(g, [...c, c[0]].map(([x, y]) => along(d, curve(up, t) + y, curve(z, t) + x)), k ? 0.0042 : 0.0024); } // the tube is welded to cast ends
     g.casts(true);
     const neck = s > 0 ? 0.029 : 0.0165; g.in(Tr(...PIVOT), () => g.lathe([[0, 0.074], [neck, 0.074], [neck, lane], [0.029, lane], [0.029, 0.107], [0, 0.107]], 18));
   });
@@ -84,6 +84,7 @@ function swingarm(g) {
       g.in(Tr(-0.002, 0, -0.012), () => g.ext(rpoly([[-0.018, -0.026], [0.022, -0.030], [0.022, 0.030], [-0.018, 0.026]], 0.008, 2), 0.010, 0.002));
       g.set(STEEL); for (const y of [-0.028, 0.028]) stud(g, [0.002, y, 0.031], [0, 0, 1]);
       g.set(PISTON).rod([0, 0, 0.031], [0, 0, 0.035], 0.013, 12);
+      if (g.fine > 1) { g.set(STEEL); g.in(aim([-0.012, 0.030, 0.022], [-0.2, 1, 0]), () => { hex(g, 0.0045, 0, 0.005); g.set(WIPER).lathe([[0.0036, 0.005], [0.0042, 0.007], [0.0036, 0.014], [0, 0.015]], 10); }); g.set(STEEL); }
       if (g.fine) { banjo(g, [0.0285, 0.0072, 0.024], [0, 0, 1], [0.8, -0.6, 0.3]); g.set(PAD); for (const z of [-0.0045, 0.0045]) g.in(Tr(-0.004, 0, z), () => block(g, 0.032, 0.050, 0.004)); }
     });
   });
@@ -98,6 +99,7 @@ function shock(g) {
     g.lathe([[0, -0.004], [0.014, -0.004], [0.026, 0.014], [0.026, 0.034], [0.0455, 0.036], [0.0480, 0.040], [0.0480, 0.048], [0.0455, 0.052], [0.030, SPRING_TOP], [0.030, 0.120], [0.0275, 0.120], [0.0275, l * 0.60], [0.013, l * 0.60]], 20);
     g.rod([0.052, 0, -0.052], [0.052, 0, 0.030], 0.0225, 16, 0.004); // reservoir
     g.casts(false).rod([0, 0, 0.016], [0.052, 0, 0.016], 0.013, 10, 0);
+    if (g.fine > 1) { g.set(STEEL); for (const z of [-0.030, 0.006]) g.in(Tr(0.052, 0, z), () => g.lathe([[0.0225, -0.004], [0.0236, -0.0035], [0.0236, 0.0035], [0.0225, 0.004]], 20)); around(12, (a) => g.in(mm(Rz(a), Tr(0.0478, 0, 0.044)), () => block(g, 0.0024, 0.004, 0.009))); } // bands, and the notches of the preload ring
     g.set(SHOCK_CAP).rod([0.052, 0, -0.056], [0.052, 0, -0.052], 0.015, 12, 0);
     g.set(STEEL).rod([0, -0.022, 0], [0, 0.022, 0], 0.012, 10, 0);
     g.bone(BONE.shockB).set(SHOCK_ROD).lathe([[0.0095, l * 0.50], [0.0095, l - 0.04]], 12);
@@ -209,26 +211,34 @@ function steering(g) {
   };
   g.casts(true).set(CLAMP); clamp(-0.112, -0.072, 1); clamp(0.074, 0.098, 0.96);
   g.casts(false).set(STEEL).in(mm(Tr(0, 0.098, 0), Rx(-PI / 2)), () => g.lathe([[0.017, 0], [0.017, 0.008], [0.013, 0.010], [0.008, 0.010], [0.008, 0.002], [0, 0.002]], 12));
+  if (g.fine > 1) g.both(() => { for (const y of [-0.103, -0.081, 0.086]) bolt(g, [y > 0 ? 0.0545 : 0.0572, y, 0.116], [1, 0, 0.16], 0.0048); }); // they pinch the fork tubes
   // bar mounts and bar
   g.both(() => {
     g.set(CLAMP).in(Tr(-0.004, 0.128, 0.042), () => g.ext(rpoly([[-0.018, -0.032], [0.018, -0.032], [0.021, 0.012], [0.021, 0.036], [-0.021, 0.036], [-0.021, 0.012]], 0.007, 2), 0.026, 0.002));
   });
   const bar = [[-0.004, 0.150, 0], [-0.004, 0.150, 0.060], [-0.004, 0.152, 0.115], [-0.007, 0.172, 0.160], [-0.018, 0.218, 0.215], [-0.030, 0.238, 0.262], [-0.048, 0.243, 0.320], [-0.076, 0.246, 0.400]], end = bar[7], way = norm(sub(end, bar[6]));
   g.casts(true).set(BAR).tube([...bar.slice(1).reverse().map(([x, y, z]) => [x, y, -z]), ...bar], (t) => mix(0.0142, 0.0111, sstep(0.20, 0.50, abs(t - 0.5) * 2)), { n: 4, seg: 10 });
-  g.set(BAR_PAD).sweep([[-0.002, 0.165, -0.088], [-0.002, 0.172, 0], [-0.002, 0.165, 0.088]], () => rpoly([[-0.024, -0.017], [0.024, -0.017], [0.020, 0.024], [-0.020, 0.024]], 0.010, 3), { n: 3, up: [0, 1, 0] });
+  const pad = (k) => rpoly([[-0.024, -0.017], [0.024, -0.017], [0.020, 0.024], [-0.020, 0.024]].map(([x, y]) => [x * k, y * k]), 0.010 * k, g.fine > 1 ? 5 : 3);
+  g.set(BAR_PAD).sweep([[-0.002, 0.165, -0.088], [-0.002, 0.172, 0], [-0.002, 0.165, 0.088]], (t) => pad(g.fine > 1 ? sqrt(1 - 0.5 * abs(2 * t - 1) ** 14) : 1), { n: g.fine > 1 ? 14 : 3, up: [0, 1, 0] });
   g.casts(false).both((s) => {
     const on = (k) => aim(add(end, mul(way, k)), way);
     g.set(GRIP).in(on(-0.122), () => g.lathe([[0.012, 0], [0.0235, 0], [0.0235, 0.004], [0.0172, 0.006], [0.0166, 0.060], [0.0168, 0.118], [0.0196, 0.121], [0.0196, 0.125], [0.008, 0.127], [0, 0.127]], 14));
     g.set(SWITCH); // throttle housing on the right, switches on the left
     if (s > 0) g.in(on(-0.160), () => g.lathe([[0.012, 0], [0.020, 0], [0.022, 0.004], [0.022, 0.032], [0.018, 0.036], [0.012, 0.036]], 14)); else g.in(on(-0.150), () => g.box(0.034, 0.034, 0.022, 0.003, 0.004));
     controls(g);
+    if (g.fine > 1) { // buttons: kill switch, starter; horn and lights
+      const at = on(s > 0 ? -0.142 : -0.150), button = (x, y, z, r, m) => g.set(m).in(mm(at, Tr(x, y, z), Ry(-PI / 2)), () => g.lathe([[r, -0.003], [r, 0.0022], [r * 0.7, 0.0032], [0, 0.0032]], 14));
+      if (s > 0) { button(-0.0215, 0.002, 0, 0.0048, KILL); button(-0.0205, -0.010, 0.001, 0.0038, LEVER); } else { button(-0.0172, 0.007, 0, 0.0048, LEVER); button(-0.0172, -0.006, 0, 0.0045, GRIP_END); }
+      g.set(SWITCH);
+    }
     if (!g.fine) return;
     g.set(GRIP_END).in(on(0), () => g.lathe([[0.0165, 0.004], [0.0165, 0.0095], [0.0140, 0.0125], [0.0062, 0.0125], [0.0062, 0.008], [0, 0.008]], 14)); // bar ends, scraped in falls
     g.set(TIE); for (const t of [0.30, 0.62]) { const p = curve(bar.slice(1, 5), t); tie(g, p, sub(curve(bar.slice(1, 5), t + 0.02), p), 0.0142); }
   });
   // number plate
   const { rows, across, sag, skin, lamp } = PLASTICS[shapeOf('plate')].plate;
-  g.casts(true).set(PLATE).skin(bothWays(across).map(([a, dx]) => rows.map(([y, w, x], i) => [x + dx, y - (i ? 0 : sag) * abs(a), a * w])), { ...skin, uv: (u, v, p) => plateUV(p[2], p[1]), inner: INSIDE });
+  const face = g.casts(true).set(PLATE).skin(bothWays(across).map(([a, dx]) => rows.map(([y, w, x], i) => [x + dx, y - (i ? 0 : sag) * abs(a), a * w])), { ...skin, uv: (u, v, p) => plateUV(p[2], p[1]), inner: INSIDE });
+  if (g.fine > 1 && !lamp) { g.casts(false).set(STEEL); for (const [u, v] of [[0.2, 0.14], [0.8, 0.14], [0.5, 0.9]]) { const i = Math.round(u * face.nu) * face.w + Math.round(v * face.nv); bolt(g, face.ps[i], face.ns[i], 0.0045); } }
   g.casts(false).set(INSIDE).both(() => g.tube([[0.018, 0.158, 0.030], [0.099, 0.118, 0.030]], 0.005, { seg: 6, caps: false }));
   if (lamp) headlight(g, lamp);
 }
@@ -288,6 +298,11 @@ function lowerFork(g) {
     });
     g.set(CALIPER); for (const y of [-0.052, 0.052]) g.in(Tr(r + 0.010, y, 0), () => block(g, 0.030, 0.014, 0.022)); g.in(Tr(r + 0.024, 0, 0), () => block(g, 0.012, 0.030, 0.022));
     g.set(STEEL); for (const y of [-0.050, -0.016, 0.016, 0.050]) stud(g, [r + 0.020, y, -0.031], [0, 0, -1], 0.0045); for (const y of [-0.050, 0.050]) stud(g, [r - 0.022, y, -0.018], [1, 0, 0], 0.005, 0.012);
+    if (g.fine > 1) { // pad pins, a bleed nipple under its cap, and the plates of the pads
+      g.set(STEEL); for (const y of [-0.019, 0.019]) g.rod([r + 0.0245, y, -0.031], [r + 0.0245, y, 0.014], 0.0026, 8, 0); // just outside the disc
+      g.in(aim([r - 0.014, 0.057, -0.020], [-0.3, 1, 0]), () => { hex(g, 0.0048, 0, 0.006); g.lathe([[0.003, 0.006], [0.003, 0.010]], 8); g.set(WIPER).lathe([[0.0038, 0.009], [0.0044, 0.011], [0.0038, 0.018], [0, 0.019]], 10); });
+      g.set(PISTON); for (const s of [-1, 1]) g.in(Tr(r - 0.006, 0, s * 0.0092), () => block(g, 0.036, 0.086, 0.0022));
+    }
     g.set(PAD); for (const s of [-1, 1]) g.in(Tr(r - 0.004, 0, s * 0.0058), () => block(g, 0.030, 0.080, 0.005));
   });
   if (g.fine) { // hose into the caliper, and the clip that holds it to the guard
@@ -314,17 +329,17 @@ function lines(g) {
   line([S(0.004, 0.235, 0.134), S(0.050, 0.214, 0.118), S(0.078, 0.140, 0.070), S(0.068, 0.020, -0.020), S(0.028, -0.100, -0.056), S(-0.030, -0.240, -0.080), S(-0.056, -0.400, -0.092), S(-0.060, -0.540, -0.088), caliper], 0.0034, 0.45, 0.95);
   g.bone(BONE.steer, BONE.chassis);
   line([S(0.004, 0.235, -0.134), S(0.046, 0.216, -0.112), S(0.062, 0.110, -0.052), [1.042, 0.880, -0.050], [0.950, 0.776, -0.092], [0.800, 0.690, -0.092], [0.722, 0.470, -0.092]], 0.0032, 0.18, 0.60);
-  line([S(-0.024, 0.238, 0.246), S(0.030, 0.244, 0.200), S(0.058, 0.200, 0.110), S(0.054, 0.080, 0.050), [1.040, 0.872, 0.046], [0.968, 0.768, 0.058], [0.770, 0.690, 0.058]], 0.0042, 0.30, 0.66);
-  line([S(-0.030, 0.245, 0.238), S(0.020, 0.254, 0.190), S(0.062, 0.210, 0.102), S(0.060, 0.080, 0.040), [1.040, 0.860, 0.036], [0.965, 0.756, 0.050], [0.764, 0.678, 0.050]], 0.0038, 0.30, 0.66);
+  line([S(-0.024, 0.238, 0.246), S(0.030, 0.244, 0.200), S(0.058, 0.200, 0.110), S(0.054, 0.080, 0.050), [1.040, 0.872, 0.046], [0.968, 0.768, 0.058], ...(g.fine > 1 ? [[0.820, 0.716, 0.052], [0.734, 0.6765, 0.0445]] : [[0.770, 0.690, 0.058]])], 0.0042, 0.30, 0.66);
+  line([S(-0.030, 0.245, 0.238), S(0.020, 0.254, 0.190), S(0.062, 0.210, 0.102), S(0.060, 0.080, 0.040), [1.040, 0.860, 0.036], [0.965, 0.756, 0.050], ...(g.fine > 1 ? [[0.815, 0.700, 0.050], [0.746, 0.666, 0.0445]] : [[0.764, 0.678, 0.050]])], 0.0038, 0.30, 0.66);
   g.bone(BONE.chassis, BONE.swing);
   line([[0.588, 0.392, 0.122], [0.560, 0.440, 0.134], [0.480, 0.452, 0.138], [0.300, 0.420, 0.139], add(REAR, [0.120, 0.098, 0.130]), add(REAR, [0.086, 0.094, 0.116])], 0.0033, 0.1, 0.5);
 }
 
 export function addRolling(g) {
-  g.in(FIT, () => {
+  g.in(FIT, () => refined(g, () => {
     swingarm(g); shock(g); counterSprocket(g); lines(g);
     g.in(Tr(...REAR), () => wheel(g, false)); g.in(Tr(...FRONT), () => wheel(g, true));
     g.in(STEER, () => { steering(g); lowerFork(g); });
     g.in(RESTYLE, () => frontFender(g));
-  });
+  }));
 }

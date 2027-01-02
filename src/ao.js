@@ -1,4 +1,4 @@
-// Ambient occlusion: how much of the sky each point sees past its neighbours, and how much of the sun. Half the size of the picture, from the normals and depths of early.js.
+// Ambient occlusion: how much of the sky each point sees past its neighbours, and how much of the sun. Half the size of the picture, from the normals and depths of early.js. In `photo` photo/bounce.js does all this.
 import { EARLY_GLSL } from './early.js';
 import { BLOCKS, UNIT, screen, target } from './gl.js';
 import { SHADOW_GLSL } from './shadows.js';

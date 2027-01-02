@@ -3,14 +3,15 @@ import { Ry, Tr, curve, mm } from './builder.js';
 import { program, VERTEX_SIZE } from './gl.js';
 import { strokes } from './livery.js';
 import { mat } from './look.js';
-import { MAP, PAINTS } from './map.js';
+import { LOT, MAP, PAINTS } from './map.js';
 import { Strips } from './marks.js';
 import { rng } from './noise.js';
 import { surfaceShaders } from './shaders.js';
 import { LANES, frame } from './park.js';
+import { COVERED } from './terrain.js';
 import { CIRCLES, CONTAINER, CONTAINERS, FEATURES, STRIPS, TRACKS, bare, kerbs } from './world.js';
 
-const { PI, abs, ceil, cos, hypot, max, min, round, sin, sqrt } = Math, paints = {}, paint = (color) => paints[color] ??= mat('line', color); // each colour one object
+const { PI, abs, ceil, cos, floor, hypot, max, min, round, sin, sqrt } = Math, paints = {}, paint = (color) => paints[color] ??= mat('line', color); // each colour one object
 const [WHITE, GREY, YELLOW, ORANGE, RED, BLACK] = ['white', 'grey', 'yellow', 'orange', 'red', 'black'].map((name) => paint(PAINTS[name]));
 const RUBBER = mat('scuff', 0x1f1e1e);
 const LOW = 0.005; // metres above what a mark lies on
@@ -121,6 +122,10 @@ export function addLines(g, quality) {
     for (const s of [-1, 1]) for (let i = 0; i < 8; i++) line([s * o.width / 2, -2.3 - i * 2], [s * o.width / 2, -1.2 - i * 2], 0.14, YELLOW, between(0.55, 0.9));
     word(o.text, 0, -9, 1.5, WHITE, 0.75);
   });
+  if (fine > 1 && !COVERED) for (let k = 0; k < 50; k++) { // covers of drains and cables; MARKED in photo/asphalt.js draws them, each with its middle on a whole metre
+    const x = round(between(-LOT, LOT) * 0.94), z = round(between(-LOT, LOT) * 0.94);
+    if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => bare(x + a * 0.6, z + b * 0.6))) g.strip(RUBBER, [[x, z - 0.32, 1, LOW, 0.32], [x, z + 0.32, 1, LOW, 0.32]], rand());
+  }
   addRubber(g, quality);
 }
 
@@ -175,6 +180,24 @@ function addRubber(g, { fine }) {
   });
 
   for (const o of STRIPS) for (let k = 0; k < 12; k++) slide(...frame(o)(o.length + between(-6, 12), between(0.42, -0.42) * o.width), o.yaw + between(-0.02, 0.02), between(2, 9), between(0.4, 1), { stop: true });
+  if (fine < 2) return;
+
+  // What thirty years have left: faint arcs all over the lot, and on a track the lines of everybody who was there, darkest where they brake.
+  if (!COVERED) for (let k = 0; k < 260; k++) {
+    const x = between(-LOT, LOT) * 0.95, z = between(-LOT, LOT) * 0.95, car = rand() < 0.4;
+    if (bare(x, z)) slide(x, z, between(0, 2 * PI), between(3, 20), between(0.2, 0.75) * between(0.5, 1), { bend: side() * between(0, 0.16) * rand(), half: car ? between(0.07, 0.1) : undefined, pair: car && between(1.35, 1.55), stop: rand() < 0.3 });
+  }
+  for (const { line: lap, width } of TRACKS) {
+    const at = (i) => lap[i % lap.length], mean = (i, n) => { let sum = 0; for (let k = -n; k <= n; k++) sum += at(i + k + lap.length).bend; return sum / (2 * n + 1); };
+    for (let k = 0; k < 150; k++) {
+      const from = floor(between(0, lap.length)), brakes = abs(mean(from + 7, 3)) > 0.03 && abs(mean(from, 3)) < 0.02, long = floor(brakes ? between(4, 9) : between(5, 26)), off = between(-1.4, 1.4) * rand(), dark = brakes ? between(0.6, 1) : between(0.25, 0.7), half = between(0.045, 0.1), run = [];
+      for (let i = from; i < from + long && !at(i).dirt; i++) { // wide into a corner, close to the inside, wide out of it, as in detail/lot.js
+        const p = at(i), out = max(0.4 - width / 2, min(width / 2 - 0.4, max(-2.7, min(2.7, (mean(i, 8) - mean(i, 3)) * 60)) + off));
+        run.push([p.x - p.tz * out, p.z + p.tx * out]);
+      }
+      if (run.length > 2) rub(run, dark, half, brakes && rand() < 0.3);
+    }
+  }
 }
 
 /** The marks as an effect of scene.js: drawn over the solid world and under everything that flies. */

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createBikeModel } from '../src/bike.js';
 import { Builder } from '../src/builder.js';
 import { BONE } from '../src/bones.js';
 import { HEAD, HUB_FRONT, HUB_REAR, SCALE, SHOCK_LOW, SHOCK_TOP } from '../src/fit.js';
@@ -8,6 +9,7 @@ import { SURFACE } from '../src/look.js';
 import { CROWN, RAKE, TUNING, WHEEL_RADIUS } from '../src/physics.js';
 import { addBody } from '../src/motard-body.js';
 import { addRolling } from '../src/motard-rolling.js';
+import { PROFILES } from '../src/quality.js';
 
 const g = Builder(); addRolling(g);
 const { vertices, indices, casters } = g.mesh(), f = new Float32Array(vertices), ids = new Uint8Array(vertices), verts = [];
@@ -26,6 +28,11 @@ test('the moving half of the bike keeps to its budget and its place', () => {
 test("the bike's small stuff costs at most 35000 triangles, and throws hardly any shadow", () => {
   const [plain, fine] = [0, 1].map((level) => { const g = Builder(); g.fine = level; addBody(g); addRolling(g); const { indices, casters } = g.mesh(); return [indices.length / 3, casters / 3]; });
   assert.ok(fine[0] > plain[0] && fine[0] <= plain[0] + 35000 && fine[1] <= plain[1] + 5000, `${plain} plain, ${fine} fine`);
+});
+
+test('bike and rider cost Ultra at most 350000 triangles', () => {
+  const g = Builder(); createBikeModel().add(g, PROFILES.ultra);
+  assert.ok(g.mesh().indices.length / 3 < 350000, `${g.mesh().indices.length / 3} triangles`);
 });
 
 test('both wheels sit on their hubs and touch the ground', () => {

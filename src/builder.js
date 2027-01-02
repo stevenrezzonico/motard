@@ -175,7 +175,7 @@ export function Builder() {
     if (nv + v > cap) { while (nv + v > cap) cap *= 2; W = grow(W, cap * 7); F = new Float32Array(W.buffer); }
     if (nt + t > ct) { while (nt + t > ct) ct *= 2; I = grow(I, ct * 3); S = grow(S, ct); }
   };
-  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffff, art = false, bones = 0, ids = 0, casting = 1, shade = 255, tint, holes = 0, owner = 0, owned = false; // ids: surface and bones packed
+  let M = ID, flip = false, mat = { surface: 0, color: 0xffffff }, color = 0xffffff, art = false, bones = 0, ids = 0, casting = 1, shade = 255, tint, holes = 0, owner = 0, owned = false, mark = 0; // ids: surface and bones packed
   const T = new Float64Array(ID); // M again, quicker to read
   const place = m => { M = m; T.set(m); };
   /* one vertex and one triangle; room() for them first */
@@ -183,7 +183,7 @@ export function Builder() {
     const o = nv++ * 7, x = T[0] * nx + T[4] * ny + T[8] * nz, y = T[1] * nx + T[5] * ny + T[9] * nz, z = T[2] * nx + T[6] * ny + T[10] * nz, l = 127 / (sqrt(x * x + y * y + z * z) || 1);
     F[o] = T[0] * px + T[4] * py + T[8] * pz + T[12] + SNAP - SNAP; F[o + 1] = T[1] * px + T[5] * py + T[9] * pz + T[13] + SNAP - SNAP; F[o + 2] = T[2] * px + T[6] * py + T[10] * pz + T[14] + SNAP - SNAP;
     W[o + 3] = (x * l + 128.5 & 255 | (y * l + 128.5 & 255) << 8 | (z * l + 128.5 & 255) << 16) ^ 0x808080; // rounded to signed bytes
-    W[o + 4] = art ? clamp(u, 0, 1) * 65535 + .5 | (clamp(v, 0, 1) * 65535 + .5) << 16 : 0;
+    W[o + 4] = art ? clamp(u, 0, 1) * 65535 + .5 | (clamp(v, 0, 1) * 65535 + .5) << 16 : mark;
     W[o + 5] = (tint ? tint(color, F[o], F[o + 1], F[o + 2], y * l / 127) : color) | (typeof shade === 'number' ? shade : clamp(shade(F[o], F[o + 1], F[o + 2]), 0, 1) * 255 + .5) << 24; W[o + 6] = ids | (share ? clamp(share, 0, 1) * 255 + .5 : 0) << 24;
   };
   const tri = (a, b, c) => { const o = nt * 3; S[nt++] = casting | holes << 1 | owner << 2; I[o] = a; I[o + 1] = flip ? c : b; I[o + 2] = flip ? b : c; };
@@ -217,8 +217,12 @@ export function Builder() {
   const g = {
     /* how much small stuff is worth building, 0 to 2: `fine` of quality.js, for who draws movers */
     fine: 0,
-    /* the surface and colour of what follows: a value made by look.js mat() */
-    set(m) { mat = m; color = swap(m.color); art = USES_UV[m.surface]; holes = +HAS_HOLES[m.surface]; ids = m.surface | bones; owner = m.part ?? 0; owned ||= owner > 0; return g; },
+    /* whether bevels are shaded as if they were round, and turned shapes tell their axle */
+    soft: false,
+    /* the surface and colour of what follows: a value made by look.js mat(). uv: keep the uvs for its shader even if the surface does not read them. With `fine` above 1 its `mark`, 1 to 65535, goes where a surface without UVs has room: for the looks in photo/ */
+    set(m) { mat = m; color = swap(m.color); art = m.uv || USES_UV[m.surface]; holes = +HAS_HOLES[m.surface]; ids = m.surface | bones; owner = m.part ?? 0; owned ||= owner > 0; mark = g.fine > 1 && m.mark || 0; return g; },
+    /* whether what follows keeps its UVs though its surface needs none: for the looks in photo/. Until the next set() */
+    uvs(on) { art = on || USES_UV[mat.surface]; return g; },
     /* the bone that carries what follows; with a second one, o.wt blends between the two */
     bone(a = 0, b = a) { bones = a << 8 | b << 16; ids = mat.surface | bones; return g; },
     /* whether what follows throws a shadow: turn it off for small and hidden pieces */
@@ -229,6 +233,8 @@ export function Builder() {
     tint(fn) { tint = fn; return g; },
     /* the same for one colour of dirt, and how much of it covers the placed point, 0 to 1: (x, y, z, up) => ...; without arguments, clean */
     dirt(c, share) { const packed = swap(c); return g.tint(share && ((own, x, y, z, up) => between(own, packed, clamp(share(x, y, z, up), 0, 1)))); },
+    /* for photo/bike-look.js: what follows was turned round an axle across the bike that runs through this placed point; until the next set() */
+    turned(y, z) { mark = (z + 2) * 16384 | (y + 2) * 16384 << 16; return g; },
     /* run fn inside an extra transform */
     in(m, fn) {
       const o = M, f = flip; place(mm(M, m));
@@ -237,19 +243,19 @@ export function Builder() {
     },
     /* run fn(side) once per side, mirrored through z */
     both(fn) { g.in(ID, () => fn(1)); g.in(Sc(1, 1, -1), () => fn(-1)); return g; },
-    /* plain points, normals, uvs and triangles; an index may also count back from the first point given, for vertices sent earlier. cs: a colour for each point */
-    emit(ps, ns, ts, is, ws, cs) {
-      const base = nv, own = color; room(ps.length, is.length / 3);
+    /* plain points, normals, uvs and triangles; an index may also count back from the first point given, for vertices sent earlier. cs: a colour for each point; told: keep the uvs whatever the surface, for photo/stone-look.js */
+    emit(ps, ns, ts, is, ws, cs, told = art) {
+      const base = nv, own = color, before = art; art = told; room(ps.length, is.length / 3);
       for (let i = 0; i < ps.length; i++) { const p = ps[i], n = ns[i], t = ts[i]; if (cs) color = cs[i] >> 16 | cs[i] & 0xff00 | (cs[i] & 255) << 16; put(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], ws ? ws[i] : 0); }
-      color = own;
+      color = own; art = before;
       for (let i = 0; i < is.length; i += 3) tri(base + is[i], base + is[i + 1], base + is[i + 2]);
     },
-    /* the same from flat lists, without uvs, the first `size` points and `count` indices of them: three numbers per point and normal; cs: a colour per point, 0xRRGGBB, with its shade of 0 to 255 in the byte above */
-    pour(ps, ns, cs, size, is, count) {
-      const base = nv, before = [color, shade]; room(size, count / 3);
-      for (let i = 0, j = 0; i < size; i++, j += 3) { const c = cs[i]; color = c >> 16 & 255 | c & 0xff00 | (c & 255) << 16; shade = c >>> 24; put(ps[j], ps[j + 1], ps[j + 2], ns[j], ns[j + 1], ns[j + 2], 0, 0, 0); }
+    /* the same from flat lists, the first `size` points and `count` indices of them: three numbers per point and normal; cs: a colour per point, 0xRRGGBB, with its shade of 0 to 255 in the byte above; ts: two numbers per point, if there are uvs, kept as by `told` */
+    pour(ps, ns, cs, size, is, count, ts) {
+      const base = nv, before = [color, shade, art]; art = !!ts; room(size, count / 3);
+      for (let i = 0, j = 0; i < size; i++, j += 3) { const c = cs[i]; color = c >> 16 & 255 | c & 0xff00 | (c & 255) << 16; shade = c >>> 24; put(ps[j], ps[j + 1], ps[j + 2], ns[j], ns[j + 1], ns[j + 2], ts ? ts[i * 2] : 0, ts ? ts[i * 2 + 1] : 0, 0); }
       for (let i = 0; i < count; i += 3) tri(base + is[i], base + is[i + 1], base + is[i + 2]);
-      [color, shade] = before;
+      [color, shade, art] = before;
     },
     /* parametric surface; o.solid orients a closed one outwards */
     surf(nu, nv, f, o = {}) {
@@ -294,11 +300,12 @@ export function Builder() {
         runs[runs.length - 1].push(pf[i]);
         if (i < pf.length - 1) {
           const u = [pf[i][0] - pf[i - 1][0], pf[i][1] - pf[i - 1][1]], v = [pf[i + 1][0] - pf[i][0], pf[i + 1][1] - pf[i][1]];
-          if ((u[0] * v[0] + u[1] * v[1]) / ((hypot(...u) * hypot(...v)) || 1) < .8) runs.push([pf[i]]);
+          if ((u[0] * v[0] + u[1] * v[1]) / ((hypot(...u) * hypot(...v)) || 1) < (g.soft ? .6 : .8)) runs.push([pf[i]]);
         }
       }
       const cs = [], sn = []; for (let k = 0; k <= seg; k++) { const a = k / seg * TAU; cs.push(cos(a)); sn.push(sin(a)); }
-      let L = 0;
+      let L = 0; const own = mark;
+      if (g.soft && !mark && abs(T[8]) > .999 * hypot(T[8], T[9], T[10])) g.turned(T[13], T[14]);
       for (const r of runs) {
         const n = r.length, base = nv; room(n * (seg + 1), n * seg * 2);
         const nn = r.map((p, i) => { const a = r[max(0, i - 1)], b = r[min(n - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; });
@@ -308,6 +315,7 @@ export function Builder() {
         });
         for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) { const a = base + i * (seg + 1) + k, b = a + seg + 1; quad(a, a + 1, b + 1, b); }
       }
+      mark = own;
       return g;
     },
     /* extrude an outline along local z, centred, with a bevelled edge */
@@ -321,13 +329,14 @@ export function Builder() {
       }
       const wall = (r, ri) => {
         const n = r.length, en = r.map((p, i) => { const q = r[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; });
-        const sm = (a, b) => { if (a[0] * b[0] + a[1] * b[1] <= .75) return a; const x = a[0] + b[0], y = a[1] + b[1], l = hypot(x, y); return [x / l, y / l]; };
+        const sm = (a, b) => { if (a[0] * b[0] + a[1] * b[1] <= (g.soft ? .6 : .75)) return a; const x = a[0] + b[0], y = a[1] + b[1], l = hypot(x, y); return [x / l, y / l]; };
         const from = en.map((e, i) => sm(e, en[(i + n - 1) % n])), to = en.map((e, i) => sm(e, en[(i + 1) % n])), solid = r.map((p, i) => !skip || !skip(p, r[(i + 1) % n]));
-        for (const [a, za, b, zb, k] of bev ? [[ri, -z, r, -z + bev, -.7], [r, -z + bev, r, z - bev, 0], [r, z - bev, ri, z, .7]] : [[r, -z, r, z, 0]]) {
+        const face = g.soft ? 9 : .7, side = g.soft ? 0 : .7; // how much the normals at the two edges of a bevel lean along z
+        for (const [a, za, b, zb, k, l] of bev ? [[ri, -z, r, -z + bev, -face, -side], [r, -z + bev, r, z - bev, 0, 0], [r, z - bev, ri, z, side, face]] : [[r, -z, r, z, 0, 0]]) {
           room(n * 4, n * 2);
           for (let i = 0; i < n; i++) if (solid[i]) {
             const j = i + 1 < n ? i + 1 : 0, p = a[i], q = a[j], s = b[j], t = b[i], u = from[i], v = to[i];
-            put(p[0], p[1], za, u[0], u[1], k, p[0], p[1], 0); put(q[0], q[1], za, v[0], v[1], k, q[0], q[1], 0); put(s[0], s[1], zb, v[0], v[1], k, s[0], s[1], 0); put(t[0], t[1], zb, u[0], u[1], k, t[0], t[1], 0);
+            put(p[0], p[1], za, u[0], u[1], k, p[0], p[1], 0); put(q[0], q[1], za, v[0], v[1], k, q[0], q[1], 0); put(s[0], s[1], zb, v[0], v[1], l, s[0], s[1], 0); put(t[0], t[1], zb, u[0], u[1], l, t[0], t[1], 0);
             quad(nv - 4, nv - 3, nv - 2, nv - 1);
           }
         }

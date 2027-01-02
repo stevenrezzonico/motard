@@ -5,12 +5,15 @@ import { BLOCKS, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
 import { DETAIL } from './look.js';
 import { Vector3, hypot, smoothstep } from './math.js';
+import { STONE_AT } from './photo/asphalt.js';
+import { FINE_GLSL } from './photo/bake.js';
 import { CROWN, WHEEL_RADIUS } from './physics.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
 import { COVERED, FAR } from './terrain.js';
 import { WATER_GLSL } from './water.js';
 import { LOT, contact, heightAt } from './world.js';
+import { WET_TRACK_FS } from './photo/wet.js';
 
 const { abs, ceil, exp, floor, max, min, sqrt } = Math;
 const PIECE = 0.08, PATCH = 0.12; // metres: a piece of a strip, and how far a tyre smears what it has rubbed off
@@ -19,7 +22,7 @@ export const LIFT = 0.008; // metres above the ground: painted lines lie 5 mm hi
 const SIZE = 16; // numbers in a piece, for each end: place, darkness, half the width as a vector to the left, metres along the strip; for wet ones how wet, and when
 const WET = { count: 2048, piece: 0.25, way: 18, dry: 25 }; // m of a piece; m in which a tyre loses two thirds of the water one sees, more than its grip takes to come back; s until the ground is dry
 
-const VS = (count) => `#version 300 es
+const VS = (count, along) => `#version 300 es
 precision highp float; precision highp int;${BLOCKS}
 layout(location = 0) in vec4 aFrom;
 layout(location = 1) in vec4 aFromSide;
@@ -28,7 +31,7 @@ layout(location = 3) in vec4 aToSide;
 uniform int uNext; // the piece that is overwritten next
 out vec3 vWorld;
 out vec4 vMark; // -1 to 1 across, metres across, metres along, darkness
-flat out vec3 vNormal;
+flat out vec3 vNormal;${along ? '\nout float vAlong;' : ''}
 void main() {
   vec4 end = gl_VertexID > 1 ? aTo : aFrom, side = gl_VertexID > 1 ? aToSide : aFromSide;
   // A mark narrower than a pixel and a half is drawn wider and paler, or it would break up into dots far away.
@@ -37,7 +40,7 @@ void main() {
   float left = 1. - 2. * float(gl_VertexID & 1), young = float((uNext - 1 - gl_InstanceID + ${count}) % ${count}) * ${(1 / count).toFixed(8)};
   vWorld = end.xyz + side.xyz * (left * wider);
   vMark = vec4(left, left * wider * length(side.xyz), side.w, end.w / wider * min(1., 10. - 10. * young));
-  vNormal = cross(aTo.xyz - aFrom.xyz, aFromSide.xyz);
+  vNormal = cross(aTo.xyz - aFrom.xyz, aFromSide.xyz);${along ? '\n  vAlong = gl_VertexID > 1 ? distance(aTo.xyz, aFrom.xyz) : 0.;' : ''}
   gl_Position = uViewProj * vec4(vWorld, 1.);
   gl_Position.z -= 1e-5 * gl_Position.w; // nearer than the painted lines are drawn, see shaders.js
 }`;
@@ -46,7 +49,7 @@ void main() {
 const FS = (quality) => `#version 300 es
 precision highp float; precision highp int; precision mediump sampler2DArray;${BLOCKS}
 uniform sampler2DArray uDetail;
-${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}
+${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}${quality.photo ? FINE_GLSL + STONE_AT : ''}
 in vec3 vWorld;
 in vec4 vMark;
 flat in vec3 vNormal;
@@ -55,7 +58,14 @@ void main() {
   float distance = 1. / gl_FragCoord.w, stones = texture(uDetail, vec3(vWorld.xz / 1.5, ${DETAIL.asphalt})).r - .36, streaks = texture(uDetail, vec3(vMark.zy * vec2(.6, 2.4), ${DETAIL.rubber})).r - .78;
   float there = vMark.w * (1. - smoothstep(.7, 1., abs(vMark.x) + 3. * streaks));
   there = clamp(there + 4. * there * (1. - there) * (2.5 * stones + 5. * streaks), 0., 1.); // a weak mark is only on the tops of the stones
-  there *= 1.4 - .45 * there;
+  there *= 1.4 - .45 * there;${quality.photo ? `
+  // on the real stones, in the lines that the tread and the grit in it draw
+  vec2 down = (vWorld.xz - uEye.xz) / max(uEye.y - vWorld.y, .1) * ${LIFT}, ground = vWorld.xz + down;
+  float far = smoothstep(.004, .016, 2. * distance * uSize.w * length(uUp.xyz)), high = mix(stoneAt(ground, dFdx(ground), dFdy(ground)), .66, far);
+  float lines = texture(uDetail, vec3(vMark.z * .11, vMark.y * 9., ${DETAIL.rubber})).r + .6 * texture(uDetail, vec3(vMark.z * .31 + .4, vMark.y * 31., ${DETAIL.rubber})).r - 1.25;
+  float much = vMark.w * (1. - smoothstep(.55, 1.05, abs(vMark.x) + 1.6 * lines)) * (1. + 2.4 * lines);
+  there = mix(smoothstep(-.2, .2, high - 1. + min(.95 * much, .68)) * smoothstep(0., .12, much), min(much, 1.) * .9, far) * .94;
+  stones = (high - .66) * .5;` : ''}
 
   vec3 none = vec3(0), up = vec3(0, 1, 0), way = vWorld - uEye.xyz, n = normalize(vNormal);
   float rough = .9, flood = 0.;
@@ -80,13 +90,12 @@ void main() {
 const WET_FS = (quality) => `#version 300 es
 precision highp float; precision highp int; precision mediump sampler2DArray;${BLOCKS}
 uniform sampler2DArray uDetail;
-uniform float uNow;
-${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}
+${quality.photo ? '' : 'uniform float uNow;\n'}${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${WATER_GLSL(quality)}
 in vec3 vWorld;
 in vec4 vMark;
 flat in vec3 vNormal;
 out vec4 color;
-void main() {
+${quality.photo ? FINE_GLSL + WET_TRACK_FS(WET.dry) : `void main() {
   float distance = 1. / gl_FragCoord.w, stones = texture(uDetail, vec3(vWorld.xz / 1.5, ${DETAIL.asphalt})).r - .36, patches = texture(uDetail, vec3(vWorld.xz / 5., ${DETAIL.concrete})).r - .5;
   float left = vMark.w * (1. - (uNow - vMark.z) / ${WET.dry}.), there = smoothstep(.02, .4, left - (1. - left) * (1.2 * stones + patches)) * (1. - smoothstep(.65, 1., abs(vMark.x) + stones));
   vec3 damp = vec3(1), up = vec3(0, 1, 0), way = vWorld - uEye.xyz, v = -normalize(way), n = normalize(vNormal);
@@ -99,7 +108,7 @@ void main() {
   vec3 shine = envSpecular(reflect(-v, n), .42) * (uFog.w * (.02 + .3 * f * f * f * f * f)) + uSunColor.rgb * (max(dot(n, uSun.xyz), 0.) * sunlight(vWorld, n) * (.02 + lh * lh * lh * lh * lh) * .0025 / (q * q));
   vec3 light = haze(shine / .56, way, distance);
   color = vec4(${quality.hdr ? 'light' : 'grade(light)'} * there, there);
-}`;
+}`}`;
 
 const UP = new Vector3(0, 1, 0), ALONG = new Vector3(0, 0, 1), ahead = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), way = new Vector3(), side = new Vector3(), ground = { d: 0, x: 0, y: 1, z: 0 };
 /** Moves a point to just above the ground next to it, whose normal goes to n. */
@@ -125,9 +134,9 @@ const trail = (name, wide, long) => ({
   at: new Vector3(), dir: new Vector3(), last: new Vector3(), // where it touched in the picture before; which way this piece goes, and which way the one before went
 });
 
-/** A ring of `count` pieces on the graphics card, drawn by the fragment shader fs. */
-function ring(gl, count, fs) {
-  const marks = program(gl, VS(count), fs, { late: true }), vao = gl.createVertexArray(), buffer = gl.createBuffer();
+/** A ring of `count` pieces on the graphics card, drawn by the fragment shader fs; along: it asks for vAlong, metres from where its piece begins. */
+function ring(gl, count, fs, along) {
+  const marks = program(gl, VS(count, along), fs, { late: true }), vao = gl.createVertexArray(), buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, count * SIZE * 4, gl.DYNAMIC_DRAW);
@@ -157,7 +166,7 @@ function ring(gl, count, fs) {
 
 /** The wet tracks. update(bike, dt) once per picture; draw() after everything solid, into the same picture. */
 export function createWetTracks(gl, quality) {
-  const { send, draw } = ring(gl, WET.count, WET_FS(quality)), trails = [trail('front', 0.03, 0.065), trail('rear', 0.05, 0.08)], fallen = [trail('wreck', 0.14, 0.6), trail('rider', 0.2, 0.3)];
+  const { send, draw } = ring(gl, WET.count, WET_FS(quality), quality.photo), trails = [trail('front', 0.03, 0.065), trail('rear', 0.05, 0.08)], fallen = [trail('wreck', 0.14, 0.6), trail('rider', 0.2, 0.3)];
   let count = 0, now = 0, last = -Infinity, ridden; // pieces so far; seconds, and when the last piece was laid
 
   /** wet: 0 to 1; ahead: which way the tyre or the body points; down(): whether it touches the ground, and then where, to p. */

@@ -1,4 +1,5 @@
 // What grows and lies on the lot round the camera. Where the map has grass, blades of it, thicker from profile to profile; in `ultra` also weeds in the joints, the cracks and at the foot of things, fallen leaves and loose stones.
+// With `photo` the blades are those of photo/lawn.js, and the rest is found here but drawn by photo/strewn.js.
 // The graphics card finds the places itself, for every picture anew, from the same maps the asphalt is drawn with: so all of it is always there, though it is nowhere stored.
 import { BLOCKS, program } from './gl.js';
 import { HAZE_GLSL } from './fog.js';
@@ -11,11 +12,13 @@ import { ENV_GLSL } from './sky.js';
 import { COVERED, FAR, rise } from './terrain.js';
 import { HOLES, PARK, spread } from './park.js';
 import { BARRIERS, CONTAINERS, FEATURES, LOT, STACKS } from './world.js';
+import { createLawn } from './photo/lawn.js';
+import { LEAVES_THERE, STONES_THERE, STREWN, STREWN_FS, STREWN_VS } from './photo/strewn.js';
 
 const { cos, sin, PI } = Math, HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler2DArrayShadow;\n';
 const WEEDS = 0, LEAVES = 1, STONES = 2, TURF = 3;
 /** What is looked for: metres between places, and how many of them a side; hole: the width of the finer square inside this one. */
-const fields = (quality) => [...lawn(quality).map(([gap, side, blades], i, [near]) => ({ kind: TURF, gap, side, blades, hole: i * near[0] * near[1] })), ...(COVERED ? [] : [{ kind: WEEDS, gap: 0.4, side: 124 }]), ...(quality.fine > 1 ? [{ kind: LEAVES, gap: 0.5, side: 100 }, { kind: STONES, gap: 0.24, side: 80 }] : [])];
+const fields = (quality) => [...(quality.photo ? [] : lawn(quality)).map(([gap, side, blades], i, [near]) => ({ kind: TURF, gap, side, blades, hole: i * near[0] * near[1] })), ...(COVERED ? [] : [{ kind: WEEDS, gap: 0.4, side: 124 }]), ...(quality.photo ? [{ kind: LEAVES, gap: 0.22, side: 160 }, { kind: STONES, gap: 0.2, side: 90 }] : quality.fine > 1 ? [{ kind: LEAVES, gap: 0.5, side: 100 }, { kind: STONES, gap: 0.24, side: 80 }] : [])];
 const bare = [...HOLES, ...PARK.map((p) => { const b = { x0: LOT, x1: -LOT, z0: LOT, z1: -LOT }; spread(p, (x, z) => { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }); return b; })];
 const vec2 = (x, z) => `vec2(${x.toFixed(4)}, ${z.toFixed(4)})`;
 /** Leaves a box bare: from its middle a along its yaw and b to either side. */
@@ -23,8 +26,17 @@ const none = (x, z, a, b, s = 0, c = 1) => `  if (all(lessThan(abs((p - ${vec2(x
 const covered = [...FEATURES.map(({ x, z, sin: s, cos: c, length, width }) => none(x + s * length / 2, z + c * length / 2, length / 2, width / 2, s, c)), // nothing grows through a ramp
   ...bare.map((b) => none((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.z1 - b.z0) / 2 + 1.2, (b.x1 - b.x0) / 2 + 1.2))].join('\n'); // shortcut: a box round each hole, so the corners beside a round or turned one stay bare; its outline, once a map of the game has one in the grass
 
+export const HIGH = `
+/** Height of the ground: detail/cover.js keeps it in two numbers, which cannot be blended before they are put together. */
+float high(vec2 p) {
+  vec2 at = p * ${(0.5 * N / LOT).toFixed(6)} + ${N / 2 - 0.5}, f = fract(at); ivec2 i = ivec2(floor(at)); vec4 h;
+  for (int k = 0; k < 4; k++) h[k] = dot(texelFetch(uDetail, ivec3(clamp(i + ivec2(k & 1, k >> 1), 0, ${N - 1}), ${DETAIL.cover}), 0).ba, vec2(256, 1)) * ${(255 * TOP / 65535).toFixed(8)};
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+`.slice(1);
+
 // One point per place. vAt: where, and how big, 0 for nothing; vMore: three numbers of its own, and how far it is turned. Of grass: where and how high, m; how steep the ground is along x and z, how dry the blades are, and a number of its own.
-const FIND_VS = `${HEAD}${BLOCKS}${DICE}
+const FIND_VS = ({ photo }) => `${HEAD}${BLOCKS}${DICE}
 uniform sampler2DArray uDetail;
 uniform vec2 uField;
 uniform int uKind;
@@ -32,13 +44,7 @@ out vec4 vAt, vMore;
 /** How deep a place in one paving lane lies in a crack: see ground-look.js. */
 float crackAt(vec2 p, float broad, float fine, float bad) { return textureLod(uDetail, vec3((p + .9 * vec2(broad, fine)) / ${CRACKED.toFixed(1)}, ${DETAIL.cracks}), 0.).a * (.7 + .3 * bad) * step(.001, bad); }
 ${COVERED ? `${SWARD_GLSL}
-/** Height of the ground: detail/cover.js keeps it in two numbers, which cannot be blended before they are put together. */
-float high(vec2 p) {
-  vec2 at = p * ${(0.5 * N / LOT).toFixed(6)} + ${N / 2 - 0.5}, f = fract(at); ivec2 i = ivec2(floor(at)); vec4 h;
-  for (int k = 0; k < 4; k++) h[k] = dot(texelFetch(uDetail, ivec3(clamp(i + ivec2(k & 1, k >> 1), 0, ${N - 1}), ${DETAIL.cover}), 0).ba, vec2(256, 1)) * ${(255 * TOP / 65535).toFixed(8)};
-  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
-}
-` : ''}void find(vec3 world, float distance, vec2 cell) {${START}${COVERED ? `
+${HIGH}` : ''}void find(vec3 world, float distance, vec2 cell) {${START}${COVERED ? `
   vec2 edge = (textureLod(uDetail, vec3(p * ${(0.5 / LOT).toFixed(8)} + .5, ${DETAIL.cover}), 0.).rg - .5) * ${2 * FAR}.;
   float made = max(edge.x, edge.y);
   vAt.y += high(p);
@@ -48,10 +54,10 @@ float high(vec2 p) {
     vMore = vec4((high(p + vec2(.4, 0)) - high(p - vec2(.4, 0))) / .8, (high(p + vec2(0, .4)) - high(p - vec2(0, .4))) / .8, parched(broad, fine, bump, made), vMore.w);
     return;
   }
-  vAt.w *= step(vMore.z, uKind == ${STONES} ? .05 + .5 * step(-.1, edge.y) + .35 * (step(-.9, edge.x) - step(0., edge.x)) : .06);
+  vAt.w *= step(vMore.z, uKind == ${STONES} ? .05 + .5 * step(-.1, edge.y) + .35 * (step(-.9, edge.x) - step(0., edge.x)) : ${photo ? '.02 + .2 * smoothstep(.5, 0., abs(edge.x + .1)) * step(0., fine)' : '.06'});
   if (uKind == ${STONES} || edge.x < 0.) return;` : ''}
-  if (uKind == ${LEAVES}) { vAt.w *= step(vMore.z, .11 + .7 * dust + .25 * max(fine, 0.)) * step(rubber, .5); return; }
-  if (uKind == ${STONES}) { vAt.w *= step(vMore.z, .04 + .45 * dust + .1 * max(fine, 0.)) * step(rubber, .4); return; }
+  if (uKind == ${LEAVES}) { vAt.w *= ${photo ? LEAVES_THERE : 'step(vMore.z, .11 + .7 * dust + .25 * max(fine, 0.)) * step(rubber, .5)'}; return; }
+  if (uKind == ${STONES}) { vAt.w *= ${photo ? STONES_THERE : 'step(vMore.z, .04 + .45 * dust + .1 * max(fine, 0.)) * step(rubber, .4)'}; return; }
   float aside = (fract(lane + .5) - .5) * 3.7, wild = clamp(textureLod(uDetail, vec3(p * .011 + .3, ${DETAIL.lot}), 1.).g * 4.5 - 1.45 + dust, 0., 1.); // here they stand in rows, there hardly any
   if (abs(aside) < uField.x * .5) { // the nearest joint, unless it was sealed
     vec3 joint = dice(vec2(floor(lane + .5), floor(q.y / 29. + 91.)));
@@ -80,7 +86,7 @@ void main() {
   vec2 p = (cell + r.xy) * uField.x;
   vAt = vec4(p.x, 0., p.y, .4 + .6 * vMore.x);
   if (max(abs(p.x), abs(p.y)) > ${(LOT - 0.6).toFixed(1)}) vAt.w = 0.;
-  if (uKind == ${LEAVES} && vMore.y > .9) { // a few go with the wind, in hops
+  if (uKind == ${LEAVES} && vMore.y > ${photo ? '.99' : '.9'}) { // a few go with the wind, in hops
     float t = uEye.w * (.1 + .1 * r.x) + r.y, gone = fract(t), hop = abs(sin(t * 31.));
     p += vec2(.8, .6) * (gone - .5) * 9. + .25 * sin(t * vec2(13., 17.));
     vAt = vec4(p.x, .16 * hop * hop, p.y, vAt.w * smoothstep(0., .08, gone) * smoothstep(1., .92, gone));
@@ -210,10 +216,10 @@ export function atTheFeet() {
 
 /** An effect of scene.js, drawn after the marks on the ground. */
 export function createLitter(gl, quality) {
-  const search = program(gl, FIND_VS, '#version 300 es\nvoid main() {}', { kept: ['vAt', 'vMore'] }), show = program(gl, DRAW_VS(quality), DRAW_FS), nothing = gl.createVertexArray(), into = gl.createTransformFeedback();
+  const search = program(gl, FIND_VS(quality), '#version 300 es\nvoid main() {}', { kept: ['vAt', 'vMore'] }), show = quality.photo ? program(gl, STREWN_VS(quality), STREWN_FS) : program(gl, DRAW_VS(quality), DRAW_FS), nothing = gl.createVertexArray(), into = gl.createTransformFeedback();
   const buffer = (data, use = gl.STATIC_DRAW, to = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(to, b); gl.bufferData(to, data, use); return b; };
   function heap({ kind, gap = 0, side = 0, blades = 10, hole = 0 }, places, count) {
-    const mesh = MESHES[hole ? TURF : kind % TURF];
+    const mesh = (quality.photo ? STREWN : MESHES)[hole ? TURF : kind % TURF];
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     buffer(new Float32Array(mesh[0].flat()));
@@ -227,7 +233,9 @@ export function createLitter(gl, quality) {
   const found = fields(quality).map((field) => heap(field, buffer(field.side ** 2 * 32, gl.DYNAMIC_COPY), field.side ** 2)), feet = quality.fine > 1 ? atTheFeet() : [], all = [...found, ...(feet.length ? [heap({ kind: WEEDS }, buffer(feet), feet.length / 8)] : [])];
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
   const heaps = () => { for (const { kind, gap, side, hole, vao, count, corners } of all) { gl.uniform1i(show.at.uKind, kind); gl.uniform3f(show.at.uField, gap, side, hole); gl.bindVertexArray(vao); gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_BYTE, 0, count); } };
-  return { update() {}, draw() {
+  const blades = quality.photo && COVERED && quality.turf && createLawn(gl, quality);
+  return { update() {}, draw(camera) {
+    if (blades) blades.draw(camera);
     search.use();
     gl.bindVertexArray(nothing);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, into);

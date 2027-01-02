@@ -1,8 +1,10 @@
 // What sets one patch of the lot apart from the next: paving lanes, repairs, cracks, oil, rubber, dust. Worked out per pixel from its place, so it never repeats.
 // Two layers of the detail texture are made for this file alone: detail/lot.js, the whole lot from above, and detail/cracks.js.
 import { DETAIL, strongest } from './look.js';
+import { PAVED } from './photo/asphalt.js';
 import { COVERED, FAR, HILLY } from './terrain.js';
 import { CORE, LOT } from './world.js';
+import { ACROSS, LAND as PHOTO_LAND, SWARD } from './photo/land.js';
 
 /** The blades of grass round the camera, in two squares, a fine one close by and a coarse one round it, by quality.turf: metres between places, how many of them a side, blades at each. */
 const LAWNS = [[], [[0.2, 60, 10], [0.34, 84, 7]], [[0.18, 80, 10], [0.3, 120, 7]], [[0.165, 120, 10], [0.25, 180, 8]]];
@@ -64,15 +66,15 @@ const LAND = (rich, blades = 0) => `
 
 /**
  * void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own): for ground surfaces only; paint: this is painted. mark: for the strips of marks.js, which know themselves how worn they are.
- * own: the normal of the mesh, without its detail. It runs inside a branch: read textures with textureLod or textureGrad.
+ * own: the normal of the mesh, without its detail. photo gives more, see photo/asphalt.js. It runs inside a branch: read textures with textureLod or textureGrad.
  */
-export const GROUND_GLSL = (quality, mark) => quality.hdr ? `${DICE}${COVERED ? SWARD_GLSL : ''}
-void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
+export const GROUND_GLSL = (quality, mark) => quality.hdr ? `${DICE}${COVERED ? quality.photo ? SWARD + ACROSS : SWARD_GLSL : ''}
+void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own${quality.photo ? ', float high, inout float hollow, inout float sunny' : ''}) {${START}
   // what one pixel covers on level ground, along the picture's two axes
   vec3 ray = (world - uEye.xyz) / distance;
   float pixel = 2. * distance * uSize.w, stretch = distance / max(uEye.y - world.y, .1);
   vec2 dx = pixel * uSize.y * uSize.z * (uRight.xz + ray.xz * uRight.y * stretch), dy = pixel * (uUp.xz + ray.xz * uUp.y * stretch), size = abs(dx) + abs(dy) + 1e-4;
-
+${quality.photo ? PAVED(mark) : `
   vec3 paved = ${COVERED ? 'vec3(.5, .3, .7)' : 'dice(vec2(run, floor(q.y / 53. + run * .37)))'};
 ${mark ? HILLY ? '' : '  if (world.y > .05) return; // on a pad or a ramp' : `  if (paint) { // the stripes on a ramp, worn from the tops of the grains; what is painted on the ground belongs to marks.js
     vec4 stone = ${sharp('p', 'asphalt', 1.5)};
@@ -141,12 +143,12 @@ ${mark ? HILLY ? '' : '  if (world.y > .05) return; // on a pad or a ramp' : `  
   rough = mix(rough, .7, max(tar, rubber * .7));
   dust = smoothstep(.05, .95, dust * (1.15 + .15 * fine - .15 * grain));
   albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);
-  rough = mix(rough, .95, dust);${COVERED && !mark ? `
+  rough = mix(rough, .95, dust);`}${COVERED && !mark ? quality.photo ? PHOTO_LAND(false) : `
   vec4 grass = .62 * ${sharp('p', 'grass', 3.1)} + .38 * ${turned('grass', 1.17)}, soil = .6 * ${sharp('p', 'dirt', 3.7)} + .4 * ${turned('dirt', 1.31)};${LAND(true, reach(quality))}` : ''}
-}` : `${COVERED ? SWARD_GLSL : ''}
+}` : `${COVERED ? quality.photo ? SWARD : SWARD_GLSL : ''}
 void groundLook(vec3 world, float distance, bool paint, inout vec3 albedo, inout float rough, inout vec3 normal, vec3 own) {${START}
   albedo *= (paint ? ${mark ? '1.' : '.8'} : tone + .2 * fract(run * .618) - .1) * (1. - .58 * rubber);
   albedo = mix(albedo, vec3(.2, .182, .155), dust * .75);${COVERED && !mark ? `
-  vec2 dx = vec2(distance * .002), dy = dx;
-  vec4 grass = textureLod(uDetail, vec3(p / 3.1, ${DETAIL.grass}), max(0., log2(distance * .3))), soil = textureLod(uDetail, vec3(p / 3.7, ${DETAIL.dirt}), max(0., log2(distance * .3)));${LAND(false)}` : ''}
+  vec2 dx = vec2(distance * .002), dy = dx;${quality.photo ? PHOTO_LAND(true) : `
+  vec4 grass = textureLod(uDetail, vec3(p / 3.1, ${DETAIL.grass}), max(0., log2(distance * .3))), soil = textureLod(uDetail, vec3(p / 3.7, ${DETAIL.dirt}), max(0., log2(distance * .3)));${LAND(false)}`}` : ''}
 }`;

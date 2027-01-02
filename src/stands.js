@@ -1,5 +1,5 @@
 // What stands along the edge of the lot: the fence, the light masts and two grandstands. None of it can be reached, and nobody sees it from behind.
-import { Builder, Rx, Ry, Rz, Sc, Tr, aim, clamp, cross, len, mix, mm, mul, norm, sub } from './builder.js';
+import { Builder, Rx, Ry, Rz, Sc, Tr, aim, blend, clamp, cross, dim, len, mix, mm, mul, norm, sub } from './builder.js';
 import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 import { rng } from './noise.js';
@@ -14,6 +14,9 @@ const ZINC = mat('steel', 0xaab0b2), WIRE = mat('wire', 0xb4babd), FRAME = mat('
 const GLASS = mat('paint', 0x182024), LAMP = mat('paint', 0x9ba4a7), YELLOW = mat('wall', 0xc9a227);
 const mats = (surface, ...colors) => colors.map((color) => mat(surface, color));
 const RED = mats('cone', 0x8c2b20, 0x9a382b, 0xa5493c, 0xb05c50), BLUE = mats('cone', 0x2a4c6e, 0x385d7e, 0x4a6f8d, 0x628199), WHITE = mats('cone', 0xb9b8ae, 0xc4c3ba, 0xcccbc4, 0xd3d2cd); // seats, from new to faded
+const RUST = 0x5b3220, TRODDEN = mat('concrete', 0x9a937f), WINDOW = mat('glass', 0x59636b), weathered = new Map();
+/** Of four seats from new to faded twenty: each was out in the sun and dirt as long as no other. */
+const aged = (seats) => weathered.get(seats) ?? weathered.set(seats, seats.flatMap(({ color }) => [[1, 0], [0.9, 0.06], [1.06, 0.1], [0.96, 0.2], [0.8, 0.12]].map(([k, grey]) => mat('cone', blend(dim(color, k), 0x8f8a80, grey))))).get(seats);
 const CLOTHS = mats('flag', 0x9c5a50, 0x5b7690, 0xb39f66, 0xc4c3bb, 0x5a7463, 0xb07e58), NET = mat('flag', 0x35493e);
 
 /** A box along z from 0 to 1, open at both ends or closed, as emit() takes it. */
@@ -35,6 +38,7 @@ const ROUND = [3, 4, 5, 6].map((n) => {
 const beam = (g, a, b, w, h = w, shape = OPEN) => { const d = sub(b, a); return g.in(mm(aim(a, d), Sc(w, h, len(d))), () => g.emit(...shape)); };
 const box = (g, [x0, x1], [y0, y1], [z0, z1]) => beam(g, [(x0 + x1) / 2, (y0 + y1) / 2, z0], [(x0 + x1) / 2, (y0 + y1) / 2, z1], x1 - x0, y1 - y0, CLOSED);
 const pipe = (g, a, b, r, seg = 5) => beam(g, a, b, 2 * r, 2 * r, ROUND[seg - 3]);
+const mid = (a, b, t) => a.map((v, k) => mix(v, b[k], t));
 /** One face, seen with a, b, c, d running anticlockwise. */
 const face = (g, ps, uvs = [[0, 0], [0, 0], [0, 0], [0, 0]]) => { const n = norm(cross(sub(ps[1], ps[0]), sub(ps[3], ps[0]))); g.emit(ps, [n, n, n, n], uvs, [0, 1, 2, 0, 2, 3]); };
 
@@ -47,17 +51,21 @@ function addFence(g, rand, fine, k) {
     if (bulge) g.set(WIRE).surf(8, 5, at, { uv: (u, v) => [u * wide, v * high] }); else face(g.set(WIRE), [at(0, 0), at(1, 0), at(1, 1), at(0, 1)], [[0, 0], [wide, 0], [wide, high], [0, high]]);
     return at;
   };
+  g.casts(fine > 1);
   let last, places = Array.from({ length: bays + 1 }, (_, i) => i * step - X);
   if (gate) places = [...places.filter((z) => z < gate[0] - 0.5), ...gate, ...places.filter((z) => z > gate[1] + 0.5)]; // the first is where the road from horizon.js ends
   places.forEach((z, i) => {
     const strong = gate?.includes(z), end = !i || i === places.length - 1, firm = end || strong || !fine, hit = !firm && rand() < 0.05, lean = firm ? 0 : hit ? 0.25 : (rand() - 0.5) * 0.05;
     const post = [[X, 0, z], [X + lean, 2.3, z + (firm ? 0 : (rand() - 0.5) * 0.04)]], [foot, top] = post;
     g.set(ZINC);
+    if (fine > 1) g.dirt(RUST, (_, y) => (0.5 - y * 2.2) * (1 + sin(z * 7.3)));
     if (i < places.length - 1) {
-      pipe(g, foot, top, strong ? 0.055 : 0.032, seg);
+      pipe(g, foot, fine > 1 ? mid(foot, top, 0.25) : top, strong ? 0.055 : 0.032, seg);
+      if (fine > 1) pipe(g, mid(foot, top, 0.25), top, strong ? 0.055 : 0.032, seg);
       if (fine) g.in(mm(Tr(...top), Rx(-PI / 2)), () => g.lathe([[strong ? 0.066 : 0.042, -0.02], [0, 0.03]], 6)); // its cap
     }
     if (fine && i % 10 === 0) for (const s of [-1, 1]) if (abs(z + s * step) <= X) pipe(g, [X + 0.04, 1.75, z], [X + 0.04, 0.05, z + s * 1.6], 0.022, 4); // props
+    if (fine > 1) g.dirt();
     if (strong && z === gate[1]) {
       const middle = (gate[0] + z) / 2, wide = middle - gate[0] - 0.09;
       [[last, 1, 0], [post, -1, k ? -0.16 : 0]].forEach(([[at], s, ajar]) => g.in(mm(Tr(...at), Ry(s * ajar)), () => {
@@ -74,20 +82,21 @@ function addFence(g, rand, fine, k) {
         const [u0, u1, v0, v1] = hung ? [0.01, 0.99, 0.02, 0.97] : [0.05 + from, 0.5 + from + wide * 2, 0.42, 0.84];
         const cloth = (u, v) => { const [x, y, z] = at(mix(u0, u1, u), mix(v0, v1, v)); return [x - 0.06 - 0.03 * sin(u * 23 + wave + v * 4) * (1.2 - v), y - 0.04 * abs(sin(u * PI * 4)) * v, z]; };
         g.set(hung ? NET : CLOTHS[color * CLOTHS.length | 0]).surf(fine ? 14 : 2, fine ? 2 : 1, cloth, { uv: (u, v) => [0.12 * (1 - v), (u * 23 + wave + v * 4) / 40] });
-        if (k % 3 && !hung) { g.casts(true); face(g, [cloth(1, 0), cloth(0, 0), cloth(0, 1), cloth(1, 1)]); g.casts(false); } // its back is in the sun and throws the shadow. Not the long net's: it would hide the bike from a camera outside the fence
+        if (k % 3 && !hung) { g.casts(true); face(g, [cloth(1, 0), cloth(0, 0), cloth(0, 1), cloth(1, 1)]); g.casts(fine > 1); } // its back is in the sun and throws the shadow. Not the long net's: it would hide the bike from a camera outside the fence
       }
     }
     last = post;
   });
-  g.set(ZINC);
+  g.casts(false).set(ZINC);
   if (!fine) for (const [a, b] of gate ? [[-X, gate[0]], [gate[1], X]] : [[-X, X]]) beam(g, [X, 2.26, a], [X, 2.26, b], 0.04);
 }
 
 /** A light mast; the lamps look along +z. */
 function addMast(g, rand, fine, horns) {
   g.set(CONCRETE); box(g, [-0.5, 0.5], [0, 0.22], [-0.5, 0.5]);
+  if (fine > 1) g.dirt(RUST, (x, y, z) => 0.75 - y * 0.5 + 0.35 * sin(x * 31 + z * 23) - (y > 2 ? 9 : 0) + (abs(y - 7.6) < 0.2 ? 15 : 0));
   g.set(ZINC).casts(true);
-  for (const [y0, y1, ...r] of [[0.2, 7.8, 0.19, 0.155], [7.6, 15.4, 0.14, 0.1]]) g.tube([[0, y0, 0], [0, y1, 0]], r, { seg: fine ? 12 : 6, caps: false });
+  for (const [y0, y1, ...r] of fine > 1 ? [[0.2, 1, 0.19, 0.186], [1, 7.8, 0.186, 0.155], [7.6, 7.95, 0.14, 0.138], [7.95, 15.4, 0.138, 0.1]] : [[0.2, 7.8, 0.19, 0.155], [7.6, 15.4, 0.14, 0.1]]) g.tube([[0, y0, 0], [0, y1, 0]], r, { seg: fine ? 12 : 6, caps: false });
   g.casts(false);
   for (const y of [14.5, 15.2]) {
     g.set(ZINC); beam(g, [-1.5, y, 0.12], [1.5, y, 0.12], 0.09, 0.09, CLOSED);
@@ -101,6 +110,11 @@ function addMast(g, rand, fine, horns) {
   }
   if (!fine) return;
   box(g.set(ZINC), [-0.3, 0.3], [0.22, 0.25], [-0.3, 0.3]);
+  if (fine > 1) {
+    for (let k = 0; k < 8; k++) g.in(Ry(k * PI / 4), () => box(g, [0.17, 0.27], [0.25, 0.5], [-0.006, 0.006])); // plates at the foot
+    beam(g.set(ZINC), [-0.9, 14.5, 0.1], [0, 13.6, 0.1], 0.05); beam(g, [0.9, 14.5, 0.1], [0, 13.6, 0.1], 0.05); pipe(g, [0, 15.4, 0], [0, 16.6, 0], 0.012, 4);
+    g.dirt();
+  }
   g.in(mm(Tr(0, 7.6, 0), Rx(-PI / 2)), () => g.lathe([[0.17, -0.12], [0.17, 0.02], [0.14, 0.03]], 12)); // where the two halves join
   for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1; beam(g, [s * 0.1, 3 + i * 0.43, 0], [s * 0.3, 3 + i * 0.43, 0], 0.022); } // rungs to climb by
   g.set(PANEL); box(g, [-0.17, 0.17], [1.15, 1.75], [0.17, 0.37]);
@@ -163,6 +177,7 @@ function addStand(g, rand, fine, name, seats) {
 
   // seats, stairs between them, a box for the commentators
   const aisles = [-HALF + 0.7, -8, 8, HALF - 0.7], cabin = 2.9, shell = fine ? seat([[-0.01, 0.36], [0, 0.42], [0.2, 0.4], [0.4, 0.44], [0.47, 0.82]], 2 * fine) : seat([[0, 0.42], [0.4, 0.4], [0.47, 0.82]], 1);
+  const rich = fine > 1, folded = rich && seat([[0.3, 0.36], [0.27, 0.48], [0.3, 0.76], [0.37, 0.79], [0.47, 0.84]], 4);
   for (let i = 0; i < ROWS; i++) {
     const y = treadAt(i), x = i * DEEP + 0.3, dusk = i > 4 ? 0.85 : 1;
     for (let b = 1; b < aisles.length; b++) {
@@ -173,13 +188,22 @@ function addStand(g, rand, fine, name, seats) {
       for (let k = 0; k < n; k++) {
         const z = mix(from, to, (k + 0.5) / n), colors = (k * 7 + i * 5) % 13 < 1 || (b === 2 && abs(k - n / 2) < 5 - abs(i - 3) * 1.4) ? WHITE : seats;
         if (rand() < 0.025 || (inBox && abs(z) < cabin + 0.3)) continue; // broken off
+        if (rich) { // no two alike
+          const gone = rand() < 0.03, up = rand() < (k % 11 < 3 ? 0.3 : 0.06), all = aged(colors);
+          if (!gone) g.set(all[clamp(2.6 - i * 0.35 + rand() * 1.6 - (rand() < 0.06) * 3, 0, 3.99) * 5 | 0]).in(mm(Tr(x + rand() * 0.014, y, z + rand() * 0.014), Ry((rand() - 0.5) * 0.07), Rx((rand() - 0.5) * 0.03)), () => g.emit(...(up ? folded : shell)));
+          continue;
+        }
         g.set(colors[clamp(2.6 - i * 0.35 + rand() * 1.6 - (rand() < 0.04) * 3, 0, 3) | 0]).in(Tr(x, y, z), () => g.emit(...shell));
       }
     }
     if (!i || !fine) continue;
     for (const z of aisles) { // half steps, their edges painted
       g.set(CONCRETE).shade(0.8); box(g, [x - 0.3 - 0.32, x - 0.3], [y - HIGH, y - HIGH / 2], [z - 0.55, z + 0.55]);
-      g.set(YELLOW); for (const [a, h] of [[x - 0.37, y], [x - 0.62, y - HIGH / 2]]) beam(g, [a + 0.022, h - 0.017, z - 0.55], [a + 0.022, h - 0.017, z + 0.55], 0.055, 0.045);
+      for (const [a, h] of [[x - 0.37, y], [x - 0.62, y - HIGH / 2]]) {
+        const l = rich ? z - 0.15 - rand() * 0.25 : z + 0.55, r = rich ? z + 0.1 + rand() * 0.3 : 0; // where people tread the paint is gone
+        g.set(YELLOW); beam(g, [a + 0.022, h - 0.017, z - 0.55], [a + 0.022, h - 0.017, l], 0.055, 0.045);
+        if (rich) { beam(g, [a + 0.022, h - 0.017, r], [a + 0.022, h - 0.017, z + 0.55], 0.055, 0.045); beam(g.set(TRODDEN), [a + 0.022, h - 0.019, l], [a + 0.022, h - 0.019, r], 0.05, 0.045); }
+      }
     }
   }
   g.shade(1).set(ZINC);
@@ -192,7 +216,7 @@ function addStand(g, rand, fine, name, seats) {
   for (const s of [-1, 1]) { rail([0, FIRST, s * (HALF - 0.05)], [up[0], up[1], s * (HALF - 0.05)], fine ? 6 : 2, seg); if (fine) { rail([DEEP, treadAt(1), s * 8], [up[0] - 0.6, treadAt(ROWS - 1) - 0.3, s * 8], 5); g.set(CONCRETE); for (let k = 1; k < 4; k++) box(g, [front - k * 0.28, front], [0, FIRST - k * 0.225], [s * 8 - 0.6, s * 8 + 0.6]); g.set(ZINC); } }
   const z = [-cabin, cabin], x0 = 5.75, y0 = 3.75;
   g.casts(true).shade(0.75).set(PANEL); box(g, [x0, back], [y0, 6.35], z); box(g, [x0 - 0.35, back], [6.35, 6.45], [-cabin - 0.2, cabin + 0.2]);
-  g.casts(false).set(GLASS); face(g, [[x0 - 0.05, 5, -cabin + 0.15], [x0 - 0.05, 5, cabin - 0.15], [x0 - 0.05, 6.1, cabin - 0.15], [x0 - 0.05, 6.1, -cabin + 0.15]]); // so far out that the two do not fight for their place when seen across the lot
+  g.casts(false).set(fine > 1 ? WINDOW : GLASS); face(g, [[x0 - 0.05, 5, -cabin + 0.15], [x0 - 0.05, 5, cabin - 0.15], [x0 - 0.05, 6.1, cabin - 0.15], [x0 - 0.05, 6.1, -cabin + 0.15]]); // so far out that the two do not fight for their place when seen across the lot
   for (const s of [-1, 1]) { const at = s * (cabin + 0.05), a = [x0 + 0.2, 5, at], b = [x0 + 1.1, 5, at], c = [x0 + 1.1, 6.1, at], d = [x0 + 0.2, 6.1, at]; if (s > 0) face(g, [a, b, c, d]); else face(g, [b, a, d, c]); }
   g.set(DARK); for (const k of [-1, 0, 1]) beam(g, [x0 - 0.06, 5, k * 1.4], [x0 - 0.06, 6.1, k * 1.4], 0.06);
   box(g, [x0 - 0.22, x0], [4.9, 4.96], [-cabin + 0.1, cabin - 0.1]);

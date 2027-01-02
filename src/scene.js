@@ -25,14 +25,14 @@ function failed(gl) {
 /** canvas: the one on the page; a profile puts another in its place. model: from createBikeModel(). Call setProfile() before anything else. */
 export function createScene(canvas, cones, model) {
   const view = createCamera(), { camera } = view, focus = new Vector3(), bikeAt = new Vector3();
-  let parts, whole, renderer, effects, quality, ratio, density, lost = null, plain, loading = false, jumped = true, room = 1, bare = false; // plain: the shaders that take longest are still on their way, and simpler ones draw; loading: the parts are, at the start
+  let parts, whole, renderer, effects, quality, ratio, density, standing = false, lost = null, plain, loading = false, jumped = true, room = 1, sharp = 0, bare = false; // plain: the shaders that take longest are still on their way, and simpler ones draw; loading: the parts are, at the start
 
   function resize() {
     renderer.resize(ratio);
     camera.aspect = canvas.clientWidth / canvas.clientHeight;
   }
   function fullResolution() { density = devicePixelRatio; ratio = Math.min(density || 1, quality.ratio); resize(); }
-  const draw = (at, dt, inHead) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead); jumped = false; };
+  const draw = (at, dt, inHead) => { if (density !== devicePixelRatio) fullResolution(); renderer.draw(camera, at, effects, dt, jumped, inHead, sharp); jumped = false; };
   const faulty = () => { draw(bikeAt, 0); return quality.hdr && failed(renderer.gl); }; // the simplest profile has none below it: better a picture with faults than none
   /** Waits for the shaders the first picture needs and draws one. Throws if this card cannot. */
   function prove() {
@@ -71,7 +71,7 @@ export function createScene(canvas, cones, model) {
       });
     }
     try {
-      renderer = createRenderer(canvas, { ...parts, art: createArt() }, quality);
+      renderer = createRenderer(canvas, { ...parts, art: createArt(quality.fine) }, quality);
       effects = [createLines, createSkids, createWetTracks, ...(quality.fine > 1 || lawn(quality).length ? [createLitter] : []), createSmoke, createSparks].map((create) => create(renderer.gl, quality));
       fullResolution();
       renderer.begin();
@@ -84,7 +84,15 @@ export function createScene(canvas, cones, model) {
     old.canvas.remove(); free(old.renderer?.gl);
     lost = null; jumped = true;
   }
-  function repaint() { if (fitParts(parts, model, cones, quality, bare)) renderer.repaint(parts.movers, createArt()); }
+  function look(eye, target, fov) {
+    settle();
+    camera.position.set(...eye);
+    camera.lookAt(focus.set(...target));
+    camera.fov = fov;
+    camera.update();
+    sharp = camera.position.distanceTo(focus);
+  }
+  function repaint() { if (fitParts(parts, model, cones, quality, bare)) renderer.repaint(parts.movers, createArt(quality.fine)); }
   addEventListener('resize', () => { resize(); if (!lost && faulty()) lost = { hidden: false }; }); // a larger window can be too much for a card
 
   return {
@@ -121,7 +129,9 @@ export function createScene(canvas, cones, model) {
       poseCones(cones);
       for (const effect of effects) effect.update(bike, dt);
       stir(bike, dt);
-      if (view.update(bike, head, dt)) jumped = true;
+      if (view.update(bike, head, dt) || standing) jumped = true;
+      standing = false;
+      sharp = bikeAt.copy(bike.pos).sub(camera.position).dot(camera.forward); // below 0 for the cameras the rider wears
       draw(bikeAt.copy(bike.pos), dt, !head.visible);
     },
     /** Shows a bike at `at` from a point `far` from the middle of the picture. turn: rad, from the world's z towards its x; up: rad; covers: the part of the width on the left that something else needs. */
@@ -132,19 +142,16 @@ export function createScene(canvas, cones, model) {
       room = Math.min(room + 0.01, view.sight(at, mx + across, my + rise, mz + along)); // closer and from higher up where a container stands in the way
       const eye = [mx + across * room, my + rise + 1.3 * (1 - room), mz + along * room];
       eye[1] = Math.max(eye[1], heightAt(eye[0], eye[2]) + 0.25);
-      this.shot(eye, [mx - c * aside * room, my, mz + s * aside * room], fov);
+      jumped ||= !standing; standing = true; // from one picture to the next only the eye moves
+      look(eye, [mx - c * aside * room, my, mz + s * aside * room], fov);
+      draw(bikeAt, 0);
     },
     /** The bike with its rider wherever it is, from all sides, for the settings. */
     showcase(bike, angle, covers) { const { x, y, z } = bike.pos; this.stand(bike.pos, [x, y + 0.12, z], angle, 0.13, 3.4, 40, covers); },
     /** One sharp picture from any place, for scripts: eye and target as [x, y, z], fov in degrees. The next render() goes back to the game's camera. */
     shot(eye, target, fov) {
-      settle();
-      camera.position.set(...eye);
-      camera.lookAt(focus.set(...target));
-      camera.fov = fov;
-      camera.update();
-      jumped = true;
-      draw(bikeAt, 0);
+      look(eye, target, fov);
+      for (let n = quality.photo ? 36 : 1; n--;) { jumped = n > 15 || !quality.photo; draw(bikeAt, 0); } // what photo/ gathers over several pictures needs as many, and the light of photo/around.js as many jumps before them
       jumped = true;
     },
   };

@@ -7,8 +7,8 @@ const XE = 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A1) Direct3D11 v
 
 test('the first guess fits the graphics card and the screen', () => {
   for (const [profile, ...cards] of [
-    ['ultra', angle('NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520)'), angle('AMD, AMD Radeon RX 6700 XT (0x000073DF)'), 'AMD Radeon RX 9070 XT (radeonsi, navi48)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)', angle('NVIDIA, NVIDIA GeForce GTX 1060 6GB (0x00001C03)'), 'NVIDIA GeForce GTX 980, or similar', angle('Intel, Intel(R) Arc(TM) A750 Graphics (0x000056A1)'), 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'],
-    ['high', XE],
+    ['ultra', angle('NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520)'), angle('AMD, AMD Radeon RX 6700 XT (0x000073DF)'), 'AMD Radeon RX 9070 XT (radeonsi, navi48)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)', angle('Intel, Intel(R) Arc(TM) A750 Graphics (0x000056A1)')],
+    ['high', XE, angle('NVIDIA, NVIDIA GeForce GTX 1060 6GB (0x00001C03)'), 'NVIDIA GeForce GTX 980, or similar', angle('NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU (0x000025A2)'), angle('Intel, Intel(R) Arc(TM) Graphics (0x00007D55)'), 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)'],
     ['normal', '', 'Apple GPU', 'Mozilla', angle('AMD, AMD Radeon(TM) Graphics (0x00001638)'), 'Radeon R9 200 Series, or similar'],
     ['fast', angle('Intel, Intel(R) UHD Graphics 620 (0x00005917)'), angle('Intel, Intel(R) HD Graphics 4000 (0x00000166)'), 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'llvmpipe (LLVM 15.0.7, 256 bits)', angle('Microsoft, Microsoft Basic Render Driver (0x0000008C)')],
   ]) for (const card of cards) assert.equal(guess(card, HD, 1), profile, card);
@@ -18,6 +18,7 @@ test('the first guess fits the graphics card and the screen', () => {
   assert.equal(guess('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', 1440 * 900, 2), 'high', 'a laptop with a fine screen');
   assert.equal(guess('Apple GPU', 844 * 390, 3), 'normal', 'an unknown card gets no more, however small the screen');
   assert.equal(guess(angle('NVIDIA, NVIDIA GeForce RTX 4080 (0x00002704)'), 3840 * 2160, 1), 'ultra');
+  assert.equal(guess(angle('NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503)'), 3840 * 2160, 1), 'high');
 });
 
 test('up only with a large reserve', () => {
@@ -103,7 +104,7 @@ test('nothing is measured while simpler shaders draw', () => withStorage((kept) 
   scene.plain = false; run(0.9, 16.7, true, true); assert.equal(scene.tests, 0, 'nor right after');
   run(1, 16.7, true, true); assert.deepEqual(log, ['high', 'ultra']);
   scene.plain = true; run(8, 16.7); scene.lost = { hidden: false }; run(1, 16.7); scene.plain = false;
-  assert.deepEqual([...log, JSON.parse(kept.get('motard-graphics')).profile], ['high', 'ultra', 'high', 'high'], 'real shaders that do not work count as a card that choked');
+  assert.deepEqual([...log, JSON.parse(kept.get('motard-graphics-2')).profile], ['high', 'ultra', 'high', 'high'], 'real shaders that do not work count as a card that choked');
 }));
 
 test('up once a start, at rest, so that one slow day does not count for ever', () => withStorage(() => {

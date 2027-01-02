@@ -10,7 +10,7 @@ const { fround } = Math;
 const BASE = 0.13; // a cone's bone is its centre of mass, this far above the ground
 const ORANGE = 0xff5a1a, BLEACHED = 0xf7a070, SLEEVE = 0xf4f3ee, RUBBER = 0x2b2a29, DIRT = 0x5b5449;
 export function addCones(g, cones) {
-  const rand = rng(5), up = 0.1 / CONE_HEIGHT, r = (y) => 0.125 - up * y, seg = 16;
+  const rand = rng(5), up = 0.1 / CONE_HEIGHT, r = (y) => 0.125 - up * y, seg = g.fine > 1 ? 28 : 16;
   const foot = (half, y) => { const c = half - 0.03; return [[half, -c], [half, c], [c, half], [-c, half], [-half, c], [-half, -c], [-c, -half], [c, -half]].map(([x, z]) => [x, y, z]); };
   g.casts(true);
   cones.forEach((_, k) => {

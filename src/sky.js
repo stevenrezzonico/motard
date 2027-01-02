@@ -3,6 +3,7 @@ import { BLOCKS, UNIT, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
 import { SUN } from './look.js';
 import { CLOUDS_GLSL, startClouds } from './clouds.js';
+import { startClouds as startPhotoClouds } from './photo/clouds.js';
 
 const vec = (v) => `vec3(${v.map((x) => x.toFixed(5)).join()})`;
 const LODS = 4; // the reflections: a cube map whose mip levels 1 to 4 get blurrier
@@ -15,20 +16,22 @@ const sunMass = 1 / (SUN.y + 0.025 * Math.exp(-11 * SUN.y)); // the air the sunl
 const once = AIR.map((t, i) => POWER * 3 / (16 * Math.PI) * t * Math.exp(-(t + OZONE[i]) * sunMass));
 
 /** vec3 skyColor(vec3 d, float disc): linear light from the unit direction d; disc: how bright the sun itself is. Needs BLOCKS. */
-export const SKY_GLSL = `${CLOUDS_GLSL}
+const skyOf = (photo) => `${CLOUDS_GLSL}
 vec3 skyColor(vec3 d, float disc) {
   float up = max(d.y, 0.), mass = 1. / (up + .025 * exp(-11. * up)); // the air on the way: 1 straight up, 40 at the horizon
   vec3 off = d - uSun.xyz, thick = ${vec(AIR)} * (mass - ${sunMass.toFixed(5)});
   thick += step(abs(thick), vec3(1e-3)) * 2e-3; // as high as the sun it is 0 / 0
-  float turn = dot(off, off), cosine = 1. - turn * .5, clear = exp(-${HAZE} / (up + .021)); // the haze lies so low that the way through it grows faster
+  float turn = dot(off, off), cosine = 1. - turn * .5, clear = exp(-${photo ? 0.1 : HAZE} / (up + .021)); // the haze lies so low that the way through it grows faster
   float ahead = max(1. - .9 * turn, 0.); ahead *= ahead;
   vec3 c = (${vec(once)} * cosine * cosine + ${vec(once.map((v, i) => v * (1 + AGAIN[i] / 0.75)))}) * mass * (1. - exp(-thick)) / thick;
-  c = mix(uFog.rgb, c, clear);
+  c = mix(uFog.rgb${photo ? ' * mix(vec3(1), vec3(1.33, 1.08, 1.07), smoothstep(0., .06, up))' : ''}, c${photo ? ' * vec3(.88, 1., 1.)' : ''}, clear);
   vec4 cloud = clouds(d);
   c = mix(c, cloud.rgb, cloud.a);
   // round the sun: the haze scatters mostly forwards; then the glare, and the disc of half a degree
-  return c + vec3(1., .94, .76) * ((1. - clear) * 1.7 * ahead * ahead + .004 / (turn + .0003) + disc * (1. - cloud.a) * (1. - smoothstep(1.5e-5, 3.5e-5, turn)));
+  return c + vec3(1., .94, .76) * ((1. - clear) * 1.7 * ahead * ahead + ${photo ? '.0008 / (turn + .00006) + .012 / (turn + .03)' : '.004 / (turn + .0003)'} + disc * (1. - cloud.a) * (1. - smoothstep(1.5e-5, 3.5e-5, turn)));
 }`;
+/** The same for every profile but photo. */
+export const SKY_GLSL = skyOf(false);
 
 /**
  * The sky as light on a surface. Multiply both by the strength of the sky light (uFog.w) and the surface's own.
@@ -50,17 +53,17 @@ void main() {
   gl_Position = vec4(p, .99997, 1.);
   ${way}
 }`;
-const SCREEN_VS = VS('', `mat4 rows = transpose(uViewProj); // the camera's own axes, so nothing needs inverting
+const SCREEN_VS = ({ photo }) => VS('', `mat4 rows = transpose(uViewProj); // the camera's own axes, so nothing needs inverting
   vec3 x = rows[0].xyz, y = rows[1].xyz;
-  vDir = rows[3].xyz + x * p.x / dot(x, x) + y * p.y / dot(y, y);`);
+  ${photo ? 'vDir = cross(y - rows[3].xyz * p.y, x - rows[3].xyz * p.x) * sign(dot(cross(y, x), rows[3].xyz)); // what lies in both planes: true for a picture that is moved aside too, see photo/steady.js' : 'vDir = rows[3].xyz + x * p.x / dot(x, x) + y * p.y / dot(y, y);'}`);
 const FACE_VS = VS(`
 uniform int uFace;
 const mat3 FACES[6] = mat3[](mat3(0, 0, -1, 0, -1, 0, 1, 0, 0), mat3(0, 0, 1, 0, -1, 0, -1, 0, 0), mat3(1, 0, 0, 0, 0, 1, 0, 1, 0),
   mat3(1, 0, 0, 0, 0, -1, 0, -1, 0), mat3(1, 0, 0, 0, -1, 0, 0, 0, 1), mat3(-1, 0, 0, 0, -1, 0, 0, 0, -1));`, 'vDir = FACES[uFace] * vec3(p, 1.);');
 
-const SKY_FS = (hdr) => `#version 300 es
+const SKY_FS = ({ hdr, photo }) => `#version 300 es
 precision highp float;
-${BLOCKS}${SKY_GLSL}${hdr ? '' : GRADE_GLSL}
+${BLOCKS}${skyOf(photo)}${hdr ? '' : GRADE_GLSL}
 in vec3 vDir; out vec4 o;
 void main() {
   vec3 d = normalize(vDir);
@@ -70,9 +73,10 @@ void main() {
   o = vec4(${hdr ? 'c + c * noise * vec3(.0156, .0156, .0312)' : 'grade(c) + noise / 255.'}, 1.);
 }`;
 // What the reflections see: the sky without the sun, which every surface adds itself, with its shadow; and below it a sunlit lot.
-const SCENE_FS = `#version 300 es
+// What the clouds and the warmer haze of photo add is taken off again: every material was tuned by this light.
+const SCENE_FS = ({ photo }) => `#version 300 es
 precision highp float;
-${BLOCKS}${SKY_GLSL}
+${BLOCKS}${skyOf(photo)}
 uniform float uTexel;
 in vec3 vDir; out vec4 o;
 float below(float y) { return clamp(.5 - y / uTexel * .4, 0., 1.); } // with a soft edge
@@ -84,7 +88,7 @@ void main() {
   float house = fract(sin(floor(bearing * 25.) * 12.9898) * 43758.5453), roof = house > .5 ? .02 + .04 * house : 0.;
   vec3 waves = sin(bearing * 6.2831853 * vec3(9, 23, 41) + vec3(0, 1, 2)); // whole numbers, so that the ends meet
   float crowns = .015 + dot(waves, vec3(.005, .004, .003));
-  vec3 c = min(skyColor(d, 0.), 2.);
+  vec3 c = min(skyColor(d, 0.), 2.)${photo ? ' * vec3(.85, .92, .98)' : ''};
   c = mix(c, mix(vec3(.12, .14, .17), vec3(.5, .45, .38), lit), below(d.y - roof));
   c = mix(c, mix(vec3(.06, .07, .07), vec3(.1, .12, .07), lit), below(d.y - crowns));
   o = vec4(mix(c, asphalt, below(d.y)), 1.);
@@ -115,7 +119,7 @@ export function createSky(gl, quality) {
   // shortcut: without half-float targets reflections stop at white and lose the sun's glint; every WebGL 2 computer has them
   const half = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'), format = half ? gl.RGBA16F : gl.RGBA8;
   const side = quality.fine > 1 ? 256 : 128, empty = gl.createVertexArray();
-  const clouds = startClouds(gl, quality), sky = program(gl, SCREEN_VS, SKY_FS(quality.hdr)), scene = program(gl, FACE_VS, SCENE_FS), blur = program(gl, FACE_VS, BLUR_FS);
+  const clouds = (quality.photo ? startPhotoClouds : startClouds)(gl, quality), sky = program(gl, SCREEN_VS(quality), SKY_FS(quality)), scene = program(gl, FACE_VS, SCENE_FS(quality)), blur = program(gl, FACE_VS, BLUR_FS);
   const cube = (levels) => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, levels, format, side, side);

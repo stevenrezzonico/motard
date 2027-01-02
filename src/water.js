@@ -5,6 +5,7 @@ import { BLOCK, UNIT, linear, target } from './gl.js';
 import { DETAIL } from './look.js';
 import { RINGS_GLSL, rings } from './rings.js';
 import { CONTAINER, CONTAINERS, LOT } from './world.js';
+import { REACH, WET_GLSL } from './photo/wet.js';
 
 const FAR = 45; // metres to where the mirrored picture has faded into plain sky and boxes: a puddle there is a few pixels high
 const list = (type, rows) => `${type}[](${rows.map((row) => `${type}(${row.map((v) => v.toFixed(3))})`)})`; // every number of a map goes through toFixed: GLSL knows no 1e-7, and 3 is no float
@@ -21,8 +22,9 @@ function border() {
  * flood: 0 dry to 1 under standing water, which reflects by reflection(). Called for ground surfaces only, inside a branch: read textures with textureLod or textureGrad.
  * vec3 reflection(vec3 normal, vec3 sky): what standing water at this pixel mirrors; sky: the blurred sky from there. Without a mirror picture,
  * and beyond its reach, there is that and the containers as plain boxes: between their walls a puddle would glow as if it lay in the open.
+ * In `photo` there is soak() alone, from photo/wet.js; whole: with the water itself.
  */
-export const WATER_GLSL = ({ mirror }) => `
+export const WATER_GLSL = ({ mirror, photo }, whole) => photo ? WET_GLSL(whole) : `
 ${mirror ? 'uniform mediump sampler2D uMirror;' : ''}${RINGS_GLSL}
 void soak(vec3 world, float distance, inout vec3 albedo, inout float rough, inout vec3 normal, inout float flood) {
   if (abs(world.y) > .02 || max(abs(world.x), abs(world.z)) > ${LOT}.) return;
@@ -66,13 +68,13 @@ vec3 reflection(vec3 normal, vec3 sky) {
 ${mirror ? `  float far = smoothstep(${FAR * 0.65}, ${FAR}., 1. / gl_FragCoord.w);
   if (far > 0.) sky = boxes(normal, sky);
   vec3 way = reflect(rayOf(gl_FragCoord.xy * uSize.zw), normal) * vec3(1, -1, 1); // as the eye under the ground sees it
-  vec2 at = vec2(dot(way, uRight.xyz) / dot(uRight.xyz, uRight.xyz), dot(way, uUp.xyz) / dot(uUp.xyz, uUp.xyz)) / dot(way, uAhead.xyz) * .5 + .5;
+  ${photo ? 'vec4 to = uViewProj * vec4(way, 0.); vec2 at = to.xy / to.w * .5 + .5; // with the move of steady.js' : 'vec2 at = vec2(dot(way, uRight.xyz) / dot(uRight.xyz, uRight.xyz), dot(way, uUp.xyz) / dot(uUp.xyz, uUp.xyz)) / dot(way, uAhead.xyz) * .5 + .5;'}
   return mix(textureLod(uMirror, at, 0.).rgb, sky, far);` : '  return boxes(normal, sky);'}
 }`;
 
 /** The scene seen from under the ground, as still water at y = 0 shows it. */
-export function createMirror(gl, { mirror }) {
-  const into = target(gl, [[UNIT.uMirror, gl.R11F_G11F_B10F]], [UNIT.uWork, gl.DEPTH_COMPONENT24]), turned = new Float32Array(64), block = gl.createBuffer();
+export function createMirror(gl, { mirror, photo }) {
+  const reach = photo ? REACH : FAR, aside = photo ? 0.3 : 0.15, into = target(gl, [[UNIT.uMirror, gl.R11F_G11F_B10F, photo ? 7 : 1]], [UNIT.uWork, gl.DEPTH_COMPONENT24]), turned = new Float32Array(64), block = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, block);
   gl.bufferData(gl.UNIFORM_BUFFER, turned.byteLength, gl.DYNAMIC_DRAW);
   const part = [0, 0, 0, 0], close = new Float32Array(16); // left, low, right and high edge of what is wanted of the picture, -1 to 1; the camera's matrix for that part alone
@@ -84,7 +86,7 @@ export function createMirror(gl, { mirror }) {
   function wet(m) {
     part[0] = part[1] = 9; part[2] = part[3] = -9;
     for (const [x, z, r] of HOLLOWS) {
-      if (Math.abs(m[3] * x + m[11] * z + m[15] - FAR / 2) > FAR / 2 + r) continue;
+      if (Math.abs(m[3] * x + m[11] * z + m[15] - reach / 2) > reach / 2 + r) continue;
       for (let k = 0; k < 4; k++) { // the square round it, as far as it lies before the eye
         const x1 = x + (k === 1 || k === 2 ? r : -r), z1 = z + (k > 1 ? r : -r), x2 = x + (k < 2 ? r : -r), z2 = z + (k === 1 || k === 2 ? r : -r);
         const w1 = m[3] * x1 + m[11] * z1 + m[15] - 0.3, w2 = m[3] * x2 + m[11] * z2 + m[15] - 0.3, t = w1 / (w1 - w2);
@@ -92,7 +94,7 @@ export function createMirror(gl, { mirror }) {
         if (w1 > 0 !== w2 > 0) show(m, x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 0.3);
       }
     }
-    for (let k = 0; k < 4; k++) part[k] = Math.max(-1, Math.min(1, part[k] + (k < 2 ? -1 : 1) * (rings[3] && k % 2 ? 0.4 : 0.15))); // the ripples look a little further, and rings a good deal up and down
+    for (let k = 0; k < 4; k++) part[k] = Math.max(-1, Math.min(1, part[k] + (k < 2 ? -1 : 1) * (rings[3] && k % 2 ? 0.4 : aside))); // the ripples look a little further, and rings a good deal up and down
     return part[0] < part[2] && part[1] < part[3];
   }
   /** Whether water lies where bike and rider can show in it: that is between them and the eye, seen from above. */
@@ -122,6 +124,7 @@ export function createMirror(gl, { mirror }) {
       gl.frontFace(gl.CCW);
       sky();
       gl.disable(gl.SCISSOR_TEST);
+      if (photo) { gl.activeTexture(gl.TEXTURE0 + UNIT.uMirror); gl.generateMipmap(gl.TEXTURE_2D); }
       gl.bindBufferBase(gl.UNIFORM_BUFFER, BLOCK.Frame, frameBuffer);
     },
   };

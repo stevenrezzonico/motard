@@ -1,13 +1,13 @@
 // The rider's arms and legs in the race suit, with cups and knee sliders, gloves and motocross boots, on twelve bones. Other sleeves and trousers are in rider-clothes.js.
 // Limbs run from their joint at the origin along +Y; +Z is the front (kneecap, point of the elbow). A leg's outer side is -X on the left and +X on the right.
-import { rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
+import { add, curve, mul, norm, rpoly, sstep, steps, mm, Tr, Rx, Ry, Rz, rad } from './builder.js';
 import { BONE } from './bones.js';
 import { shapeOf } from './livery.js';
 import { mat } from './look.js';
 import { LONG } from './clothes.js';
 import { addSleeve, addTrouserLeg } from './rider-clothes.js';
 import { addHand, addShoe } from './rider-shoes.js';
-import { JACKET, TROUSERS, FRONT, BACK, THIGH, UPPER_ARM, around, chip, column, cut, dust, folds, hinged, hump, inFold, loft, near, on, plate, profile, seam, turn, upon, zone } from './rider-skin.js';
+import { JACKET, TROUSERS, FRONT, BACK, THIGH, UPPER_ARM, around, chip, column, cut, dense, dust, folds, hinged, hump, inFold, loft, near, on, patch, plate, profile, seam, turn, upon, zone } from './rider-skin.js';
 
 const { sin, cos, PI, min, max, abs, ceil, round } = Math;
 const GLOVE = mat('leather', 'gloves'), GLOVE_PANEL = mat('leather', 'glovePanels'), GLOVE_ARMOUR = mat('paint', 'gloveArmour'), PALM = mat('rubber', 'palms');
@@ -22,16 +22,17 @@ function arm(g, side, out, fine) {
   const creases = folds([[E - 0.034, to(PI - 0.3), 0.007, 0.009, 0.9, 0.012], [E - 0.004, to(PI), 0.012, 0.01, 1.05, 0], [E + 0.026, to(PI + 0.35), 0.0065, 0.008, 0.85, -0.014], [E - 0.066, to(PI + 0.4), 0.003, 0.012, 0.7, 0.02],
     [0.03, to(PI - 0.7), 0.005, 0.011, 0.9, 0.02], [0.066, to(PI - 0.2), 0.0035, 0.012, 0.8, -0.02], [E + 0.125, to(-1.5), 0.0025, 0.013, 0.8, 0.02],
     [0.115, to(0.9), 0.0048, 0.011, 0.8, 0.022], [0.15, to(0.2), 0.0042, 0.01, 0.9, -0.02], [0.19, to(1.4), 0.0048, 0.011, 0.8, 0.018], [0.225, to(0.3), 0.0044, 0.01, 0.9, 0.012], // round the outside
-    [E + 0.098, to(0.9), 0.0042, 0.009, 0.9, -0.014], [E + 0.118, to(0.1), 0.005, 0.009, 1.1, 0.01], [E + 0.139, to(0.7), 0.0055, 0.008, 1.2, -0.006]]); // pushed up by the glove
+    [E + 0.098, to(0.9), 0.0042, 0.009, 0.9, -0.014], [E + 0.118, to(0.1), 0.005, 0.009, 1.1, 0.01], [E + 0.139, to(0.7), 0.0055, 0.008, 1.2, -0.006]], fine > 1 ? 1.9 : 1); // pushed up by the glove
   const how = { share: (y) => sstep(E - 0.05, E + 0.05, y), open: (y, a) => inFold(creases(y, a)) * (1 - 0.35 * near(a, to(PI), 0.9) * sstep(0.2, 0.05, y)), lift: (y, a) => creases(y, a) + 0.0011 * sin(y * 95 + 2 * sin(a + 1)) * sin(a * 2 + y * 21)
     + 0.004 * hump(y, 0.085, 0.05) * near(a, to(0), 0.8) // shoulder muscle
     + 0.004 * hump(y, 0.17, 0.05) * near(a, BACK, 0.7) }; // biceps
-  const rings = cut(shape, [-0.062, -0.04, -0.012, 0.018, 0.03, 0.045, 0.066, 0.09, 0.13, 0.18, ...steps(E - 0.075, E + 0.045, 12), E + 0.07, E + 0.1, E + 0.14, E + 0.19, E + 0.238], fine), seg = fine ? 24 : 16, edge = column(seg, 0.589);
+  const rings = cut(shape, [-0.062, -0.04, -0.012, 0.018, 0.03, 0.045, 0.066, 0.09, 0.13, 0.18, ...steps(E - 0.075, E + 0.045, 12), E + 0.07, E + 0.1, E + 0.14, E + 0.19, E + 0.238], fine), seg = fine > 1 ? 44 : fine ? 24 : 16, edge = column(seg, 0.589);
   g.casts(true).bone(BONE['upperArm' + side], BONE['foreArm' + side]);
   loft(g, 'y', rings, seg, (y, a) => (abs(turn(a, FRONT)) < 0.7 && y > 0.03 ? PANEL : (abs(turn(a, BACK)) < 1 && y > E - 0.06 && y < E + 0.05) || (abs(turn(a, to(PI - 0.8))) < 0.8 && y > 0 && y < 0.14) ? STRETCH : LEATHER), how);
   g.casts(false); for (const k of [-edge, edge]) seam(g, rings.filter(([y]) => y > 0.129 && y < E + 0.101), to(k), PIPING, fine && THREAD, how); // along the panel's edges
   const sleeve = on(shape, how), elbow = hinged(sleeve, E);
   g.bone(BONE['upperArm' + side]);
+  if (fine > 1) plate(g, sleeve, [[-0.005, to(PI - 0.8), 0.87], [0.146, to(PI - 0.8), 0.87]], 0.002, STRETCH, { sewn: { ribs: 15 } }); // the armpit gives
   plate(g, sleeve, [[-0.05, to(0.25), 0.75], [-0.02, to(0.3), 0.98], [0.03, to(0.25), 0.98], [0.075, to(0.12), 0.82], [0.115, to(0), 0.45]], 0.009, ARMOUR, { n: 7, seg: 8, border: 0.005, piping, crown: (y, a) => 0.0035 * near(a, to(0.2), 0.3) });
   plate(g, sleeve, [[-0.026, to(0.24), 0.2], [0, to(0.24), 0.36], [0.05, to(0.2), 0.34], [0.088, to(0.1), 0.16]], 0.0155, mat('satin', 'jacketPanels'), { n: 3, seg: 3, bevel: 0.002 });
   g.bone(BONE['foreArm' + side]);
@@ -40,11 +41,11 @@ function arm(g, side, out, fine) {
   plate(g, elbow, [[-0.014, FRONT, 0.13], [0.002, FRONT, 0.24], [0.026, FRONT, 0.2], [0.05, FRONT, 0.09]], 0.0155, mat('matt', 'elbows'), { n: 2, seg: 2, bevel: 0.004 });
 }
 /** The glove's gauntlet goes over the sleeve and stays on the forearm: the wrist bends below it. */
-function gauntlet(g, side, out) {
+function gauntlet(g, side, out, fine) {
   const E = UPPER_ARM, to = (k) => FRONT + out * k;
   g.casts(true).bone(BONE['foreArm' + side]);
   const shape = [[E + 0.152, 0.038, 0.037, 0], [E + 0.15, 0.0505, 0.05, 0], [E + 0.156, 0.052, 0.0515, 0], [E + 0.185, 0.046, 0.045, 0], [E + 0.207, 0.0415, 0.04, 0], [E + 0.208, 0.0435, 0.042, 0], [E + 0.228, 0.0405, 0.039, 0], [E + 0.229, 0.0385, 0.037, 0], [E + 0.252, 0.034, 0.033, 0], [E + 0.262, 0.024, 0.024, 0], [E + 0.263, 0, 0, 0]];
-  loft(g, 'y', shape, 14, (y) => (y > E + 0.2075 && y < E + 0.2285 ? PALM : GLOVE));
+  loft(g, 'y', dense(shape, fine), fine > 1 ? 36 : 14, (y) => (y > E + 0.2075 && y < E + 0.2285 ? PALM : GLOVE));
   g.casts(false);
   const cuff = on(shape);
   plate(g, cuff, [[E + 0.158, FRONT, 0.55], [E + 0.2, FRONT, 0.5]], 0.004, GLOVE_PANEL, { n: 1, seg: 4 });
@@ -54,7 +55,7 @@ const FINGER = [[-0.0075, 0.0055], [-0.0075, -0.004], [-0.0045, -0.0095], [0.004
 /** Origin in the grip, +Y continues the arm, +Z is the back of the hand, +X towards the rider's right. */
 function hand(g, side, out, fine) {
   g.casts(true).bone(BONE['hand' + side]);
-  loft(g, 'y', [[-0.107, 0, 0, 0.016], [-0.102, 0.018, 0.018, 0.016], [-0.09, 0.03, 0.029, 0.016], [-0.07, 0.0355, 0.031, 0.017], [-0.045, 0.039, 0.0245, 0.0255], [-0.02, 0.043, 0.0195, 0.0335], [0.004, 0.044, 0.0165, 0.0355], [0.02, 0.043, 0.012, 0.032], [0.027, 0.04, 0.006, 0.028], [0.028, 0, 0, 0.028]], 14,
+  loft(g, 'y', dense([[-0.107, 0, 0, 0.016], [-0.102, 0.018, 0.018, 0.016], [-0.09, 0.03, 0.029, 0.016], [-0.07, 0.0355, 0.031, 0.017], [-0.045, 0.039, 0.0245, 0.0255], [-0.02, 0.043, 0.0195, 0.0335], [0.004, 0.044, 0.0165, 0.0355], [0.02, 0.043, 0.012, 0.032], [0.027, 0.04, 0.006, 0.028], [0.028, 0, 0, 0.028]], fine), fine > 1 ? 36 : 14,
     (y, a) => (y > -0.06 && sin(a) < -0.5 ? PALM : GLOVE), { e: 0.8 });
   g.casts(false);
   // one hard guard over the four knuckles, and a pad behind it
@@ -63,10 +64,15 @@ function hand(g, side, out, fine) {
   plate(g, back, [[-0.058, 0, 0.32], [-0.028, 0, 0.44]], 0.003, GLOVE_PANEL, { n: 1, seg: 2 });
   for (let f = 0; f < 4; f++) { // closed round the grip, joint by joint
     const x = (f - 1.5) * 0.0212, r = f === (out > 0 ? 3 : 0) ? 0.0096 : 0.0106, at = (deg, d) => [x, cos(rad(deg)) * d, sin(rad(deg)) * d];
-    g.set(GLOVE).tube([at(68, 0.036), at(38, 0.0335), at(-8, 0.0288), at(-62, 0.0282), at(-112, 0.0284), at(-150, 0.029)], [r, r * 1.04, r, r, r * 0.95, r * 0.75], fine ? { n: 2, seg: 9 } : { n: 1, seg: 7 });
+    g.set(GLOVE).tube([at(68, 0.036), at(38, 0.0335), at(-8, 0.0288), at(-62, 0.0282), at(-112, 0.0284), at(-150, 0.029)], [r, r * 1.04, r, r, r * 0.95, r * 0.75], fine > 1 ? { n: 4, seg: 13 } : fine ? { n: 2, seg: 9 } : { n: 1, seg: 7 });
+    if (fine > 1) { // a hard pad on the first joint and a sewn one on the next
+      const skin = ([deg, a]) => { const c = curve([0.036, 0.0335, 0.0288, 0.0282, 0.0284, 0.029], (68 - deg) / 218), n = [sin(a), cos(a) * cos(rad(deg)), cos(a) * sin(rad(deg))]; return [add(at(deg, c), mul(n, r)), n]; };
+      for (const [from, to, look, up, hard] of [[48, 2, GLOVE_ARMOUR, 0.003, true], [-8, -46, GLOVE_PANEL, 0.0016]]) g.set(look), patch(g, skin, [[[from, -0.75], [from, 0.75]], [[to, -0.85], [to, 0.85]]], up, { hard, cell: 0.004 });
+      continue;
+    }
     g.set(GLOVE_ARMOUR).in(mm(Tr(...at(16, 0.0415)), Rx(rad(-72))), () => g.ext(FINGER, 0.006, 0.0025));
   }
-  g.set(GLOVE).tube([[-out * 0.026, -0.058, 0.016], [-out * 0.0385, -0.04, -0.001], [-out * 0.041, -0.0195, -0.0225], [-out * 0.038, 0.006, -0.031], [-out * 0.034, 0.021, -0.0265]], [0.0155, 0.0145, 0.0125, 0.0115, 0.009], { n: 2, seg: 8 });
+  g.set(GLOVE).tube([[-out * 0.026, -0.058, 0.016], [-out * 0.0385, -0.04, -0.001], [-out * 0.041, -0.0195, -0.0225], [-out * 0.038, 0.006, -0.031], [-out * 0.034, 0.021, -0.0265]], [0.0155, 0.0145, 0.0125, 0.0115, 0.009], fine > 1 ? { n: 6, seg: 20 } : { n: 2, seg: 8 });
 }
 
 // ---- legs ----
@@ -80,13 +86,13 @@ function leg(g, side, out, fine, long) {
   const creases = folds([[K - 0.04, to(PI + 0.35), 0.007, 0.011, 0.85, 0.014], [K - 0.004, to(PI), 0.013, 0.012, 1.0, 0], [K + 0.034, to(PI - 0.4), 0.0075, 0.01, 0.8, -0.016], [K - 0.082, to(PI - 0.5), 0.0035, 0.014, 0.6, 0.02], // hollow of the knee
     [0.018, to(-0.45), 0.009, 0.012, 0.8, 0.034], [0.05, to(-0.2), 0.0075, 0.011, 0.75, 0.05], [0.088, to(-0.6), 0.0055, 0.013, 0.65, 0.06], [0.035, to(1.1), 0.003, 0.014, 0.5, -0.03], // groin
     [0.075, to(1.5), 0.0045, 0.012, 0.6, -0.05], [0.125, to(1.2), 0.0035, 0.012, 0.6, -0.06], [0.18, to(1.9), 0.0035, 0.013, 0.6, 0.05], [0.245, to(1.7), 0.003, 0.012, 0.7, 0.03], [0.3, to(1.4), 0.0035, 0.011, 0.7, -0.025], [K - 0.075, to(1.8), 0.004, 0.01, 0.8, 0.02], // across the outside
-    [K + 0.075, to(2.2), 0.004, 0.01, 0.9, 0.012], [K + 0.1, to(1.4), 0.004, 0.009, 1.1, -0.01]]); // pushed up by the boot
+    [K + 0.075, to(2.2), 0.004, 0.01, 0.9, 0.012], [K + 0.1, to(1.4), 0.004, 0.009, 1.1, -0.01]], fine > 1 ? 1.9 : 1); // pushed up by the boot
   const how = { share: (y) => sstep(K - 0.05, K + 0.05, y), open: (y, a) => inFold(creases(y, a)) * (1 - 0.45 * near(a, inner, 0.9)), lift: (y, a) => 0.0013 * sin(y * 82 + 2 * sin(a + 2)) * sin(a * 2 + y * 17)
     - 0.007 * near(a, inner, 0.8) * zone(y, -0.02, 0.32, 0.05) - 0.03 * near(a, under, 0.75) * zone(y, -0.05, 0.2, 0.05) // pressed flat against the seat
     - 0.006 * near(a, to(-0.95), 0.45) * zone(y, 0.09, 0.3, 0.04) // and beside the tank
     + creases(y, a) + 0.004 * hump(y, 0.17, 0.08) * near(a, to(0.35), 0.5) - 0.003 * hump(y, 0.2, 0.09) * near(a, to(1.15), 0.25) // front muscle, and the line that parts it from the outer one
     + 0.003 * cos((y - RIBS) / RIB * PI) * zone(y, RIBS + 0.004, K - 0.058, 0.004) * near(a, FRONT, 0.95) };
-  const rings = cut(shape, [-0.08, -0.05, -0.02, 0.005, 0.02, 0.035, 0.05, 0.068, 0.09, 0.12, 0.16, 0.2, 0.245, 0.285, ...steps(RIBS, RIBS + RIB * 8, 8), ...steps(K - 0.048, K + 0.048, 8), K + 0.075, K + 0.12, ...(long ? [K + 0.17, K + 0.23, K + 0.3, K + 0.36] : [K + 0.15])], fine), seg = fine ? 30 : 18;
+  const rings = cut(shape, [-0.08, -0.05, -0.02, 0.005, 0.02, 0.035, 0.05, 0.068, 0.09, 0.12, 0.16, 0.2, 0.245, 0.285, ...steps(RIBS, RIBS + RIB * 8, fine > 1 ? 16 : 8), ...steps(K - 0.048, K + 0.048, 8), K + 0.075, K + 0.12, ...(long ? [K + 0.17, K + 0.23, K + 0.3, K + 0.36] : [K + 0.15])], fine), seg = fine > 1 ? 48 : fine ? 30 : 18;
   if (long) rings.push(...LONG.suit.leg.slice(-3)); // the hem, and into it
   g.casts(true).bone(BONE['thigh' + side], BONE['shin' + side]);
   loft(g, 'y', rings, seg, (y, a) => (abs(turn(a, outer)) < 0.6 && y > 0.01 && y < K + 0.02 ? PANEL : (y > RIBS && y < K - 0.05 && sin(a) > 0.3) || (y > 0.02 && y < K + 0.04 && abs(turn(a, inner)) < 0.6) || (abs(y - K) < 0.045 && abs(turn(a, BACK)) < 0.9) ? STRETCH : LEATHER), how);
@@ -107,46 +113,47 @@ function buckle(g, way) {
   g.in(Tr(way * 0.029, 0, -0.002), () => chip(g, 0.022, 0.013, 0.004, 0.001));
 }
 /** The shaft of the boot, on the shin. */
-function boot(g, side, out) {
+function boot(g, side, out, fine) {
   const to = (k) => FRONT - out * k, outer = to(PI / 2);
   g.casts(true).bone(BONE['shin' + side]).in(Tr(0, THIGH), () => {
     const shaft = [[0.122, 0.053, 0.057, -0.007], [0.118, 0.0635, 0.07, -0.008], [0.124, 0.0665, 0.073, -0.0085], [0.15, 0.0655, 0.0725, -0.0095], [0.19, 0.064, 0.0725, -0.0105], [0.235, 0.0605, 0.0705, -0.0105], [0.28, 0.056, 0.064, -0.008], [0.33, 0.052, 0.0585, -0.0045], [0.38, 0.05, 0.0565, -0.001], [0.42, 0.049, 0.056, 0.002], [0.455, 0.043, 0.048, 0.003], [0.456, 0, 0, 0.003]];
     const how = { e: 0.9, lift: (y) => 0.0025 * hump(y, 0.127, 0.006) - 0.0025 * hump(y, 0.14, 0.005) + 0.002 * hump(y, 0.153, 0.006) - 0.002 * hump(y, 0.166, 0.004) };
-    loft(g, 'y', [shaft[0], ...[0.119, 0.127, 0.1335, 0.14, 0.1465, 0.153, 0.1595, 0.166, 0.19, 0.235, 0.28, 0.33, 0.38, 0.42, 0.455].map(profile(shaft.slice(1))), shaft.at(-1)], 18, (y) => (y < 0.163 ? GAITER : BOOT), how); // gaiter, shell
+    loft(g, 'y', [shaft[0], ...cut(shaft.slice(1), fine > 1 ? steps(0.119, 0.171, 20).concat(steps(0.18, 0.455, 20)) : [0.119, 0.127, 0.1335, 0.14, 0.1465, 0.153, 0.1595, 0.166, 0.19, 0.235, 0.28, 0.33, 0.38, 0.42, 0.455]).slice(1)], fine > 1 ? 40 : 18, (y) => (y < 0.163 ? GAITER : BOOT), how); // gaiter, shell
     g.casts(false);
     const shell = on(shaft.slice(1), how);
     plate(g, shell, [[0.156, FRONT, 0.6], [0.18, to(0.04), 0.95], [0.26, to(0.06), 0.98], [0.33, to(0.04), 0.86], [0.385, FRONT, 0.7], [0.402, FRONT, 0.5]], 0.0065, GUARD, { n: 9, seg: 8, crown: (y, a) => 0.004 * near(a, FRONT, 0.22) - 0.0035 * (hump(y, 0.235, 0.004) + hump(y, 0.325, 0.004)) });
     plate(g, shell, [[0.18, BACK, 0.45], [0.2, BACK, 0.72], [0.3, BACK, 0.7], [0.375, BACK, 0.5]], 0.005, PLASTIC, { n: 4, seg: 5 });
     plate(g, shell, [[0.352, outer, 0.2], [0.44, outer, 0.3]], 0.006, PLASTIC, { n: 2, seg: 2 }); // the hinge's upper arm
     for (const y of [0.197, 0.252, 0.307]) { // straps with their ratchet buckles
-      plate(g, shell, [[y - 0.011, to(PI / 2 + 0.05), 0.92], [y + 0.011, to(PI / 2 + 0.05), 0.92]], 0.0085, STRAP, { n: 1, seg: 8, bevel: 0.002 });
+      plate(g, shell, [[y - 0.011, to(PI / 2 + 0.05), 0.92], [y + 0.011, to(PI / 2 + 0.05), 0.92]], 0.0085, STRAP, { n: 1, seg: 8, bevel: 0.002, sewn: { ribs: 30, across: true } });
       const a = to(PI / 2 - 0.12);
       g.in(upon(shell(y, a, 0.0115), a), () => buckle(g, out));
     }
   });
 }
 /** Origin at the ankle, +Z the toe. This bone's +X is the rider's left, so `out` is the other way round. */
-function foot(g, side, out) {
+function foot(g, side, out, fine) {
   const to = (k) => FRONT - out * k;
   g.casts(true).bone(BONE['foot' + side]);
   const upper = [[-0.09, 0, 0, -0.042], [-0.0865, 0.03, 0.036, -0.044], [-0.066, 0.045, 0.057, -0.028], [-0.02, 0.0495, 0.065, -0.021], [0.03, 0.0485, 0.0565, -0.0295], [0.075, 0.0485, 0.0435, -0.0425], [0.12, 0.0495, 0.0345, -0.0515], [0.165, 0.0492, 0.0315, -0.0545], [0.195, 0.045, 0.0285, -0.0575], [0.213, 0.036, 0.0235, -0.0615], [0.2215, 0.023, 0.0155, -0.067], [0.2235, 0, 0, -0.069]];
   const how = { e: 0.78, lift: (z, a) => 0.0035 * sstep(0.1275, 0.1285, z) + 0.0035 * sstep(-0.0315, -0.0325, z) * sstep(0.8, 0.6, sin(a)) // toe cap and heel counter stand proud
     + 0.0042 * cos((z - 0.046) / 0.0085 * PI) * zone(z, 0.045, 0.108, 0.004) * near(a, FRONT, 1.1) }; // bellows over the instep
-  loft(g, 'z', cut(upper, [-0.0865, -0.077, -0.055, -0.0325, -0.0315, -0.01, 0.015, 0.0375, ...steps(0.046, 0.1055, 7), 0.12, 0.1275, 0.1285, 0.16, 0.19, 0.207, 0.217, 0.2215]), 16, (z, a) => (z > 0.128 || (z < -0.032 && sin(a) < 0.72) ? GUARD : BOOT), how);
+  loft(g, 'z', cut(upper, [-0.0865, -0.077, -0.055, -0.0325, -0.0315, -0.01, 0.015, 0.0375, ...steps(0.046, 0.1055, 7), 0.12, 0.1275, 0.1285, 0.16, 0.19, 0.207, 0.217, 0.2215], fine > 1 && 2), fine > 1 ? 36 : 16, (z, a) => (z > 0.128 || (z < -0.032 && sin(a) < 0.72) ? GUARD : BOOT), how);
   const over = (skinAt) => (z, a, h) => { const [x, y, up] = skinAt(z, a, h); return [x, up, y]; }, instep = over(on(upper, how));
   // a flat sole with a step in front of the heel and a raised tip, and the welt it is sewn to
   const print = [[-0.095, 0], [-0.093, 0.022], [-0.08, 0.04], [-0.055, 0.0475], [-0.028, 0.049], [-0.024, 0.0485], [0.008, 0.048], [0.013, 0.048], [0.06, 0.0505], [0.11, 0.0535], [0.165, 0.0525], [0.197, 0.048], [0.2145, 0.037], [0.2235, 0.018], [0.225, 0]], arch = (z) => ((z > -0.026 && z < 0.01) || z > 0.2 ? 0.003 : 0);
-  loft(g, 'z', print.map(([z, w]) => [z, w, 0.0095 - arch(z), -0.0905 + arch(z), out * w * 0.03]), 12, SOLE, { e: 0.35 });
+  const tread = fine > 1 ? steps(0, 1, 110).map((t) => curve(print, t)) : print;
+  loft(g, 'z', tread.map(([z, w]) => [z, w, 0.0095 - arch(z), -0.0905 + arch(z), out * w * 0.03]), fine > 1 ? 16 : 12, SOLE, { e: 0.35, lift: fine > 1 ? (z, a) => -0.0035 * sstep(-0.2, 0.2, sin(z * 480)) * sstep(0.3, -0.1, sin(a)) * (1 - zone(z, -0.03, 0.014, 0.002)) : undefined }); // grips at the heel and the ball
   g.casts(false);
-  loft(g, 'z', print.filter((_, i) => i < 5 || i > 7).map(([z, w]) => [z * 1.005, w * 1.05, 0.0028, -0.0795, out * w * 0.03]), 8, WELT, { e: 0.4 });
-  g.set(BUCKLE).tube([0.075, 0.11, 0.15, 0.18, 0.2, 0.215].map((z) => [out * (profile(print)(z)[1] * 1.03 + 0.0005), -0.0905, z]), 0.0055, { n: 1, seg: 4 }); // steel edge, for the foot that slides
+  loft(g, 'z', dense(print.filter((_, i) => i < 5 || i > 7), fine).map(([z, w]) => [z * 1.005, w * 1.05, 0.0028, -0.0795, out * w * 0.03]), 8, WELT, { e: 0.4 });
+  g.set(BUCKLE).tube([0.075, 0.11, 0.15, 0.18, 0.2, 0.215].map((z) => [out * (profile(print)(z)[1] * 1.03 + 0.0005), -0.0905, z]), 0.0055, fine > 1 ? { n: 3, seg: 10 } : { n: 1, seg: 4 }); // steel edge, for the foot that slides
   plate(g, over(on(upper, { e: 0.9 })), [[0.103, FRONT, 0.42], [0.111, FRONT, 0.55], [0.142, FRONT, 0.55], [0.151, FRONT, 0.42]], 0.0065, STRAP, { n: 6, seg: 4, bevel: 0.002, crown: (z) => 0.0008 * cos((z - 0.108) / 0.0065 * PI) }); // shift pad
   plate(g, instep, [[0.044, to(0.4), 1.25], [0.066, to(0.4), 1.25]], 0.0075, STRAP, { n: 1, seg: 9, bevel: 0.002 }); // the fourth strap, over the instep
   const a = to(1.3), [x, y, z] = instep(0.055, a, 0.0105);
   g.in(mm(Tr(x, y, z), Rz(a), Ry(PI / 2), Rz(PI / 2)), () => buckle(g, 1));
   g.in(mm(Tr(out * 0.0525, 0.002, -0.006), Ry(out * PI / 2)), () => { // ankle hinge
-    g.set(mat('paint', 'bootPlates')).lathe([[0.027, -0.006], [0.027, 0.006], [0.0235, 0.009], [0.0125, 0.009]], 16);
-    g.set(BUCKLE).lathe([[0.0125, 0.0105], [0.004, 0.0105], [0.0035, 0.008], [0, 0.008]], 10);
+    g.set(mat('paint', 'bootPlates')).lathe([[0.027, -0.006], [0.027, 0.006], [0.0235, 0.009], [0.0125, 0.009]], fine > 1 ? 36 : 16);
+    g.set(BUCKLE).lathe([[0.0125, 0.0105], [0.004, 0.0105], [0.0035, 0.008], [0, 0.008]], fine > 1 ? 24 : 10);
   });
 }
 
@@ -155,11 +162,11 @@ export function addLimbs(g, fine) {
   for (const side of ['L', 'R']) {
     const out = side === 'L' ? -1 : 1;
     if (top === 'suit') arm(g, side, out, fine); else addSleeve(g, side, out, fine, top);
-    if (hands === 'race') { gauntlet(g, side, out); hand(g, side, out, fine); } else addHand(g, side, out, fine, hands, top !== 'tshirt' && top);
+    if (hands === 'race') { gauntlet(g, side, out, fine); hand(g, side, out, fine); } else addHand(g, side, out, fine, hands, top !== 'tshirt' && top);
     if (legs === 'suit') leg(g, side, out, fine, long); else addTrouserLeg(g, side, out, fine, legs, long);
-    if (long) { dust(g, (x, y, z) => 0.1 + 0.16 * sstep(-0.05, -0.1, y)); addShoe(g, side, -out, fine, feet, legs !== 'shorts'); g.tint(); continue; }
-    dust(g, (x, y) => 0.4 * sstep(THIGH + 0.18, THIGH + 0.44, y)); boot(g, side, out);
-    dust(g, (x, y, z) => 0.3 + 0.22 * sstep(-0.03, -0.1, y) + 0.14 * sstep(0.12, 0.21, z)); foot(g, side, -out);
+    if (long) { if (fine < 2) dust(g, (x, y, z) => 0.1 + 0.16 * sstep(-0.05, -0.1, y)); addShoe(g, side, -out, fine, feet, legs !== 'shorts'); g.tint(); continue; }
+    if (fine < 2) dust(g, (x, y) => 0.4 * sstep(THIGH + 0.18, THIGH + 0.44, y)); boot(g, side, out, fine);
+    if (fine < 2) dust(g, (x, y, z) => 0.3 + 0.22 * sstep(-0.03, -0.1, y) + 0.14 * sstep(0.12, 0.21, z)); foot(g, side, -out, fine);
     g.tint();
   }
 }

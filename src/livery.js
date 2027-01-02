@@ -118,8 +118,8 @@ export function lettering(c, text, x, y, h, w, skew) {
 
 export const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 
-/** The art texture, 2048 x 2048. Colour as seen; alpha is relief height, 0.5 flat, the whole range about 7 mm. Its two tyre bands are half a turn long and repeat in U. */
-export function createArt() {
+/** The art texture, 2048 x 2048. fine: of quality.js; above 1 the tyres are drawn to be seen from close by. Colour as seen; alpha is relief height, 0.5 flat, the whole range about 7 mm. Its two tyre bands are half a turn long and repeat in U. */
+export function createArt(fine = 0) {
   const { name, number } = LIVERY, small = fit(name, 'MOTARD'), paint = (part) => css(paintOf(part)), MARK = paint('letters');
   const rubber = paintOf('tyres'), tone = (...more) => css(more.reduce((all, m, i) => all * 256 + Math.min(Math.max((rubber >> (16 - 8 * i) & 255) + m, 0), 255), 0)), TYRE = css(rubber), GROOVE = tone(-14, -18, -25);
   const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), c = canvas.getContext('2d');
@@ -158,22 +158,28 @@ export function createArt() {
   };
   // the wear: drawn on a quarter turn of the front tyre, then copied to the next quarter and to the rear one, for it is thousands of pieces
   const [, y0, , h0] = CELL.front, [, y1, , h1] = CELL.rear, half = SIZE / 2;
-  wearTyre(c, half, (out) => y0 + (0.5 + out / 2) * h0, emboss, tone, 14);
+  wearTyre(c, half, (out) => y0 + (0.5 + out / 2) * h0, emboss, tone, 14, fine > 1);
   c.globalCompositeOperation = 'source-over';
   for (const [w, x, y, h] of [[half, half, y0, h0], [SIZE, 0, y1, h1]]) { c.clearRect(x, y, w, h); c.drawImage(canvas, 0, y0, w, h0, x, y, w, h); }
   // grooves: how many per side in half a turn, and how far each leans on its way out from the crown
   for (const [[, top, , high], grooves, lean, size] of [[CELL.front, 14, -1.35, '120/70-17'], [CELL.rear, 13, 1.15, '160/60-17']]) {
     const row = (out) => top + (0.5 + out / 2) * high; // out: -1 left bead, 0 crown, 1 right bead
-    emboss(GROOVE, 0.2, () => {
+    const cut = (more) => {
       c.beginPath();
       for (const side of [1, -1]) for (const [from, to, shift, width] of [[0.12, 0.515, 0, 0.085], [0.335, 0.595, 0.5, 0.068]]) for (let i = -2; i < grooves + 2; i++) {
-        const at = (go, out, edge) => c[go]((i + shift + side / 4 - out * lean + edge * width * (1 - 0.58 * out)) / grooves * SIZE, row(side * out));
-        at('moveTo', from, -1); at('lineTo', to, -1); at('lineTo', to, 1); at('lineTo', from, 1);
+        const place = (out, edge, bow = 0) => [(i + shift + side / 4 - out * lean + bow + edge * (width * (1 - 0.58 * out) + more)) / grooves * SIZE, row(side * out)], at = (go, out, edge) => c[go](...place(out, edge));
+        if (fine > 1) { // bent, and round at both ends
+          const middle = (from + to) / 2, bow = 0.16 * lean, [a, b] = [from - more * 0.16, to + more * 0.16];
+          at('moveTo', a, -1); c.quadraticCurveTo(...place(middle, -1, bow), ...place(b, -1)); c.quadraticCurveTo(...place(b + 0.022, 0), ...place(b, 1)); c.quadraticCurveTo(...place(middle, 1, bow), ...place(a, 1)); c.quadraticCurveTo(...place(a - 0.022, 0), ...place(a, -1));
+        } else { at('moveTo', from, -1); at('lineTo', to, -1); at('lineTo', to, 1); at('lineTo', from, 1); }
       }
-      if (grooves === 14) c.rect(0, row(-0.018), SIZE, 0.018 * high); // only the front one has a groove round the crown
+      if (grooves === 14) c.rect(0, row(-0.018 - more * 0.12), SIZE, (0.018 + more * 0.12) * high); // only the front one has a groove round the crown
       c.fill();
-    });
+    };
+    if (fine > 1) emboss(tone(-7, -9, -12), 0.42, () => cut(0.022)); // its edges are worn round
+    emboss(GROOVE, 0.2, () => cut(0));
     emboss(TYRE, 0.6, () => { for (const out of [-0.868, -0.632, 0.612, 0.848]) c.fillRect(0, row(out), SIZE, 0.009 * high); }); // ribs round the sidewall
+    if (fine > 1) emboss(tone(3, 3, 2), 0.55, () => { for (const out of [-0.97, -0.955, -0.94, -0.675, 0.66, 0.925, 0.94, 0.955]) c.fillRect(0, row(out), SIZE, 0.004 * high); });
     for (const side of [1, -1]) {
       // the drawing's own pixels, 1500 x 92 for half a turn; the letters stand on the tread side, so each sidewall is mirrored its own way
       c.setTransform(side * SIZE / 1500, 0, 0, -side * 0.105 * high / 92, side > 0 ? 0 : SIZE, row(side * 0.85));

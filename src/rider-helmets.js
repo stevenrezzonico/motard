@@ -33,11 +33,11 @@ export function addClosed(g, fine, kind) {
   const { at, visor, hinge } = CLOSED[kind], { onShell, onTop, seen, rim, turn } = at, { lay, vent } = tools(g, fine, at), high = kind === 'enduro';
   g.bone(BONE.head).casts(true);
   // from the rim to the crown; the lowest strip is its edge
-  const top = 0.148, rows = [0, 0.05, 0.1, ...Array.from({ length: fine ? 20 : 13 }, (_, i) => mix(0.17, 1, (i + 1) / (fine ? 20 : 13)))], split = PI * 0.36;
-  skin(g, rows.map((t) => ring((d) => mix(rim(d), top, 1 - (1 - t) ** 1.25), split, at)), (i) => (i < 1 ? DARK : SHELL));
-  const edge = ring(rim, split, at), low = (d) => -0.1 - 0.01 * cos(d);
+  const top = 0.148, rows = [0, 0.05, 0.1, ...Array.from({ length: fine ? 20 : 13 }, (_, i) => mix(0.17, 1, (i + 1) / (fine ? 20 : 13)))], split = PI * 0.36, columns = fine > 1 ? [14, 24] : undefined;
+  skin(g, rows.map((t) => ring((d) => mix(rim(d), top, 1 - (1 - t) ** 1.25), split, at, columns)), (i) => (i < 1 ? DARK : SHELL));
+  const edge = ring(rim, split, at, columns), low = (d) => -0.1 - 0.01 * cos(d);
   hole(g, [edge, edge.map(([x, y, z]) => [x * 0.93, y + 0.003, z * 0.94]), edge.map(([x, , z]) => { const d = atan2(x, z); return [0.084 * sin(d), low(d), 0.086 * cos(d) - 0.004]; })], [0, -1, 0]);
-  g.casts(false).set(PADDING).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.086 * sin(d), low(d), 0.088 * cos(d) - 0.004]; }), 0.0125, { n: 1, seg: 6, caps: false });
+  g.casts(false).set(PADDING).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.086 * sin(d), low(d), 0.088 * cos(d) - 0.004]; }), 0.0125, { n: 1, seg: fine > 1 ? 14 : 6, caps: false });
   // the visor in its rubber, turning on a disc at each side
   const pane = (grow, k = 1) => visor.map(([y, d], i) => { const h = y + grow * (i ? i > visor.length - 2 ? 1 : 0 : -1); return [[-d * k - grow * 8, h], [-d * 0.5, h], [0, h], [d * 0.5, h], [d * k + grow * 8, h]]; });
   lay(RUBBER, pane(0.0045), fine ? 32 : 18, 6, 0.0022, { bevel: 0.0015 });
@@ -69,7 +69,7 @@ export function addClosed(g, fine, kind) {
       [[0.05, 0.128, 0.047], [0.056, 0.134, 0.1], [0.059, 0.1355, 0.15], [0.058, 0.1325, 0.195], [0.053, 0.1275, 0.23]],
       [stand(0.018, 0.092, 0.005), [0.0965, 0.102, 0.075], [0.0925, 0.1135, 0.125], [0.0835, 0.1195, 0.175], [0.068, 0.1235, 0.222]],
       [stand(0.0125, 0.042, 0.006), stand(0.055, 0.061, 0.007), [0.0995, 0.09, 0.115], [0.0895, 0.107, 0.168], [0.0705, 0.1195, 0.2185]],
-    ], other = (line) => line.map(([x, y, z]) => [-x, y, z]), [middle, ridge, valley, upper, lower] = lines, n = fine ? 12 : 8;
+    ], other = (line) => line.map(([x, y, z]) => [-x, y, z]), [middle, ridge, valley, upper, lower] = lines, n = fine > 1 ? 24 : fine ? 12 : 8;
     sheet(g, other(upper), upper, 0, 1, n, PEAK, DARK, [other(valley), other(ridge), middle, ridge, valley]);
     for (const side of [(line) => line, other]) sheet(g, side(upper), side(lower), 0, 1, n, FIELD, DARK);
   } else {
@@ -83,12 +83,12 @@ export function addClosed(g, fine, kind) {
 
 /** Open at the face and below: goggles over the eyes and a scarf over mouth and nose. */
 export function addOpen(g, fine) {
-  const { onShell, seen, rim, turn, line } = OPEN, { lay } = tools(g, fine, OPEN);
-  const brow = line([[-0.1425, 0.062], [-0.05, 0.057], [0.03, 0.049], [0.08, 0.0485], [0.13, 0.0525]]), rear = straight([[-0.115, 0.043], [-0.08, 0.041], [-0.03, 0.0365], [0.01, 0.0385], [0.035, 0.0475], [0.056, 0.066]]), SIDE = 8, BACK = 15, n = 2 * (SIDE + BACK), TALL = fine ? 9 : 6;
+  const { onShell, shellAt, seen, rim, turn, line } = OPEN, { lay } = tools(g, fine, OPEN);
+  const brow = line([[-0.1425, 0.062], [-0.05, 0.057], [0.03, 0.049], [0.08, 0.0485], [0.13, 0.0525]]), rear = straight([[-0.115, 0.043], [-0.08, 0.041], [-0.03, 0.0365], [0.01, 0.0385], [0.035, 0.0475], [0.056, 0.066]]), [SIDE, BACK, TALL] = fine > 1 ? [14, 24, 14] : [8, 15, fine ? 9 : 6], n = 2 * (SIDE + BACK);
   const y = (d, t) => mix(rim(d), brow(d), t), cut = Array.from({ length: TALL + 1 }, (_, i) => { let d = 1.2; for (let k = 0; k < 30; k++) { const h = y(d, i / TALL); d = turn(rear(h), h); } return d; });
   g.bone(BONE.head).casts(true);
-  skin(g, cut.map((d, i) => ring((a) => y(a, i / TALL), d, OPEN)), (i, j) => (j < SIDE || j >= n - SIDE ? null : SHELL));
-  const crown = fine ? 14 : 10; skin(g, Array.from({ length: crown + 1 }, (_, i) => ring((d) => mix(brow(d), 0.148, 1 - (1 - i / crown) ** 1.3), cut[TALL], OPEN)), () => SHELL);
+  skin(g, cut.map((d, i) => ring((a) => y(a, i / TALL), d, OPEN, [SIDE, BACK])), (i, j) => (j < SIDE || j >= n - SIDE ? null : SHELL));
+  const crown = fine > 1 ? 24 : fine ? 14 : 10; skin(g, Array.from({ length: crown + 1 }, (_, i) => ring((d) => mix(brow(d), 0.148, 1 - (1 - i / crown) ** 1.3), cut[TALL], OPEN, [SIDE, BACK])), () => SHELL);
   // one edge runs round the whole opening: the brow, down behind the cheeks and along the neck
   const loop = [];
   for (let i = -SIDE; i < SIDE; i++) { const d = cut[TALL] * i / SIDE; loop.push([d, brow(d)]); }
@@ -96,14 +96,14 @@ export function addOpen(g, fine) {
   for (let i = 0; i < 2 * BACK; i++) { const d = mix(cut[0], TAU - cut[0], i / 2 / BACK); loop.push([d, rim(d > PI ? TAU - d : d)]); }
   for (let i = 0; i < TALL; i++) loop.push([-cut[i], y(cut[i], i / TALL)]);
   const lip = loop.map(onShell).map(([p, q]) => add(p, mul(q, 0.0012))), into = (k, h) => lip.map(([x, v, z]) => [x * k, v * k + h, z * k]);
-  g.casts(false).set(DARK).tube([...lip, lip[0]], 0.0048, { n: 1, seg: fine ? 7 : 5, caps: false });
+  g.casts(false).set(DARK).tube([...lip, lip[0]], 0.0048, { n: 1, seg: fine > 1 ? 12 : fine ? 7 : 5, caps: false });
   const inside = (rings, look, shade) => { const list = rings.flat(), m = lip.length; g.shade(shade).set(look).surf(m, rings.length - 1, (u, v) => list[Math.round(v * (rings.length - 1)) * m + Math.round(u * m) % m], { wrapU: true, flip: true }); g.shade(1); };
   inside([lip, into(0.9, 0.002), into(0.8, 0.004)], PADDING, 0.6); inside([into(0.8, 0.004), into(0.4, 0), into(0, 0)], HOLLOW, 0.2);
   // the face: what goggles and scarf leave of it
   const shape = [[-0.115, 0.035, 0.03], [-0.1, 0.053, 0.055], [-0.07, 0.0675, 0.072], [-0.03, 0.0755, 0.0815], [0.02, 0.0795, 0.084], [0.055, 0.074, 0.076], [0.075, 0.062, 0.062]];
   skin(g, shape.map(([h, w, d]) => Array.from({ length: 24 }, (_, i) => { const a = i / 24 * TAU; return [w * sin(a), h, 0.03 + d * cos(a) + 0.018 * exp(-(((h + 0.03) / 0.02) ** 2)) * max(0, cos(a)) ** 14]; })), () => FLESH);
   // the scarf: over the nose, round the chin and down into the collar; [height in front, how much higher behind, half width, front, back]
-  const seg = fine ? 44 : 26, folds = (a, i) => 0.0022 * sin(i * 1.9 + 2.4 * sin(a) + 1.1 * cos(2 * a)) + 0.0016 * sin(a * 7 + i * 1.3) * sstep(3, 7, i);
+  const seg = fine > 1 ? 72 : fine ? 44 : 26, folds = (a, i) => 0.0022 * sin(i * 1.9 + 2.4 * sin(a) + 1.1 * cos(2 * a)) + 0.0016 * sin(a * 7 + i * 1.3) * sstep(3, 7, i);
   const wrap = [[-0.03, 0.012, 0.0735, 0.108, -0.045], [-0.0265, 0.012, 0.077, 0.1165, -0.0485], [-0.031, 0.011, 0.079, 0.1205, -0.05], [-0.042, 0.009, 0.0795, 0.1185, -0.051], [-0.054, 0.007, 0.0785, 0.1145, -0.052], [-0.066, 0.005, 0.0765, 0.1115, -0.053], [-0.079, 0.003, 0.0735, 0.1085, -0.0545], [-0.092, 0.002, 0.071, 0.103, -0.057], [-0.105, 0, 0.0695, 0.0905, -0.062], [-0.118, 0, 0.0715, 0.0755, -0.069], [-0.132, 0, 0.0755, 0.0655, -0.0775], [-0.146, 0, 0.0785, 0.0575, -0.0845], [-0.158, 0, 0.0775, 0.049, -0.0865], [-0.166, 0, 0.069, 0.034, -0.08], [-0.166, 0, 0.055, 0.012, -0.066]];
   g.casts(true); skin(g, wrap.map(([h, up, w, front, back], i) => Array.from({ length: seg }, (_, j) => {
     const a = (j + 0.5) / seg * TAU, c = cos(a), side = (1 - c) / 2, nose = 0.0105 * exp(-(((h + 0.036) / 0.02) ** 2)) * max(0, c) ** 12, f = i > 1 ? folds(a, i) : 0;
@@ -116,7 +116,8 @@ export function addOpen(g, fine) {
     g.set(DARK).sweep([add(p, mul(n, 0.002)), [s * 0.0935, -0.107, 0.042], [s * 0.052, -0.1265, 0.058], [0, -0.1315, 0.062]], () => [[-0.0011, -0.0085], [0.0011, -0.0085], [0.0011, 0.0085], [-0.0011, 0.0085]], { n: 4, up: [0, 0, 1] });
     g.set(SCREW).in(mm(Tr(...add(p, mul(n, 0.002))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0075, -0.002], [0.0075, 0.0015], [0.0055, 0.003], [0, 0.003]], 12));
     // a pair of lines over the crown, and a field at the ear
-    lay(DECAL, [[0.135, 0.0625], [0.09, 0.1], [0.04, 0.1325]].map(([, h]) => { const w = 0.0075 / max(0.35, cos((h / 0.148) ** 2 * PI / 2)) / 0.13; return [[s * 0.3 - w, h], [s * 0.3 + w, h]]; }), 1, 8, 0.0012, { rim: false });
+    const turned = (x, h) => { let d = 0; for (let k = 0; k < 20; k++) d += (x - shellAt(d, h)[0]) * 5; return d; };
+    lay(DECAL, fine > 1 ? Array.from({ length: 12 }, (_, i) => mix(0.0625, 0.1365, i / 11)).map((h) => [-1, 1].map((edge) => [turned(s * 0.034 + edge * 0.0075, h), h])) : [0.0625, 0.1, 0.1325].map((h) => { const w = 0.0075 / max(0.35, cos((h / 0.148) ** 2 * PI / 2)) / 0.13; return [[s * 0.3 - w, h], [s * 0.3 + w, h]]; }), 1, fine > 1 ? 22 : 8, 0.0012, { rim: false });
     lay(FIELD, [[[0.024, -0.062], [0.024, -0.034]], [[-0.03, -0.0705], [-0.03, -0.033]], [[-0.085, -0.066], [-0.085, -0.0335]], [[-0.118, -0.049], [-0.118, -0.0355]]].map((q) => q.map(([z, h]) => seen(s, z, h))), 3, 10, 0.0012);
   }
   goggles(g, lay, fine, OPEN);

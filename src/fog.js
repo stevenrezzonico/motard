@@ -39,7 +39,7 @@ out vec4 air; // dust in shadow, distance
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec3 ray = rayOf(vUv), from = sunPlace(uEye.xyz, ${cascades - 3}), along = sunPlace(uEye.xyz + ray, ${cascades - 3}) - from; // the wide map round the bike is sharp enough
-  float far = distanceOf(texelFetch(uDepth, at, 0).r), end = min(far, 90.), size = length(ray), start = (float((at.x % 3) * 3 + (at.y + at.x) % 3) + .5) / 9., sum = 0., before = 0.;
+  float far = distanceOf(texelFetch(uDepth, at${quality.photo ? ' * 2' : ''}, 0).r), end = min(far, 90.), size = length(ray), start = (float((at.x % 3) * 3 + (at.y + at.x) % 3) + .5) / 9., sum = 0., before = 0.;
   if (ray.y > 0.) end = min(end, 25. / ray.y); // no dust up there
   for (int i = 0; i < ${fog}; i++) {
     float s = (float(i) + start) * ${(1 / fog).toFixed(6)}, t = end * s * s, next = float(i + 1) * ${(1 / fog).toFixed(6)}, upto = dust(end * next * next * size);

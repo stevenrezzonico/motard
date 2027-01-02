@@ -11,11 +11,18 @@ import { createGrade } from './grade.js';
 import { ENV_POWER, EXPOSURE, FOG, SUN, SUN_COLOR, SUN_POWER, surfaceData } from './look.js';
 import { prepared } from './movers.js';
 import { rings } from './rings.js';
-import { earlyShaders, shadowShaders, surfaceShaders } from './shaders.js';
+import { SHARES, earlyShaders, shadowShaders, surfaceShaders } from './shaders.js';
 import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
 import { rise } from './terrain.js';
 import { createMirror } from './water.js';
+import { startBake } from './photo/bake.js';
+import { photo } from './photo/block.js';
+import { createBounce } from './photo/bounce.js';
+import { createLens, focusOn } from './photo/lens.js';
+import { createProbe } from './photo/probe.js';
+import { createSteady } from './photo/steady.js';
+import { createSun } from './photo/sun.js';
 
 const GRACE = 100; // ms the first picture waits for the late shaders
 
@@ -61,21 +68,24 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
     draw();
     gl.enable(gl.CULL_FACE);
   };
-  /** programs: [solid, with holes]. seen: what of the world can be in the picture. main: for the picture itself, with every corner and soft edges. bike: whether bike and rider can be in it. The movers first: what is behind them then costs nothing. */
-  const everything = ([solid, cut], seen, main, bike = true) => {
+  /** programs: [solid, with holes], or [ride, with holes, stone, yard, ground], see SHARES in shaders.js. seen: what of the world can be in the picture. main: for the picture itself, with every corner and soft edges. bike: whether bike and rider can be in it. whole: with every corner of theirs. The movers first: what is behind them then costs nothing. */
+  const everything = ([solid, cut, stone, ...more], seen, main, bike = true, whole = main) => {
     const { from, cones, casters, solids } = moving.plain;
     solid.use();
-    if (main) part(moving, moving.solids, ahead ? moving.ahead : 0); else if (bike) part(moving, solids, from); else part(moving, casters - cones, from + cones);
+    if (whole) part(moving, moving.solids, ahead ? moving.ahead : 0); else if (bike) part(moving, solids, from); else part(moving, casters - cones, from + cones);
+    if (stone) { stone.use(); part(moving, moving.solids); } // the cones. shortcut: bike and rider go through once more for them, which costs a strong card nothing
     pieces(seen.solid);
+    for (const own of more) { own.use(); pieces(seen.solid); }
     if (main) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); // for the holes alone: over the whole picture it costs 1 ms
     holes(cut, seen, () => { if (bike) part(moving, moving.cuts, moving.solids); pieces(seen.cut); });
     if (main) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   };
-  /** box: the matrix of what goes with the bike; without one it is the world alone, all of it. */
-  const casters = ([solid, cut], box) => {
+  const standing = () => part(still, still.solids); // in one go: nearly all of it is in each of these pictures
+  /** box: the matrix of what goes with the bike; without one it is the world alone, all of it. close: every part of the bike counts, as thin as it is. */
+  const casters = ([solid, cut], box, close) => {
     const seen = cells.pick(inOther, box, CASTING);
     solid.use();
-    pieces(seen.solid); if (box) part(moving, moving.plain.casters, moving.plain.from);
+    pieces(seen.solid); if (close) part(moving, moving.solids); else if (box) part(moving, moving.plain.casters, moving.plain.from);
     holes(cut, seen, () => { pieces(seen.cut); if (box) part(moving, moving.cutCasters, moving.solids); });
   };
 
@@ -90,6 +100,7 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
   frame.set([...SUN.toArray(), 0, ...linear(SUN_COLOR).map((v) => v * SUN_POWER), EXPOSURE, ...linear(FOG), ENV_POWER], 48);
   const frameBuffer = block('Frame', frame, gl.DYNAMIC_DRAW), boneBuffer = block('Bones', bones, gl.DYNAMIC_DRAW), lastBoneBuffer = block('LastBones', lastBones, gl.DYNAMIC_DRAW); // every shader names all of them, so all must be there
   const ringBuffer = block('Rings', rings, gl.DYNAMIC_DRAW);
+  const photoBuffer = quality.photo && block('Photo', photo, gl.DYNAMIC_DRAW);
   block('Surfaces', surfaceData(), gl.STATIC_DRAW);
 
   // ---- textures: each stays on its own unit for good ----
@@ -100,8 +111,8 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
     gl.bindTexture(target, t);
     return t;
   }
-  function smooth(target) { // mipmaps, and sharp at a grazing angle
-    gl.generateMipmap(target);
+  function smooth(target, made) { // mipmaps, unless they are made already, and sharp at a grazing angle
+    if (!made) gl.generateMipmap(target);
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     if (fine) gl.texParameterf(target, fine.TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
   }
@@ -115,21 +126,23 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
 
   // ---- passes ----
   const both = (shaders, options) => [false, true].map((cut) => program(gl, ...shaders(quality, { ...options, cut }), { late: options?.late }));
-  const surface = both(surfaceShaders, { late: true }), plain = both(surfaceShaders, { plain: true }), shadow = both(shadowShaders), early = quality.hdr && both(earlyShaders), mirrored = quality.mirror && both(surfaceShaders, { mirrored: true });
+  const [ride, ...others] = Object.keys(SHARES).map((share) => quality.photo && program(gl, ...surfaceShaders(quality, { share }), { late: true }));
+  const surface = quality.photo ? [ride, program(gl, ...surfaceShaders(quality, { cut: true }), { late: true }), ...others] : both(surfaceShaders, { late: true }), plain = both(surfaceShaders, { plain: true }), shadow = both(shadowShaders), early = quality.hdr && both(earlyShaders), mirrored = quality.mirror && both(surfaceShaders, { mirrored: true });
   const passes = {
     shadows: createShadows(gl, quality),
     ...(quality.hdr && {
-      early: createEarly(gl),
-      ...(quality.ao && { shade: createShade(gl, quality) }),
+      early: createEarly(gl, quality),
+      ...(quality.ao && !quality.photo && { shade: createShade(gl, quality) }),
       ...(quality.mirror && { mirror: createMirror(gl, quality) }),
       ...(quality.fog && { shafts: createShafts(gl, quality) }),
       ...(quality.blur && { blur: createBlur(gl, quality) }),
       ...(quality.bloom && { bloom: createBloom(gl, quality) }),
+      ...(quality.photo && { probe: createProbe(gl, quality), bounce: createBounce(gl, quality), sun: createSun(gl, quality), steady: createSteady(gl, quality), lens: createLens(gl, quality) }),
       grade: createGrade(gl, quality),
       picture: target(gl, [[UNIT.uScene, gl.R11F_G11F_B10F]]),
     }),
   };
-  const sky = createSky(gl, quality);
+  const sky = createSky(gl, quality), bake = quality.photo && startBake(gl, smooth);
 
   // ---- what the parts bring, now or later ----
   once(world, (mesh) => { cells = createCells(mesh); inPicture = cells.list(); inOther = cells.list(); still = upload({ ...mesh, indices: cells.indices }); });
@@ -165,20 +178,21 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
   gl.clearColor(0, 0, 0, 1);
-  let width = 0, height = 0, first = true;
+  let width = 0, height = 0, first = true, count = 0, baked = !bake;
   const began = performance.now();
 
   return {
     gl,
     /** Lets the card go on with the late shaders; call it once after everything that draws is made. */
     begin: () => begin(gl),
-    /** Bakes the sky and waits until every shader the first picture needs is ready; once, after begin() and before the first draw(). The late ones get a moment more: the browser may have kept them from last time. */
+    /** Bakes the sky and waits until every shader the first picture needs is ready; once, after begin() and before the first draw(). The late ones get a moment more: the browser may have kept them from last time; not where surfaces are to be baked, which takes longer. */
     ready() {
       finish(gl); sky.bake();
-      for (const began = performance.now(); !complete(gl) && performance.now() - began < GRACE;);
+      if (bake) { bake(); bake(); } // the leaves and the wire: the simple shaders show those too
+      if (!bake) for (const began = performance.now(); !complete(gl) && performance.now() - began < GRACE;);
     },
-    /** Whether the late shaders are in too; until then simpler ones draw the surfaces. Throws if one is broken. */
-    complete: () => complete(gl),
+    /** Whether the late shaders are in too, and the baked surfaces, of which each call makes one; until then simpler ones draw the surfaces. Throws if one is broken. */
+    complete: () => complete(gl) && (baked ||= bake()),
     /** The moving parts in other colours: the same as movers and art above. */
     repaint(mesh, picture) {
       moving = upload(prepared(mesh), moving);
@@ -195,8 +209,8 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       if (many) resizeMany();
       first = true;
     },
-    /** camera: { viewProj, position, near, far }. focus: the middle of the shadows. effects: drawn over the solid things, in order; late() of those that have it comes after the motion blur. dt: seconds since the last picture. jump: the camera or the bike was put elsewhere, so nothing moved. */
-    draw(camera, focus, effects = [], dt = 0, jump = false, inHead = false) {
+    /** camera: { viewProj, position, near, far }. focus: the middle of the shadows. effects: drawn over the solid things, in order; late() of those that have it comes after the motion blur. dt: seconds since the last picture. jump: the camera or the bike was put elsewhere, so nothing moved. sharp: metres to what the lens is focused on, for `photo`; 0: everything is sharp. */
+    draw(camera, focus, effects = [], dt = 0, jump = false, inHead = false, sharp = 0) {
       if (missing) return;
       const e = camera.viewProj.elements;
       jump ||= first; first = false;
@@ -212,36 +226,44 @@ export function createRenderer(canvas, { world, movers, detail, art }, quality) 
       frame[39] = dt; frame[43] = camera.near; frame[51] = rise(focus.x, focus.z);
       frame[44] = e[3]; frame[45] = e[7]; frame[46] = e[11]; frame[47] = camera.far;
       frame[60] = width; frame[61] = height; frame[62] = 1 / width; frame[63] = 1 / height;
+      const real = baked && surface.every((s) => s.done), rich = real && quality.photo; // rich: the passes of photo/ work with the real shaders only
+      if (rich) passes.steady.move(frame, jump);
       const send = (buffer, data) => { gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); };
       send(frameBuffer, frame);
       send(boneBuffer, bones);
       send(ringBuffer, rings);
+      if (rich) { photo[8] = count = (count + 1) % 1024; focusOn(frame, sharp); send(photoBuffer, photo); }
       if (quality.hdr) { send(lastBoneBuffer, jump ? bones : straighten(lastBones)); lastBones.set(bones); }
 
       const at = BONE.chassis * 12;
       ahead = (camera.position.x - bones[at + 3]) * bones[at + 2] + (camera.position.y - bones[at + 7]) * bones[at + 6] + (camera.position.z - bones[at + 11]) * bones[at + 10] > 0;
       cells.sort(camera.position);
       passes.shadows.draw(focus, { x: e[3], z: e[11] }, shadow, casters);
+      if (rich) passes.probe.draw(frame, frameBuffer, (matrix) => everything(plain, cells.pick(inOther, matrix, ROUGH), false, false), sky.draw, jump);
       passes.mirror?.draw(frame, frameBuffer, (matrix, bike) => everything(mirrored, cells.pick(inOther, matrix, ROUGH), false, bike), sky.draw);
       if (inHead) { gl.bindBuffer(gl.UNIFORM_BUFFER, boneBuffer); gl.bufferSubData(gl.UNIFORM_BUFFER, BONE.head * 48, NOWHERE); } // its shadow and its mirror image are there, but nobody sees the inside of the own helmet
       cells.pick(inPicture, e);
       if (quality.hdr) {
-        passes.early.draw(() => everything(early, cells.pick(inOther, e, ROUGH)));
+        passes.early.draw(() => everything(early, cells.pick(inOther, e, ROUGH), false, true, quality.photo));
+        if (rich) passes.sun.draw();
         passes.shade?.draw();
+        if (rich) passes.bounce.draw(jump, standing);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, many || null);
       gl.viewport(0, 0, width, height);
       gl.clear(quality.hdr ? gl.DEPTH_BUFFER_BIT : gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); // the sky covers all that is left
-      everything(surface.every((s) => s.done) ? surface : plain, inPicture, true);
+      everything(real ? surface : plain, inPicture, true);
       sky.draw();
       for (const effect of effects) effect.draw(camera, many || null);
       if (!quality.hdr) return;
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, passes.picture.buffer);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      if (rich) passes.steady.draw(passes.picture, jump);
       passes.shafts?.draw();
       if (passes.blur) { passes.blur.draw(speed); passes.picture.bind(); for (const effect of effects) effect.late?.(); }
-      passes.bloom?.draw();
+      passes.lens?.draw();
+      passes.bloom?.draw(dt, jump);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, width, height);
       passes.grade.draw();

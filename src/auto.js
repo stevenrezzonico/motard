@@ -1,18 +1,21 @@
 // Which graphics profile the game draws with: the player's choice, or a guess from the name of the graphics card, corrected by how fast it draws.
 import { PROFILES } from './quality.js';
 
-const ORDER = Object.keys(PROFILES), STORE = 'motard-graphics'; // the cheapest first
+const ORDER = Object.keys(PROFILES), STORE = 'motard-graphics-2'; // the cheapest first. STORE: what was found out before counts no longer once a profile costs much more: a new name then
 const below = (profile) => ORDER[Math.max(0, ORDER.indexOf(profile) - 1)];
 
 /** How fast a card draws, by family; Intel's Iris Xe is 1. The first that fits counts. Some browsers tell less than the truth: the test at the first start makes up for it. */
 const FAMILIES = [
   [/swiftshader|llvmpipe|softpipe|basic render/i, 0.01], // no card at all
-  [/RTX|RX [6-9]\d{3}|Apple M\d+ (Pro|Max|Ultra)/, 8],
+  [/RTX [4-9]0[89]0/, 16],
+  [/RTX \d0[789]0|RX [679][789]\d\d|Apple M\d+ (Max|Ultra)/, 7],
+  [/RTX [23]050|RX 6[345]00/, 2.7],
+  [/RTX|RX [6-9]\d{3}|Apple M\d+ Pro|Arc.* [AB][57]\d0/, 4.5],
   [/GTX|RX \d|Radeon Pro|\bArc\b|Apple M\d/, 1.5],
   [/Iris.*Xe/, 1],
   [/Intel|Mali|Adreno|PowerVR/, 0.3],
 ];
-const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 7.6 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the circuit, with grass all over, takes up to 1.6 times as much, which shows when the speed is measured
+const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 24 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the circuit, with grass all over, takes up to 1.6 times as much, which shows when the speed is measured
 /** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel. The 0.65 million on top are the work that does not depend on the size. */
 const cost = (profile, area, density) => COST[profile] * (0.65 + area * Math.min(density, PROFILES[profile].ratio) ** 2 / 1e6);
 

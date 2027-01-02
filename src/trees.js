@@ -3,6 +3,7 @@ import { Ry, Sc, Tr, add, cross, dim, dot, mix, mm, mul, norm, sub } from './bui
 import { PIECES } from './detail/leaves.js';
 import { SUN, mat } from './look.js';
 import { N, rng } from './noise.js';
+import { addGrass, addTree as grow } from './photo/tree.js';
 import { STANDS, STAND_LENGTH } from './stands.js';
 import { LOT } from './world.js';
 
@@ -72,7 +73,7 @@ function createTree(kind, rand, fine) {
     const s = (i + rand()) / n, belly = s < 0.35 ? 0.6 + 0.4 * sin(s / 0.35 * PI / 2) : ((1 - s) / 0.65) ** 0.6, turn = i * 2.4 + some(-0.6, 0.6), far = R * belly * some(0.4, 0.95), r = R * big * mix(0.65, 1, belly) * some(0.75, 1.25) * (fine ? 1 : 1.3);
     const y = tall * mix(foot, 0.95, s), on = spine(y), c = [on[0] + cos(turn) * far, max(y, r * 0.6), on[2] + sin(turn) * far];
     if (stems === 1 && fine && i % 2) wood(limbs, [spine(max(foot * tall * 0.8, y - far * rise)), c], 0.004 * tall + 0.01, 0.01, 3, bark);
-    for (let k = 0, each = [4, 6, 10][fine]; k < each; k++) {
+    for (let k = 0, each = [4, 6][fine]; k < each; k++) {
       const high = 1 - (k + rand()) / each * 1.8, a = k * 2.4 + turn, flat = sqrt(1 - high * high), out = [cos(a) * flat, high, sin(a) * flat];
       if (fine && out[0] > 0.6) continue; // behind its own clump, seen from the lot
       const at = add(c, mul(out, r * some(0.35, 0.9)));
@@ -84,7 +85,7 @@ function createTree(kind, rand, fine) {
       const face = norm([some(-1, 0.4), some(-0.3, 0.5), some(-1, 1)]), side = norm(cross(UP, face));
       card('broad', add(c, mul(face, r * 0.85)), face, mul(side, 0.15), mul(cross(side, face), 0.15), c, r, { color: RED });
     }
-  } else for (let i = 0, n = [48, 160, 200][fine]; i < n; i++) { // a spruce: branches all round, longer and closer together towards the ground, each turned a little about itself
+  } else for (let i = 0, n = [48, 160][fine]; i < n; i++) { // a spruce: branches all round, longer and closer together towards the ground, each turned a little about itself
     const s = 1 - (1 - (i + rand()) / n) ** (fine ? 0.62 : 0.8), turn = i * 2.4 + some(-0.3, 0.3), out = [cos(turn), 0, sin(turn)], far = R * (1 - s) * some(0.8, 1.15) + (fine ? 0.2 : 0.5), long = min(far, R * (fine ? 0.7 : 0.9) * (1 - s * 0.5)), drop = mix(0.55, -1.2, s ** 3) + some(-0.15, 0.15);
     const along = norm([out[0], -drop, out[2]]), side = [-out[2], 0, out[0]], over = cross(side, along), t = some(-1, 1), wing = mul(add(mul(side, cos(t)), mul(over, sin(t))), long * (fine ? 0.45 : 0.6)), face = towardsLot(norm(cross(along, wing)));
     const part = (a, dark, is) => {
@@ -111,11 +112,11 @@ function createTree(kind, rand, fine) {
 /** In groups of all ages. In each side's own space the lot ends at x = LOT and z runs along it. */
 export function addTrees(g, { fine }) {
   const rand = rng(23), some = (a, b) => a + (b - a) * rand(), pick = (list) => list[rand() * list.length | 0];
-  const trees = Object.fromEntries(Object.entries(KINDS).map(([name, kind], i) => { const own = rng(i); return [name, [0, 1].map(() => createTree(kind, own, fine))]; }));
+  const trees = fine < 2 && Object.fromEntries(Object.entries(KINDS).map(([name, kind], i) => { const own = rng(i); return [name, [0, 1].map(() => createTree(kind, own, fine))]; }));
 
-  /** sun: the way to it in the space of the side. Only a tree whose shadow reaches the lot throws one: near the bike the casters are drawn again for every picture. The others have no shadow inside either, so their colours are darker there. */
+  /** sun: the way to it in the space of the side. Only a tree whose shadow reaches the lot throws one: near the bike the casters are drawn again for every picture; the finest profile can afford all. The others have no shadow inside either, so their colours are darker there. */
   function plant({ x, z, name, tall }, sun) {
-    const tree = pick(trees[name]), yaw = some(-0.6, 0.6), flip = rand() < 0.5 ? -1 : 1, wide = tall / tree.tall * some(0.85, 1.2), green = pick(KINDS[name].greens), yellow = KINDS[name].turns ? (rand() < 0.25 ? 0.2 : 0.03) : 0, reaches = x - LOT < sun[0] / sun[1] * tall, { surface } = mat(name === 'spruce' || name === 'pine' ? 'bark' : 'leaves'); // needles let no light through
+    const tree = pick(trees[name]), yaw = some(-0.6, 0.6), flip = rand() < 0.5 ? -1 : 1, wide = tall / tree.tall * some(0.85, 1.2), green = pick(KINDS[name].greens), yellow = KINDS[name].turns ? (rand() < 0.25 ? 0.2 : 0.03) : 0, reaches = fine > 1 || x - LOT < sun[0] / sun[1] * tall, { surface } = mat(name === 'spruce' || name === 'pine' ? 'bark' : 'leaves'); // needles let no light through
     const toClump = [cos(yaw) * sun[0] - sin(yaw) * sun[2], sun[1], (sin(yaw) * sun[0] + cos(yaw) * sun[2]) * flip], toCrown = tree.within(toClump);
     g.in(mm(Tr(x, 0, z), Ry(yaw), Sc(wide, tall / tree.tall, wide * flip)), () => {
       for (const { ps, ns, ts, is, p, q, open, odd, casts, dark = 1, color } of tree.leaves) {
@@ -145,6 +146,15 @@ export function addTrees(g, { fine }) {
     }
     return spots.sort((a, b) => a.x - b.x);
   });
+  if (fine > 1) {
+    sides.forEach((spots, k) => g.in(Ry(k * PI / 2), () => {
+      for (const { x, z, name, tall } of spots) {
+        g.in(Tr(x, 0, z), () => grow(g, name, tall, rand));
+        for (let i = 5; i--;) g.in(Tr(x + some(-1.6, 1.2) * (i < 2 ? 0.2 : 1), 0, z + some(-1.8, 1.8) * (i < 2 ? 0.2 : 1)), () => addGrass(g, dim(pick([0xa39a5c, 0xb3a266, 0x8f9450, 0x7f8f4c]), some(0.8, 1.1)), ...(i % 2 ? [0.5, some(0.5, 1)] : [some(0.6, 1.1), some(0.25, 0.45)]), rand));
+      }
+    }));
+    return;
+  }
   sides.forEach((spots, k) => g.in(Ry(k * PI / 2), () => {
     const c = cos(k * PI / 2), s = sin(k * PI / 2), sun = [c * SUN.x - s * SUN.z, SUN.y, s * SUN.x + c * SUN.z];
     for (const spot of spots) {

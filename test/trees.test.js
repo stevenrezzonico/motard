@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Builder } from '../src/builder.js';
 import { PIECES } from '../src/detail/leaves.js';
 import { DETAIL } from '../src/look.js';
+import { SHEET } from '../src/photo/recipes/leaves.js';
 import { PROFILES } from '../src/quality.js';
 import { createDetail } from '../src/textures.js';
 import { addTrees } from '../src/trees.js';
@@ -33,5 +34,21 @@ test('trees keep to their budget and off the lot, and every corner of a card is 
       const [a, b, c] = indices.subarray(i, i + 3), [u, v] = [b, c].map((p) => [0, 1, 2].map((k) => f[p * 7 + k] - f[a * 7 + k])), face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       for (const p of [a, b, c]) assert.ok(face[0] * n[p * 28 + 12] + face[1] * n[p * 28 + 13] + face[2] * n[p * 28 + 14] > -Math.hypot(...face), `${profile}: a card is lit from both sides`);
     }
+  }
+});
+
+test('the trees of ultra keep off the lot, and each card shows one piece of the sheet', () => {
+  const pieces = Object.values(SHEET), g = Builder();
+  pieces.forEach(([x, y, w, h], i) => {
+    assert.ok(x >= 0 && y >= 0 && x + w <= 2048 && y + h <= 2048);
+    for (const [a, b, c, d] of pieces.slice(0, i)) assert.ok(x >= a + c || a >= x + w || y >= b + d || b >= y + h, `two pieces overlap at ${x}, ${y}`);
+  });
+  addTrees(g, PROFILES.ultra);
+  const { vertices, indices } = g.mesh(), f = new Float32Array(vertices), uv = new Uint16Array(vertices);
+  assert.ok(indices.length / 3 < 210000, `${indices.length / 3} triangles`);
+  for (let i = 0; i < f.length; i += 7) assert.ok(Math.max(Math.abs(f[i]), Math.abs(f[i + 2])) > LOT + 1, `a leaf over the lot at ${f[i]}, ${f[i + 2]}`);
+  for (let i = 0; i < indices.length; i += 3) {
+    const on = [...indices.subarray(i, i + 3)].map((p) => [uv[p * 14 + 8], uv[p * 14 + 9]].map((v) => v / 65535 * 2048));
+    assert.ok(pieces.some(([x, y, w, h]) => on.every(([p, q]) => p >= x && p <= x + w && q >= y && q <= y + h)), `a card across pieces: ${on}`);
   }
 });

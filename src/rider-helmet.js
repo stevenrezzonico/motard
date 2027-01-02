@@ -5,7 +5,7 @@ import { add, sub, mul, cross, dot, norm, mix, curve, sstep, mm, Tr, Ry, TAU } f
 import { LIVERY, fit, paintOf, shapeOf } from './livery.js';
 import { BONE } from './bones.js';
 import { mat } from './look.js';
-import { RUBBER, panel, skin, letters, power } from './rider-skin.js';
+import { BACK, RUBBER, dense, letters, loft, near, panel, power, skin } from './rider-skin.js';
 
 const { sin, cos, acos, atan2, PI, min, max, abs, exp, floor, hypot } = Math;
 export const SHELL = mat('paint', 'shell'), PEAK = mat('paint', 'peak'), FIELD = mat('matt', 'fields'), DARK = mat('matt', 'helmetTrim'), DECAL = mat('satin', 'helmetLines'), PADDING = mat('cloth', 'padding'), SCREW = mat('bright', 'screws'), HOLLOW = mat('rubber', 0x08090a);
@@ -76,30 +76,31 @@ const REAR = straight([[-0.049, 0.078], [-0.038, 0.066], [-0.025, 0.056], [-0.00
 // the roll at the neck
 const NECK = (d) => -0.092 - 0.012 * cos(d);
 
-const DOOR = 8, BEHIND = 15, TALL = 7; // columns over half the opening and from there to the back; rows over its height
+const COLUMNS = [8, 15]; // over half the opening, and from there to the back
 /** One ring round the shell; the opening's rear edge stays on one column. */
-export function ring(height, split, { shellAt } = CROSS) {
-  const half = Array.from({ length: DOOR + BEHIND + 1 }, (_, i) => (i <= DOOR ? split * i / DOOR : mix(split, PI, (i - DOOR) / BEHIND)));
+export function ring(height, split, { shellAt } = CROSS, [door, behind] = COLUMNS) {
+  const half = Array.from({ length: door + behind + 1 }, (_, i) => (i <= door ? split * i / door : mix(split, PI, (i - door) / behind)));
   return [...half, ...half.slice(1, -1).reverse().map((d) => TAU - d)].map((d) => shellAt(d, height(d)));
 }
 const corner = (z, l) => { let d = 1; for (let k = 0; k < 30; k++) d = turn(z, l(d)); return d; }; // where a line passes a depth
 const LOWER = corner(0.078, LIP), UPPER = corner(0.058, BROW), side = (t) => { const y = mix(LIP(LOWER), BROW(UPPER), t); return turn(REAR(y), y); };
 
 function shell(g) {
+  const [DOOR, BEHIND, TALL] = g.fine > 1 ? [14, 24, 10] : [...COLUMNS, 7], round = (height, split) => ring(height, split, CROSS, [DOOR, BEHIND]);
   // bands from line to line: a fold stays sharp where two of them meet
-  const band = (a, b, n, sa, sb, look) => skin(g, Array.from({ length: n + 1 }, (_, i) => ring((d) => mix(a(d), b(d), i / n), mix(sa, sb, i / n))), look), all = (m) => () => m;
+  const band = (a, b, n, sa, sb, look) => { const m = g.fine > 1 ? n * 2 : n; skin(g, Array.from({ length: m + 1 }, (_, i) => round((d) => mix(a(d), b(d), i / m), mix(sa, sb, i / m))), look); }, all = (m) => () => m;
   band(RIM, LOW, 3, LOWER, LOWER, all(DARK));
   band(LOW, BELT, 4, LOWER, LOWER, all(SHELL));
   band(BELT, LIP, 2, LOWER, LOWER, all(SHELL));
   const rows = Array.from({ length: TALL + 1 }, (_, i) => i / TALL), n = 2 * (DOOR + BEHIND);
-  skin(g, rows.map((t) => ring((d) => mix(LIP(d), BROW(d), t), side(t))), (i, j) => (j < DOOR || j >= n - DOOR ? null : SHELL));
+  skin(g, rows.map((t) => round((d) => mix(LIP(d), BROW(d), t), side(t))), (i, j) => (j < DOOR || j >= n - DOOR ? null : SHELL));
   band(BROW, EDGE, 2, UPPER, UPPER, all(DARK));
   band(EDGE, CROWN, 4, UPPER, UPPER, all(SHELL));
   band(CROWN, () => 0.148, 8, UPPER, UPPER, all(SHELL));
   // inside: the lower opening
-  const rim = ring(RIM, LOWER);
+  const rim = round(RIM, LOWER);
   hole(g, [rim, rim.map(([x, y, z]) => [x * 0.93, y + 0.003, z * 0.94]), rim.map(([x, , z]) => { const d = atan2(x, z); return [0.086 * sin(d), NECK(d), 0.088 * cos(d) - 0.004]; })], [0, -1, 0]);
-  g.casts(false).set(PADDING).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.088 * sin(d), NECK(d), 0.09 * cos(d) - 0.004]; }), 0.012, { n: 1, seg: 6, caps: false });
+  g.casts(false).set(PADDING).tube(Array.from({ length: 25 }, (_, i) => { const d = i / 24 * TAU; return [0.088 * sin(d), NECK(d), 0.09 * cos(d) - 0.004]; }), 0.012, { n: 1, seg: g.fine > 1 ? 14 : 6, caps: false });
   // and the way in to the face
   const loop = [];
   for (let i = -DOOR; i < DOOR; i++) { const d = LOWER * i / DOOR; loop.push([d, LIP(d)]); }
@@ -109,7 +110,7 @@ function shell(g) {
   const edge = loop.map(onShell), low = (y) => sstep(-0.01, -0.045, y);
   const lip = edge.map(([p, q]) => add(p, mul(q, 0.003))), wall = edge.map(([p, q]) => add(p, add(mul(q, -0.012 - 0.012 * low(p[1])), [0, 0.001 * low(p[1]), -0.003])));
   hole(g, [lip, wall, wall.map(([x, y, z]) => [x * 0.93, y - 0.035 * low(y), z * 0.9 - 0.004]), wall.map(([x, y, z]) => [x * 0.6, y * 0.7 - 0.02 * low(y), z * 0.4]), wall.map(() => [0, 0, 0])], [0, 0, 1]);
-  g.set(RUBBER).tube([...lip, lip[0]], 0.0035, { n: 1, seg: 5, caps: false });
+  g.set(RUBBER).tube([...lip, lip[0]], 0.0035, { n: 1, seg: g.fine > 1 ? 10 : 5, caps: false });
 }
 
 /** The inside of an opening, from its edge inwards; the edge itself is rubber. way: where one looks in from. */
@@ -144,14 +145,15 @@ function peak(g) {
       [stand(-0.012, 0.0955, 0.005), [0.109, 0.096, 0.05], [0.104, 0.113, 0.105], [0.092, 0.1295, 0.165], [0.074, 0.1495, 0.23]],
       [stand(0.011, 0.0625, 0.005), stand(0.05, 0.0555, 0.006), [0.11, 0.084, 0.095], [0.096, 0.112, 0.155], [0.077, 0.146, 0.226]],
     ].map((l) => l.map(([x, y, z]) => [s * x, y, z]));
-    sheet(g, middle, ridge, 0, 1, 10, PEAK, DARK);
-    sheet(g, ridge, valley, 0, 1, 10, PEAK, DARK);
-    sheet(g, valley, upper, 0, 0.3, 3, PEAK, DARK); // between these two the air goes through
-    sheet(g, valley, upper, 0.66, 1, 4, PEAK, DARK);
-    sheet(g, upper, fold, 0, 1, 10, PEAK, DARK);
-    sheet(g, fold, lower, 0, 1, 10, FIELD, DARK);
+    const far = g.fine > 1 ? 28 : 10;
+    if (g.fine > 1) sheet(g, middle, valley, 0, 1, far, PEAK, DARK, [ridge]); // its edges are round
+    else { sheet(g, middle, ridge, 0, 1, 10, PEAK, DARK); sheet(g, ridge, valley, 0, 1, 10, PEAK, DARK); }
+    sheet(g, valley, upper, 0, 0.3, far * 0.3 | 0, PEAK, DARK); // between these two the air goes through
+    sheet(g, valley, upper, 0.66, 1, far * 0.4 | 0, PEAK, DARK);
+    sheet(g, upper, fold, 0, 1, far, PEAK, DARK);
+    sheet(g, fold, lower, 0, 1, far, FIELD, DARK);
     const [p, n] = onShell(seen(s, 0.0435, 0.071));
-    g.set(SCREW).in(mm(Tr(...add(p, mul(n, 0.009))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0115, -0.006], [0.0115, 0.003], [0.009, 0.005], [0.004, 0.005], [0.003, 0.003], [0, 0.003]], 14)); // its screw
+    g.set(SCREW).in(mm(Tr(...add(p, mul(n, 0.009))), Ry(atan2(n[0], n[2]))), () => g.lathe([[0.0115, -0.006], [0.0115, 0.003], [0.009, 0.005], [0.004, 0.005], [0.003, 0.003], [0, 0.003]], g.fine > 1 ? 36 : 14)); // its screw
   }
 }
 
@@ -163,12 +165,20 @@ export function tools(g, fine, { onShell }) {
     g.shade(0.12).set(HOLLOW); panel(g, on, rows, nu, nv, up, { rim: false }); g.shade(1);
     if (!fine) return;
     const side = (k) => Array.from({ length: nv + 1 }, (_, i) => curve(rows.map((r) => r.at(k)), i / nv)), rim = [...side(0), ...side(-1).reverse()].map(on).map(([p, n]) => add(p, mul(n, up))); // through the corners of the black
-    g.set(DARK).tube([...rim, rim[0]], 0.0016, { n: 1, seg: 5, caps: false });
+    g.set(DARK).tube([...rim, rim[0]], 0.0016, { n: 1, seg: fine > 1 ? 9 : 5, caps: false });
   };
   return { lay, vent };
 }
 /** The neck: on the head's own bone, so that it stays in the helmet, and round at the lower end, so that it stays in the collar however the head nods. */
-export const neck = (g, fine) => g.set(shapeOf('top') === 'suit' ? RUBBER : mat('skin', 'skin')).tube([[0, -0.18, -0.05], [0, -0.165, -0.047], [0, -0.12, -0.038], [0, -0.03, -0.012]], [0.02, 0.045, 0.061, 0.058], fine ? { n: 3, seg: 16 } : { n: 1, seg: 10 });
+export const neck = (g, fine) => {
+  const bare = shapeOf('top') !== 'suit';
+  if (fine > 1 && bare) { // two cords at the back with a hollow between them, and short hair that ends in a soft line
+    g.tint((c, x, y, z) => { const t = sstep(-0.085, -0.05, y + 0.006 * sin(x * 260) + 0.004 * sin(x * 610 + 1)) * sstep(0.02, -0.01, z) * 0.85; return (c >> 16) * (1 - t) + 20 * t << 16 | (c >> 8 & 255) * (1 - t) + 26 * t << 8 | (c & 255) * (1 - t) + 34 * t; });
+    loft(g, 'y', dense([[-0.18, 0.02, 0.02, -0.05], [-0.165, 0.05, 0.045, -0.047], [-0.12, 0.061, 0.06, -0.038], [-0.07, 0.0585, 0.0585, -0.024], [-0.03, 0.058, 0.058, -0.012]], 2), 48, mat('skin', 'skin'), { lift: (y, a) => 0.005 * (near(a, BACK - 0.42, 0.26) + near(a, BACK + 0.42, 0.26)) - 0.002 * near(a, BACK, 0.2) });
+    return g.tint();
+  }
+  return g.set(bare ? mat('skin', 'skin') : RUBBER).tube([[0, -0.18, -0.05], [0, -0.165, -0.047], [0, -0.12, -0.038], [0, -0.03, -0.012]], [0.02, 0.045, 0.061, 0.058], fine ? { n: 3, seg: fine > 1 ? 40 : 16 } : { n: 1, seg: 10 });
+};
 
 export function addCross(g, fine) {
   const { lay, vent } = tools(g, fine, CROSS);
@@ -211,11 +221,11 @@ export function addCross(g, fine) {
 export function goggles(g, lay, fine, { onShell, seen, turn } = CROSS) {
   const FRAME = mat('paint', 'goggles'), Y = 0.004, R = 0.0945, bow = (a, y, r) => [r * sin(a), y, 0.1435 - R + r * cos(a) - (y - Y) * 0.2];
   // outline of the lens as [angle, height], and the same grown by k
-  const corners = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]], F = fine ? 3 : 1, half = Array.from({ length: 11 * F + 1 }, (_, i) => curve(corners, i / 11 / F));
+  const corners = [[0, 0.041], [0.45, 0.0405], [0.85, 0.036], [1.07, 0.024], [1.12, 0.004], [1.06, -0.02], [0.85, -0.037], [0.55, -0.044], [0.34, -0.04], [0.2, -0.026], [0.09, -0.0165], [0, -0.0145]], F = fine > 1 ? 7 : fine ? 3 : 1, half = Array.from({ length: 11 * F + 1 }, (_, i) => curve(corners, i / 11 / F));
   const out = [...half, ...half.slice(1, -1).reverse().map(([a, y]) => [-a, y])], n = out.length, grown = (k, r) => out.map(([a, y], i) => { const [b, c] = out[(i + n - 1) % n], [d, e] = out[(i + 1) % n], t = norm([(d - b) * R, e - c, 0]); return bow(a - t[1] * k / R, Y + y + t[0] * k, r); });
   const rings = (m, list) => skin(g, list.slice(1).flatMap((r, i) => [list[i], r]), (i) => (i % 2 ? null : m[i / 2])); // each ring twice: crisp edges, and all of it decides which side is out
   const top = half.slice(0, 4 * F + 1), low = half.slice(4 * F), at = (l, a) => { let i = 0; while (i < l.length - 2 && (l[i + 1][0] - a) * (l[l.length - 1][0] - l[0][0]) < 0) i++; const t = (a - l[i][0]) / (l[i + 1][0] - l[i][0] || 1); return mix(l[i][1], l[i + 1][1], min(max(t, 0), 1)); };
-  g.set(LENS).surf(...(fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
+  g.set(LENS).surf(...(fine > 1 ? [80, 30] : fine ? [36, 14] : [20, 8]), (u, v) => { // bulges both ways, so that sky, horizon and ground all lie in it
     const a = mix(-1.115, 1.115, u), y0 = at(low, abs(a)), y1 = at(top, abs(a));
     return bow(a, Y + mix(y0, y1, v), R + 0.36 * (y1 - y0) * v * (1 - v) * (1 - (a / 1.115) ** 4));
   });
@@ -224,7 +234,7 @@ export function goggles(g, lay, fine, { onShell, seen, turn } = CROSS) {
   const small = fit(LIVERY.name, 'MOTARD');
   for (const s of [-1, 1]) {
     const arm = [bow(s * 1.12, Y, R - 0.004), add(onShell(seen(s, 0.062, 0))[0], [s * 0.004, 0, 0]), add(onShell(seen(s, 0.045, 0))[0], [s * 0.005, 0, 0]), add(onShell(seen(s, 0.026, 0.001))[0], [s * 0.004, 0, 0])];
-    g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: 3, up: [0, 1, 0] });
+    g.set(DARK).sweep(arm, (t) => { const h = mix(0.03, 0.0235, t); return [[-0.004, -h], [0.003, -h], [0.0045, -h * 0.7], [0.0045, h * 0.7], [0.003, h], [-0.004, h]]; }, { n: fine > 1 ? 10 : 3, up: [0, 1, 0] });
     g.set(mat('satin', 'strapName')); letters(g, LIVERY.name, 0.022 * small, 0.0045 * small, (u, v) => { const [p, q] = onShell([seen(s, -0.058, 0.012)[0] + u / 0.135, 0.004 + v + s * u * 0.13]); return [add(p, mul(q, 0.0052)), q]; });
   }
   const from = turn(0.032, 0), web = (a, b) => Array.from({ length: 17 }, (_, i) => { const d = mix(from, TAU - from, i / 16), y = mix(0, 0.034, sstep(0.4, -1, cos(d))); return [[d, y + a], [d, y + b]]; });

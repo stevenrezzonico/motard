@@ -2,22 +2,23 @@
 import { Ry, Sc, Tr, blend, clamp, mix, mm, norm, triangulate } from './builder.js';
 import { mat } from './look.js';
 import { rng } from './noise.js';
+import { EDGE } from './photo/stone-look.js';
 import { BARRIER, BARRIERS, STACKS, TIRE } from './world.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sign, sin } = Math;
 const RED = 0xb23c32, WHITE = 0xf0eee6, ORANGE = 0xdc7a45, DIRT = 0x625d52, SOOT = 0x45423c, MOSS = 0x6b7840, RUST = 0x86502f, STEEL = 0x9a9d9c, HOLLOW = 0x100f0e, STRAP = 0x6e6854;
 
-/** Triangles whose corners have a colour each: places, normals and colours in step. Which way round they go does not matter: the builder turns them to their normals. */
-export function facets(g, surface, ps, ns, cs, is) {
+/** Triangles whose corners have a colour each: places, normals and colours in step, and UVs, if photo/stone-look.js is told any. Which way round they go does not matter: the builder turns them to their normals. */
+export function facets(g, surface, ps, ns, cs, is, ts) {
   while (NO_UV.length < ps.length) NO_UV.push([0, 0]);
-  g.set(mat(surface)).emit(ps, ns, NO_UV, is, null, cs);
+  g.set(mat(surface)).emit(ps, ns, ts || NO_UV, is, null, cs, !!ts);
 }
 const nets = {}, NO_UV = [];
-/** A net of nu by nv cells made of them; at(i, j) gives [place, normal, colour] of a corner. */
+/** A net of nu by nv cells made of them; at(i, j) gives [place, normal, colour, UV or nothing] of a corner. */
 export function net(g, surface, nu, nv, at) {
-  const ps = [], ns = [], cs = [], w = nv + 1, is = nets[nu * 99 + nv] ??= Array.from({ length: nu * nv }, (_, k) => { const a = k + (k / nv | 0); return [a, a + 1, a + w + 1, a, a + w + 1, a + w]; }).flat();
-  for (let i = 0; i <= nu; i++) for (let j = 0; j < w; j++) { const [p, n, c] = at(i, j); ps.push(p); ns.push(n); cs.push(c); }
-  facets(g, surface, ps, ns, cs, is);
+  const ps = [], ns = [], cs = [], ts = [], w = nv + 1, is = nets[nu * 99 + nv] ??= Array.from({ length: nu * nv }, (_, k) => { const a = k + (k / nv | 0); return [a, a + 1, a + w + 1, a, a + w + 1, a + w]; }).flat();
+  for (let i = 0; i <= nu; i++) for (let j = 0; j < w; j++) { const [p, n, c, t] = at(i, j); ps.push(p); ns.push(n); cs.push(c); if (t) ts.push(t); }
+  facets(g, surface, ps, ns, cs, is, ts.length ? ts : undefined);
 }
 /** One flat piece, its outline in order and bent inwards nowhere. */
 const plate = (g, surface, ps, n, color) => facets(g, surface, ps, ps.map(() => n), ps.map(() => color), ps.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
@@ -43,18 +44,20 @@ const EYES = [-0.95, 0.95], SLOTS = [[-0.72, -0.45], [0.45, 0.72]]; // where it 
 
 /**
  * One Jersey barrier along z. sides: which are built, 1 and -1; the other one only throws a shadow. bare: the colour of its concrete; paint: that of its upper part, if any.
- * moss: 0 to 1. fine: with everything one sees from close by. marks: how many scrapes and bare spots each side has.
+ * moss: 0 to 1. told: stone-look.js wears it. fine: with everything one sees from close by. marks: how many scrapes and bare spots each side has.
  */
-function jersey(g, rand, { sides, bare, paint, moss, fine, marks }) {
+function jersey(g, rand, { sides, bare, paint, moss, fine, marks, told }) {
   const cuts = fine ? [...EYES.flatMap((z) => [z - 0.05, z, z + 0.05]), ...SLOTS.flat(), mix(-0.4, 0.4, rand())] : [mix(-1.2, -0.3, rand()), mix(0.3, 1.2, rand())];
-  const posts = [-END, 0.02 - END, ...cuts.sort((a, b) => a - b), END - 0.02, END], last = posts.length - 1, outer = (i) => (i === 0 ? -1 : i === last ? 1 : 0);
+  const posts = [-END, 0.02 - END, ...(told ? [...cuts, EDGE - END, END - EDGE] : cuts).sort((a, b) => a - b), END - 0.02, END], last = posts.length - 1, outer = (i) => (i === 0 ? -1 : i === last ? 1 : 0);
   const wet = posts.map((_, i) => (i < 2 || i > last - 2 ? 0.7 : 0.9) * rand()), damp = posts.map(() => rand()), rust = posts.map((z) => (fine && EYES.includes(z) ? 0.35 + 0.6 * rand() : 0));
   const color = (base, i, y) => {
-    let c = blend(base, SOOT, wet[i] * 0.5 * (y / TOP) ** 2);
-    c = blend(c, RUST, rust[i] * (y / TOP) ** 3);
+    let c = blend(base, SOOT, told ? 0 : wet[i] * 0.5 * (y / TOP) ** 2);
+    c = blend(c, RUST, (told ? 0.4 : 1) * rust[i] * (y / TOP) ** 3);
+    if (told) return c;
     c = blend(c, DIRT, (1 - y / 0.34) * (0.55 + 0.35 * damp[i]));
     return blend(c, MOSS, moss * (damp[i] * 1.7 - 0.3) * (1 - y / 0.7));
   };
+  const tell = ([, y, z], top = y) => (told ? [0.48 * max(0, 1 - (END - abs(z)) / EDGE), top] : undefined);
   const rim = {}, worn = blend(bare, 0xffffff, 0.25);
   for (const s of sides) {
     const broken = [-1, 1].map(() => (rand() < (fine ? 0.5 : 0.35) ? 0.03 + 0.09 * rand() : 0.012)), blunt = posts.map(() => (fine ? 0.01 + 0.035 * rand() ** 3 : 0)); // corners and edges knocked off
@@ -63,17 +66,17 @@ function jersey(g, rand, { sides, bare, paint, moss, fine, marks }) {
       return [s * (x + cut * 0.145 - (e ? 0.02 : 0)), y - cut, k === 3 && next ? next * (END - max(0.02, broken[(next + 1) / 2] * 1.2)) : posts[i]];
     };
     const normal = (k, i) => norm([s * FACES[k][0], FACES[k][1], outer(i) * 0.8]);
-    const corner = (k, i, t, base) => { const a = place(k, i), b = place(k + 1, i), p = a.map((v, q) => mix(v, b[q], t)); return [p, normal(k, i), color(base, i, p[1])]; };
+    const corner = (k, i, t, base) => { const a = place(k, i), b = place(k + 1, i), p = a.map((v, q) => mix(v, b[q], t)); return [p, normal(k, i), color(base, i, p[1]), tell(p)]; };
     if (fine) for (const [from, to] of [[0, posts.indexOf(SLOTS[0][0])], [posts.indexOf(SLOTS[0][1]), posts.indexOf(SLOTS[1][0])], [posts.indexOf(SLOTS[1][1]), last]]) net(g, 'barrier', to - from, 1, (i, j) => corner(0, from + i, j, bare));
     else net(g, 'barrier', last, 1, (i, j) => corner(0, i, j, bare));
     net(g, 'barrier', last, 1, (i, j) => corner(1, i, j, bare));
     if (paint) { // the paint ends in a ragged line above the slope
-      const ragged = posts.map(() => 0.03 + 0.16 * rand() ** 2);
-      net(g, 'barrier', last, 1, (i, j) => corner(2, i, j * ragged[i], bare));
-      net(g, 'barrier', last, 1, (i, j) => corner(2, i, j ? 1 : ragged[i], outer(i) ? bare : blend(paint, bare, 0.45 * damp[(i * 3 + j) % posts.length] ** 2)));
+      const ragged = posts.map(() => (told ? 0 : 0.03 + 0.16 * rand() ** 2));
+      if (!told) net(g, 'barrier', last, 1, (i, j) => corner(2, i, j * ragged[i], bare));
+      net(g, 'barrier', last, 1, (i, j) => corner(2, i, j ? 1 : ragged[i], outer(i) ? bare : blend(paint, bare, (told ? 0.1 : 0.45) * damp[(i * 3 + j) % posts.length] ** 2)));
     } else net(g, 'barrier', last, 1, (i, j) => corner(2, i, j, bare));
     rim[s] = posts.map((_, i) => { const p = place(3, i); return outer(i) || !fine ? p : [s * (0.09 - blunt[i] * 1.2), TOP, p[2]]; });
-    if (fine) net(g, 'barrier', last, 1, (i, j) => [j ? rim[s][i] : place(3, i), norm([s, j ? 1.6 : 0.7, 0]), blend(worn, RUST, rust[i])]);
+    if (fine) net(g, 'barrier', last, 1, (i, j) => [j ? rim[s][i] : place(3, i), norm([s, j ? 1.6 : 0.7, 0]), told ? bare : blend(worn, RUST, rust[i]), told && [0.3, TOP]]);
     if (fine) for (const [a, b] of SLOTS) { // the hollow under the block, dark a hand's breadth in
       const x = s * SIDE[0][0], q = s * 0.1;
       g.casts(false).shade(0.25);
@@ -83,25 +86,25 @@ function jersey(g, rand, { sides, bare, paint, moss, fine, marks }) {
     }
     g.casts(false);
     const on = (k, t, z) => { const [ax, ay] = SIDE[k], [bx, by] = SIDE[k + 1], [nx, ny] = FACES[k]; return [s * (mix(ax, bx, t) + nx * 0.0015), mix(ay, by, t) + ny * 0.0015, z]; }; // just above face k
-    for (let i = 0; i < marks; i++) { // where tyres, pegs and pipes rubbed along the slope: dark along the middle, nothing at the rim
+    for (let i = 0; i < marks && !told; i++) { // where tyres, pegs and pipes rubbed along the slope: dark along the middle, nothing at the rim
       const long = mix(0.25, 1.5, rand() ** 2), from = mix(-END + 0.05, END - 0.05 - long, rand()), at = mix(0.2, 0.85, rand()), rise = (rand() - 0.5) * 0.25, thick = mix(0.03, 0.12, rand()), dark = blend(SOOT, 0x1c1b1b, rand()), strong = 0.4 + 0.6 * rand();
       net(g, 'barrier', 3, 2, (u, v) => {
         const p = on(1, clamp(at + rise * u / 3 + [0, 1, 0.7, 0][u] * thick * (v - 1), 0.02, 0.98), from + [0, 0.3, 0.75, 1][u] * long), under = color(bare, 3, p[1]);
         return [p, [s * FACES[1][0], FACES[1][1], 0], v === 1 && u % 3 ? blend(under, dark, strong) : under];
       });
     }
-    if (paint) for (let i = 0; i < marks * 2; i++) { // where the paint flaked off, mostly low down and along the top
+    if (paint && !told) for (let i = 0; i < marks * 2; i++) { // where the paint flaked off, mostly low down and along the top
       const n = 6 + (rand() * 3 | 0), t = i % 3 ? mix(0.12, 0.35, rand()) : mix(0.75, 0.95, rand()), z = mix(-END + 0.1, END - 0.1, rand()), size = mix(0.008, 0.045, rand() ** 2);
       plate(g, 'barrier', Array.from({ length: n }, (_, q) => { const a = q / n * 2 * PI, r = size * mix(0.35, 1.2, rand()); return on(2, clamp(t + r * sin(a) / 0.55, 0, 0.97), z + r * cos(a) * 1.8); }), [s * FACES[2][0], FACES[2][1], 0], color(bare, 3, mix(0.27, TOP, t)));
     }
     g.casts(true);
   }
   const far = (i) => (sides.length > 1 ? rim[-sides[0]][i] : [-rim[sides[0]][i][0], TOP, posts[i]]);
-  net(g, 'barrier', last, 1, (i, j) => [j ? far(i) : rim[sides[0]][i], norm([0, 1, outer(i) * 0.5]), blend(blend(paint && fine ? blend(paint, worn, 0.5) : bare, DIRT, 0.25 + 0.4 * damp[i]), RUST, rust[i])]);
+  net(g, 'barrier', last, 1, (i, j) => [j ? far(i) : rim[sides[0]][i], norm([0, 1, outer(i) * 0.5]), told ? paint ?? bare : blend(blend(paint && fine ? blend(paint, worn, 0.5) : bare, DIRT, 0.25 + 0.4 * damp[i]), RUST, rust[i]), told && [0.1, TOP - 0.04]]);
   for (const e of [-1, 1]) {
     const i = e < 0 ? 0 : last, half = (s) => [...SIDE.slice(0, 3).map(([x, y]) => [s * (x - 0.02), y]), (sides.includes(s) ? rim[s][i] : far(i)).slice(0, 2)], outline = fine ? [...half(1), ...half(-1).reverse()] : [...half(sides[0]), [0, TOP], [0, 0]];
     const key = [[-0.045, 0.16], [0.045, 0.16], [0.035, 0.7], [-0.035, 0.7]], { v, t } = triangulate(outline, fine ? [[...key].reverse()] : []);
-    facets(g, 'barrier', v.map(([x, y]) => [x, y, e * END]), v.map(() => [0, 0, e]), v.map((p) => blend(bare, DIRT, 0.15 + (1 - p[1] / 0.4) * 0.6)), t);
+    facets(g, 'barrier', v.map(([x, y]) => [x, y, e * END]), v.map(() => [0, 0, e]), v.map((p) => blend(bare, DIRT, told ? 0 : 0.15 + (1 - p[1] / 0.4) * 0.6)), t, told && v.map(([, y]) => [0.1, y]));
     g.casts(false);
     if (fine) { // a groove, with the steel that hooks into the next block standing in one of them
       g.shade(0.3); key.forEach(([x, y], q) => { const [u, w] = key[(q + 1) % 4]; plate(g, 'concrete', [[x, y, e * END], [u, w, e * END], [u, w, e * (END - 0.05)], [x, y, e * (END - 0.05)]], norm([y - w, u - x, 0]), DIRT); });
@@ -128,7 +131,7 @@ const footing = (x, y) => 0.55 + y * 1.6; // the ground takes away half of the s
 function addBlocks(g, rand, level) {
   const faded = (c) => blend(blend(c, 0xd5cec2, 0.04 + 0.26 * rand()), DIRT, 0.2 * rand());
   const some = (n, paint, moss, fine = false) => Array.from({ length: n }, (_, k) => record((t) => jersey(t.shade(footing), rand, { // from light to dark
-    sides: fine ? [1, -1] : [1], bare: blend(blend(0xe2e0d9, 0x86837c, (k + rand()) / n), 0xada594, rand() * 0.4), paint: paint && faded(paint), moss: moss * (0.5 + 0.5 * rand()), fine, marks: fine ? 3 * level : paint ? 2 * level : 0 })));
+    sides: fine ? [1, -1] : [1], bare: level > 1 ? blend(0xc2c1bd, 0x86847f, (k + rand()) / n) : blend(blend(0xe2e0d9, 0x86837c, (k + rand()) / n), 0xada594, rand() * 0.4), paint: paint && faded(paint), moss: moss * (0.5 + 0.5 * rand()), fine, told: level > 1, marks: fine ? 3 * level : paint ? 2 * level : 0 })));
   const mossy = some(10, null, 1), clean = some(10, null, 0.2), red = some(4, RED, 0.1), white = some(4, WHITE, 0.1);
   const near = { red: some(3, RED, 0.1, true), white: some(3, WHITE, 0.1, true), orange: some(2, ORANGE, 0.1, true), plain: some(2, null, 0.2, true) };
   let left = 0, lot = 0; // the edge was put up from blocks of several lots, some rows of one and some of another

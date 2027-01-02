@@ -1,14 +1,18 @@
 // The sun's shadows: a stack of maps, each a box in sunlight. The last two share the whole world that never moves and are drawn once;
-// the others go with the bike and are drawn for every picture, a small sharp one inside a wide one.
+// the others go with the bike and are drawn for every picture, a small sharp one inside a wide one. `photo` has more of both kinds, see TIGHT, and reads them for the picture in photo/sun.js; sunlight() is then only for what has no place in that pass.
 import { BLOCK, UNIT } from './gl.js';
 import { SUN } from './look.js';
 import { Vector3 } from './math.js';
 
 const WORLD = 340, ASIDE = 150, BOXES = { 3: [30, WORLD, WORLD], 4: [14, 70, WORLD, WORLD] }; // metres a side, per number of cascades; the halves of the world lie 150 m to either side of its middle
+/** `photo`: the cascade that fits tightly round the bike and its rider, the last. */
+export const BIKE = 8;
+const TILE = 212, STEP = 207, NEXT = 2; // `photo` cuts the world into 3 x 2 smaller boxes that overlap a little, cascades 2 to 7
+const TIGHT = [BOXES[4][0], BOXES[4][1], ...Array(BIKE - NEXT).fill(TILE), 3.2];
 const BACK = 320, RANGE = 640; // the sun's camera stands 320 m from the middle of its boxes
 const right = new Vector3(0, 1, 0).cross(SUN).normalize(), up = new Vector3().crossVectors(SUN, right);
 /** n points spread over a disc of radius 1, as GLSL: x, y, distance from the middle. power: 0.5 spreads them evenly, more draws them to the middle. */
-const disc = (n, power) => `vec3[](${Array.from({ length: n }, (_, k) => { const r = ((k + 0.5) / n) ** power, a = k * 2.39996 + 0.5; return `vec3(${[r * Math.cos(a), r * Math.sin(a), r].map((v) => v.toFixed(4))})`; })})`;
+export const disc = (n, power) => `vec3[](${Array.from({ length: n }, (_, k) => { const r = ((k + 0.5) / n) ** power, a = k * 2.39996 + 0.5; return `vec3(${[r * Math.cos(a), r * Math.sin(a), r].map((v) => v.toFixed(4))})`; })})`;
 
 /** Real sunlight: search for what is in the way, then blur by how far away it is. sure: only 0 or 1 count, where nothing else is around; all between is .5. */
 const SOFT = (soft, search, sure, texels = (k) => (k * Math.sqrt(soft)).toFixed(1)) => ` // texels: how wide a disc the samples fill without gaps
@@ -72,14 +76,14 @@ float sunlight(vec3 world, vec3 normal) {
 }`;
 
 /** The cheapest that shows no steps: one cascade and four filtered samples on a turned square. */
-const FOUR = (cascades) => `
+const FOUR = (cascades, photo) => `
 float sunlight(vec3 world, vec3 normal) {
   int i = edgeOf(world, 0) < .48 ? 0 : ${cascades > 3 ? 'edgeOf(world, 1) < .48 ? 1 : ' : ''}stillAt(world);
   float texel;
   vec2 lean = leanOf(normal);
   vec3 p = readAt(world, i, lean, texel);
   float open = (tapAlong(p, i, lean, texel, vec2(.46, 1.38)) + tapAlong(p, i, lean, texel, vec2(1.38, -.46)) + tapAlong(p, i, lean, texel, vec2(-.46, -1.38)) + tapAlong(p, i, lean, texel, vec2(-1.38, .46))) * .25;
-  return i > ${cascades - 3} ? mix(open, 1., smoothstep(.45, .49, edgeOf(world, i))) : open; // beyond the map its last texels would reach on to the hills
+  return i > ${cascades - 3} ? mix(open, 1., ${photo ? 'rimOf(world)' : 'smoothstep(.45, .49, edgeOf(world, i))'}) : open; // beyond the map its last texels would reach on to the hills
 }`;
 
 /**
@@ -88,10 +92,10 @@ float sunlight(vec3 world, vec3 normal) {
  * float shadowTap(vec3 place, int cascade, vec2 texels): one filtered look into the map at a place from sunPlace, moved by some texels: 0 behind something, 1 free.
  * soft: samples, see quality.js; sure: for a pass that only wants to know where it is all sun or all shade: sunlight() is something between everywhere else.
  */
-export const SHADOW_GLSL = ({ cascades, shadow, soft, sure }) => `
+export const SHADOW_GLSL = ({ cascades, shadow, soft, sure, photo }) => `
 layout(std140) uniform Shadows {
   vec4 uSunRight, uSunUp; // axes of the sun's camera
-  vec4 uBox[4];           // per cascade: offset of x, y and depth; 1 / its size
+  vec4 uBox[${photo ? TIGHT.length : 4}];           // per cascade: offset of x, y and depth; 1 / its size
 };
 uniform highp sampler2DArrayShadow uShadow;
 uniform highp sampler2DArray uShadowRaw;
@@ -105,23 +109,27 @@ vec3 readAt(vec3 world, int i, vec2 lean, out float texel) {
   texel = TEXEL / uBox[i].w;
   vec3 p = sunPlace(world, i);
   float off = abs(lean.x) + abs(lean.y) + .3;
-  p.z -= (i == 0 ? min(off, 3.) : off) * texel * ${(1 / RANGE).toFixed(8)};
+  p.z -= (i == 0${photo ? ` || i == ${BIKE}` : ''} ? min(off, 3.) : off) * texel * ${(1 / RANGE).toFixed(8)};
   return p;
 }
 /** shadowTap for a neighbour in the same sloping surface. */
 float tapAlong(vec3 p, int i, vec2 lean, float texel, vec2 texels) { return shadowTap(p + vec3(0, 0, dot(texels, lean) * texel * ${(1 / RANGE).toFixed(8)}), i, texels); }
-/** Which of the two still cascades holds a place: the odd one lies towards uSunRight. */
-int stillAt(vec3 world) { return dot(world, uSunRight.xyz) > 0. ? ${cascades > 3 ? 3 : 1} : 2; }
+${photo ? `/** Which of the still cascades holds a place. */
+int stillAt(vec3 world) { return ${NEXT + 1} + int(clamp(floor(dot(world, uSunRight.xyz) * ${(1 / STEP).toFixed(8)} + .5), -1., 1.)) + (dot(world, uSunUp.xyz) > 0. ? 3 : 0); }
+/** 0 where the still cascades hold a place, 1 beyond them all. */
+float rimOf(vec3 world) { return smoothstep(.96, .99, max(abs(dot(world, uSunRight.xyz)) / ${STEP + TILE / 2}., abs(dot(world, uSunUp.xyz)) / ${(STEP + TILE) / 2})); }` : `/** Which of the two still cascades holds a place: the odd one lies towards uSunRight. */
+int stillAt(vec3 world) { return dot(world, uSunRight.xyz) > 0. ? ${cascades > 3 ? 3 : 1} : 2; }`}
 /** How far out in its box, 0 to 0.5 at the rim. */
 float edgeOf(vec3 world, int i) { vec2 from = abs(sunPlace(world, i).xy - .5); return max(from.x, from.y); }
 vec2 leanOf(vec3 normal) { return vec2(dot(normal, uSunRight.xyz), dot(normal, uSunUp.xyz)) / max(dot(normal, uSun.xyz), .12); }
-${soft > 4 ? (soft > 9 ? SOFT(soft, soft * 2 / 3 | 0, sure) : TENT) + BLEND : FOUR(cascades)}`;
+${soft > 4 && !photo ? (soft > 9 ? SOFT(soft, soft * 2 / 3 | 0, sure) : TENT) + BLEND : FOUR(cascades, photo)}`;
 
-export function createShadows(gl, { cascades, shadow }) {
+export function createShadows(gl, { cascades, shadow, photo }) {
+  const sizes = photo ? TIGHT : BOXES[cascades], layers = sizes.length;
   const map = gl.createTexture(), raw = gl.createSampler();
   gl.activeTexture(gl.TEXTURE0 + UNIT.uShadow);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, map);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, shadow, shadow, cascades);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, shadow, shadow, layers);
   for (const [name, value] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE], ['COMPARE_MODE', gl.COMPARE_REF_TO_TEXTURE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl[`TEXTURE_${name}`], value);
   gl.activeTexture(gl.TEXTURE0 + UNIT.uShadowRaw); // the same map, read as plain depth
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, map);
@@ -129,26 +137,29 @@ export function createShadows(gl, { cascades, shadow }) {
   for (const name of ['TEXTURE_WRAP_S', 'TEXTURE_WRAP_T']) gl.samplerParameteri(raw, gl[name], gl.CLAMP_TO_EDGE);
   gl.bindSampler(UNIT.uShadowRaw, raw);
 
-  const data = new Float32Array(24), block = gl.createBuffer(), middle = new Vector3(), box = new Float32Array(16);
+  const data = new Float32Array(photo ? 8 + layers * 4 : 24), block = gl.createBuffer(), middle = new Vector3(), box = new Float32Array(16);
   box[15] = 1;
   data.set([...right.toArray(), 0, ...up.toArray(), 0]);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, BLOCK.Shadows, block);
   gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW);
-  const boxes = BOXES[cascades].map((size, i) => {
+  const boxes = sizes.map((size, i) => {
     const buffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, map, 0, i);
-    return { size, buffer, still: size === WORLD };
+    return { size, buffer, still: size > 99 };
   });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   let first = true;
 
   return {
-    /** focus: what the camera looks after; ahead: the way it looks. programs: [solid, with holes], drawing with sunPlace(world, uCascade). casters(programs, box): draws all that throws a shadow into the box, a matrix as a camera has it, or without one only what never moves. */
+    /** focus: what the camera looks after; ahead: the way it looks. programs: [solid, with holes], drawing with sunPlace(world, uCascade). casters(programs, box, close): draws all that throws a shadow into the box, a matrix as a camera has it, or without one only what never moves; close: with all the small parts of the bike. */
     draw(focus, ahead, programs, casters) {
-      for (let i = 0; i < cascades; i++) {
+      for (let i = 0; i < layers; i++) {
         const { size, still } = boxes[i], texel = size / shadow, o = 8 + i * 4;
-        if (still) middle.copy(right).setLength(i % 2 ? ASIDE : -ASIDE); else middle.set(ahead.x, 0, ahead.z).setLength(size * (i ? 0.36 : 0.23)).add(focus);
+        if (still && photo) { const row = i < NEXT + 3 ? -0.5 : 0.5; middle.copy(up).multiplyScalar(row * STEP).addScaledVector(right, ((i - NEXT) % 3 - 1) * STEP); }
+        else if (still) middle.copy(right).setLength(i % 2 ? ASIDE : -ASIDE);
+        else if (i === BIKE) { middle.copy(focus); middle.y += 0.3; } // from the ground to the helmet
+        else middle.set(ahead.x, 0, ahead.z).setLength(size * (i ? 0.36 : 0.23)).add(focus);
         data[o] = 0.5 - Math.round(middle.dot(right) / texel) / shadow; // the boxes move in whole texels, so shadows do not crawl
         data[o + 1] = 0.5 - Math.round(middle.dot(up) / texel) / shadow;
         data[o + 2] = (middle.dot(SUN) + BACK) / RANGE;
@@ -159,7 +170,7 @@ export function createShadows(gl, { cascades, shadow }) {
       gl.viewport(0, 0, shadow, shadow);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(0.5, 4);
-      for (let i = 0; i < cascades; i++) {
+      for (let i = 0; i < layers; i++) {
         const { buffer, still } = boxes[i];
         if (still && !first) continue;
         gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
@@ -168,7 +179,7 @@ export function createShadows(gl, { cascades, shadow }) {
         if (still) { casters(programs); continue; }
         const o = 8 + i * 4;
         for (let row = 0; row < 2; row++) { for (let k = 0; k < 3; k++) box[row + k * 4] = data[row * 4 + k] * 2 * data[o + 3]; box[12 + row] = data[o + row] * 2 - 1; }
-        casters(programs, box);
+        casters(programs, box, i === BIKE);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       first = false;

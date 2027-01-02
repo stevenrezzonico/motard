@@ -1,20 +1,23 @@
 // The shaders of everything solid: the surface itself, and its two plainer cousins for the shadow map and the early pass.
 // Whatever stays the same over a triangle is worked out per vertex and passed on flat, because most of the screen is plain asphalt.
 import { SHADE_GLSL } from './ao.js';
-import { BONE } from './bones.js';
+import { BONE, FIRST_CONE, FIRST_LINK } from './bones.js';
 import { EARLY_GLSL } from './early.js';
 import { HAZE_GLSL } from './fog.js';
 import { BLOCKS } from './gl.js';
 import { HUB_FRONT, HUB_REAR } from './fit.js';
 import { GRADE_GLSL } from './grade.js';
 import { GROUND_GLSL } from './ground-look.js';
-import { DETAIL } from './look.js';
+import { DETAIL, SURFACE } from './look.js';
 import { MARK_FS, MARK_VS } from './marks.js';
 import { WHEEL_RADIUS } from './physics.js';
 import { HILLY } from './terrain.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
 import { WATER_GLSL } from './water.js';
+import { FINE_GLSL } from './photo/bake.js';
+import { surfaceFs } from './photo/surface.js';
+import { YARD } from './photo/yard-look.js';
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DShadow; precision mediump sampler2DArray;
@@ -52,7 +55,12 @@ vec3 blown(vec3 p, vec3 normal, vec2 loose, float t, out float slope) {
   return p + normal * (way * gust * .34 * sin(at));
 }`);
 
-const SURFACE_VS = (cut, fine, mark, mirrored) => `${HEAD}${ENV_GLSL}${PLACE}${mark ? '' : WIND(cut)}
+/** Of `photo` four shaders share what is solid and whole, by what the vertex shader knows: each leaves the corners of the others out of the picture. */
+const RIDE = `(aIds.y > 0u && (aIds.y < ${FIRST_CONE}u || aIds.y >= ${FIRST_LINK}u))`;
+const BUILT = `extra.w <= 0. && !${RIDE}`, OF_YARD = `(${YARD.map((name) => `s == ${SURFACE[name] * 3}`).join(' || ')})`;
+export const SHARES = { ride: RIDE, stone: `${BUILT} && !${OF_YARD}`, yard: `${BUILT} && ${OF_YARD}`, ground: 'extra.w > 0.' };
+
+const SURFACE_VS = (cut, fine, mark, mirrored, photo, share) => `${HEAD}${ENV_GLSL}${PLACE}${mark ? '' : WIND(cut)}
 layout(location = 1) in vec3 ${mark ? 'aOut;\nconst vec3 aNormal = vec3(0, 1, 0);\nout vec4 vMark;\nout vec2 vSpot' : 'aNormal'};
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aColor;
@@ -61,14 +69,14 @@ out vec3 vToEye;
 out vec2 vUv;
 centroid out mediump vec4 vColor; // a: how much of the sky it sees, by hand
 centroid out mediump vec4 vSky; // the light from all round; a: whether it can move
-${fine ? 'out vec3 vRest; flat out vec3 vAlongU, vAlongV;' : 'out vec2 vAt;'}
+${photo ? 'out vec3 vRest, vRestNormal; flat out vec3 vAlongU, vAlongV;\nflat out ivec2 vWho; // surface, bone' : fine ? 'out vec3 vRest; flat out vec3 vAlongU, vAlongV;' : 'out vec2 vAt;'}
 flat out vec3 vTangent, vBitangent;
 flat out vec4 vLook;
 flat out vec4 vMore;
 void main() {
   mat3x4 m = place();
   int s = int(aIds.x) * 3;
-  vec4 detail = uSurface[s], light = uSurface[s + 1], extra = uSurface[s + 2];
+  vec4 detail = uSurface[s], light = uSurface[s + 1], extra = uSurface[s + 2];${share ? `\n  if (!(${SHARES[share]})) { gl_Position = vec4(2, 2, 2, 1); return; }` : ''}
   vec3 world = vec4(aPos, 1.) * m, size = abs(aNormal);
 ${mirrored ? '  world.y = max(world.y, 0.); // flat on the ground, what lies in a hole does not hide what a puddle mirrors\n' : ''}${mark ? '' : cut ? '  world = blown(world, s, uEye.w);\n' : '  float slope = 0.;\n  if (extra.w < 0.) world = blown(world, aNormal, aUv, uEye.w, slope);\n'}  gl_Position = uViewProj * vec4(world, 1.);
   gl_Position.z -= extra.z * 4e-6 * gl_Position.w; // 1 cm nearer at 25 m, 16 cm at 100 m: depth itself gets coarser like that
@@ -90,7 +98,7 @@ ${mirrored ? '  world.y = max(world.y, 0.); // flat on the ground, what lies in 
   vSky = vec4(envDiffuse(vNormal) * uFog.w, float(min(aIds.y, 1u)));
   vLook = vec4(detail.xw, light.xy); // layer, tone, roughness, metal
   vMore = vec4(light.zw, extra.x, extra.w * (1. + extra.z)); // lacquer, fuzz, art, ground (2: a painted line)
-${mark ? MARK_VS : ''}}`;
+${photo ? '  vRestNormal = aNormal; vWho = ivec2(aIds.xy);\n' : ''}${mark ? MARK_VS : ''}}`;
 
 // The detail's roughness counts its bumps in. Those the normal still shows come off again; what the smaller mip levels have lost of them stays as roughness, so nothing sparkles or goes flat.
 const DETAIL_GLSL = `
@@ -141,8 +149,11 @@ float under(vec3 world) {
   return open;
 }`;
 
+/** `photo` has other pictures of leaves and wire, so there every shader that draws them reads those. */
+const SHARP = (layer) => `detailAt(vUv, ${layer}, dFdx(vUv), dFdy(vUv))`;
+
 const SURFACE_FS = (quality, cut, plain, mark, mirrored) => `${HEAD}uniform sampler2DArray uDetail;
-${ENV_GLSL}${SHADOW_GLSL(plain || cut ? { ...quality, soft: 4 } : quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${quality.ao && !plain ? SHADE_GLSL(quality) : ''}${mirrored ? '' : GROUND_GLSL({ ...quality, hdr: quality.hdr && !plain }, mark)}${plain ? '' : WATER_GLSL(quality)}
+${quality.photo && cut ? FINE_GLSL : ''}${ENV_GLSL}${SHADOW_GLSL(plain || cut ? { ...quality, soft: 4 } : quality)}${HAZE_GLSL}${quality.hdr ? '' : GRADE_GLSL}${quality.ao && !plain ? SHADE_GLSL(quality) : ''}${mirrored ? '' : GROUND_GLSL({ ...quality, hdr: quality.hdr && !plain }, mark)}${plain ? '' : WATER_GLSL(quality)}
 centroid in vec3 vNormal;
 in vec3 vToEye;
 in vec2 vUv;
@@ -166,7 +177,7 @@ float shine(float a, float nl, float nv, float nh) {
 
 void main() {
   float dist = 1. / gl_FragCoord.w;
-  vec4 detail = ${cut ? 'texture(uDetail, vec3(vUv, vLook.x))' : rich(quality, plain) ? 'scattered(vec2(dot(vRest, vAlongU), dot(vRest, vAlongV)), vLook.x, dist)' : 'opened(texture(uDetail, vec3(vAt, vLook.x)))'};
+  vec4 detail = ${cut ? (quality.photo ? SHARP('vLook.x') : 'texture(uDetail, vec3(vUv, vLook.x))') : rich(quality, plain) ? 'scattered(vec2(dot(vRest, vAlongU), dot(vRest, vAlongV)), vLook.x, dist)' : 'opened(texture(uDetail, vec3(vAt, vLook.x)))'};
   vec3 own = unit(vNormal)${cut ? ' * (gl_FrontFacing ? 1. : -1.)' : ''}, v = unit(vToEye);
   // derivatives must be taken out here: inside a branch the compiler would run both sides
   vec3 bend = max(abs(dFdx(own)), abs(dFdy(own))), dx = dFdx(vToEye), dy = dFdy(vToEye);
@@ -243,20 +254,28 @@ ${rich(quality, plain) ? '  float fuzz = vMore.y * pow5(1. - nv); // fibres that
 }`;
 
 /** Holes, for the two passes that need no colour. */
-const HOLES = `
+const HOLES = (photo) => `
 uniform sampler2DArray uDetail;
-in vec2 vUv; flat in float vLayer;`;
+in vec2 vUv; flat in float vLayer;${photo ? FINE_GLSL : ''}`;
 const HOLES_FROM = `
 layout(location = 2) in vec2 aUv;
 out vec2 vUv; flat out float vLayer;`;
-const PASS_ON = 'int s = int(aIds.x) * 3; vUv = aUv * uSurface[s + 2].y; vLayer = uSurface[s].x;', PUNCH = 'if (texture(uDetail, vec3(vUv, vLayer)).a < .5) discard;';
+const PASS_ON = 'int s = int(aIds.x) * 3; vUv = aUv * uSurface[s + 2].y; vLayer = uSurface[s].x;', PUNCH = (photo) => `if (${photo ? SHARP('vLayer') : 'texture(uDetail, vec3(vUv, vLayer))'}.a < .5) discard;`;
+/** Holes smaller than a texel of the shadow map let their share of the light through: as many texels of a 4 x 4 pattern that lies still in the world stay open. Wire is there up to .49 only. */
+const SIEVE = `
+  float there = ${SHARP('vLayer')}.a * (vLayer == ${DETAIL.wire}. ? 2.04 : 1.), size = 2048.;
+  ivec2 k = ivec2(gl_FragCoord.xy - floor(uBox[uCascade].xy / TEXEL + .5)) & 3;
+  if (there < mix(.5, (float(((k.x + k.y & 3) << 2) + k.x) + .5) / 16., clamp(max(length(dFdx(vUv)), length(dFdy(vUv))) * size - 1., 0., 1.))) discard;`;
 
-/** Each returns [vertex, fragment]. cut: for surfaces with holes. plain: without cracks, puddles, occlusion and the finer points, for the first pictures, as the real ones take seconds to compile. mirrored: plainer still, for the picture in the puddles. mark: for the strips of marks.js. */
-export const surfaceShaders = (quality, { cut = false, mirrored = false, plain = mirrored, mark = false } = {}) => [SURFACE_VS(cut, rich(quality, plain), mark, mirrored), SURFACE_FS(quality, cut, plain, mark, mirrored)];
+/** Each returns [vertex, fragment]. cut: for surfaces with holes. plain: without cracks, puddles, occlusion and the finer points, for the first pictures, as the real ones take seconds to compile. mirrored: plainer still, for the picture in the puddles. mark: for the strips of marks.js. share: one of SHARES, for what is real in `photo`. Of `photo` the real ones are in photo/surface.js. */
+export const surfaceShaders = (quality, { cut = false, mirrored = false, plain = mirrored, mark = false, share } = {}) => {
+  const photo = quality.photo && !plain;
+  return [SURFACE_VS(cut, rich(quality, plain), mark, mirrored, photo, share), photo ? surfaceFs(quality, cut ? 'cut' : mark ? 'mark' : share) : SURFACE_FS(quality, cut, plain, mark, mirrored)];
+};
 export const shadowShaders = (quality, { cut = false } = {}) => [`${HEAD}${SHADOW_GLSL(quality)}${PLACE}${cut ? HOLES_FROM : ''}
 uniform int uCascade;
-void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${HOLES}
-void main() { ${PUNCH} }` : `#version 300 es
+void main() { ${cut ? PASS_ON : ''} gl_Position = vec4(sunPlace(vec4(aPos, 1.) * place(), uCascade) * 2. - 1., 1.); }`, cut ? `${HEAD}${quality.photo ? `${SHADOW_GLSL(quality)}uniform int uCascade;` : ''}${HOLES(quality.photo)}
+void main() { ${quality.photo ? SIEVE : PUNCH(false)} }` : `#version 300 es
 void main() {}`];
 export const earlyShaders = (quality, { cut = false } = {}) => [`${HEAD}${PLACE}${WIND(cut)}${cut ? HOLES_FROM : '\nlayout(location = 2) in vec2 aUv;'}
 layout(location = 1) in vec3 aNormal;
@@ -272,9 +291,9 @@ ${cut ? `  ${PASS_ON}
   vec4 here = uViewProj * vec4(to, 1.), there = uLastViewProj * vec4(from, 1.);
   vNormal = vec4(aNormal, 0.) * now; vNow = here.xyw; vLast = there.xyw;
   gl_Position = here;
-}`, `${HEAD}${EARLY_GLSL}${cut ? HOLES : ''}
+}`, `${HEAD}${EARLY_GLSL}${cut ? HOLES(quality.photo) : ''}
 in vec3 vNormal, vNow, vLast;
 out vec4 early;
-void main() { ${cut ? PUNCH : ''}
+void main() { ${cut ? PUNCH(quality.photo) : ''}
   early = vec4(packNormal(vNormal), (vNow.xy / vNow.z - vLast.xy / max(vLast.z, 1e-3)) * .5);
 }`];

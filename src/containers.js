@@ -15,15 +15,19 @@ const PAINT = {
 };
 const PAINTED = -1, BARS = -2, IRON = -3, INK = -4; // tints a container chooses for itself; others are colours
 
-/** Points and triangles as Builder.pour() takes them, and how to paint each point: its tint, how much of the sky it sees, how rusty it is. */
-const Part = (most) => ({ size: 0, ps: new Float32Array(3 * most), ns: new Float32Array(3 * most), count: 0, is: new Uint16Array(3 * most), tint: new Int32Array(most), open: new Float32Array(most), rust: new Float32Array(most) });
+/** Points and triangles as Builder.pour() takes them, and how to paint each point: its tint, how much of the sky it sees, how rusty it is, on which face of the box it is, and how far yard-look.js gets it drawn in from the fold beside it, so that no pixel at the fold is taken for one beyond it. */
+const Part = (most) => ({ size: 0, face: new Uint8Array(most), pull: new Float32Array(most), ps: new Float32Array(3 * most), ns: new Float32Array(3 * most), count: 0, is: new Uint16Array(3 * most), tint: new Int32Array(most), open: new Float32Array(most), rust: new Float32Array(most) });
+
+/** The faces of a box. yard-look.js gets with each point where on its container it is: (metres along the face, to its right, from its middle + 6.5) / 13 and (16 * face + age of 0 to 15 + .15 + .7 * metres up / H) / 128; with letters and decals the paint under them as 5, 6 and 5 bits, and 112.5 / 128; with holes and rubber 1 and 0. */
+const SIDE = 1, BACK = 2, DOORS = 3, ROOF = 4, UNDERSIDE = 5, SHORT = 6; // SHORT: the side of a short one, whose folds lie elsewhere
 
 /** The tools: every part is made of folded sheet, blocks, and flat pieces laid on top of them. A look is { tint, open, inner: `open` down in the folds, rust }. */
 function Workshop() {
-  let part, M = ID, away = null;
+  let part, M = ID, away = null, face = 0;
   const into = (p) => { part = p; };
   const tri = (a, b, c) => { const { is } = part, i = part.count; is[i] = a; is[i + 1] = b; is[i + 2] = c; part.count += 3; };
   const at = (m, fn) => { const before = M; M = mm(M, m); fn(); M = before; };
+  const on = (f) => { face = f; };
   /** While fn runs, every normal is turned just out of the sun, which comes from `sun`: a shadow that costs nothing, for things too thin to cast one. */
   const shadow = (sun, fn) => { away = sun; fn(); away = null; };
   const point = (x, y, z, nx, ny, nz, tint, open, rust) => {
@@ -31,7 +35,7 @@ function Workshop() {
     const { ps, ns } = part, i = part.size++, j = 3 * i;
     ps[j] = M[0] * x + M[4] * y + M[8] * z + M[12]; ps[j + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; ps[j + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
     ns[j] = M[0] * nx + M[4] * ny + M[8] * nz; ns[j + 1] = M[1] * nx + M[5] * ny + M[9] * nz; ns[j + 2] = M[2] * nx + M[6] * ny + M[10] * nz;
-    part.tint[i] = tint; part.open[i] = open; part.rust[i] = rust;
+    part.tint[i] = tint; part.open[i] = open; part.rust[i] = rust; part.face[i] = face;
   };
 
   /**
@@ -62,6 +66,7 @@ function Workshop() {
         for (const y of rows[k]) {
           let z = out, dx = 0, dy = 0, bad = rust;
           for (const m of near[k]) { const u = (x - m.x) / m.w, v = (y - m.y) / m.h, r = 1 - u * u - v * v; if (r > 0) { const d = 4 * m.deep * r; z -= m.deep * r * r; dx += d * u / m.w; dy += d * v / m.h; bad = max(bad, m.rust * r); } }
+          part.pull[part.size] = k > i ? -0.002 : 0.002;
           point(x, y, z, nx - dx * nz, -dy * nz, nz, tint, seen, bad);
         }
       }
@@ -128,7 +133,7 @@ function Workshop() {
       x += (wide[c] + 0.32) * h;
     }
   };
-  return { into, at, fold, lie, flat, patch, block, shadow, strip, write };
+  return { into, at, on, fold, lie, flat, patch, block, shadow, strip, write };
 }
 const long = (text, h) => widths(text).reduce((sum, w) => sum + w + 0.32, 0) * h;
 
@@ -152,8 +157,9 @@ const ROUGH_LEAF = LEAF.filter((_, i) => i % 4 !== 3 || i > 20).map(([y, z], i) 
 
 /** All that is the same on containers of one kind, along z with the doors at +z, as [steel, what is painted, laid or fixed on it]. low: seen from below; hangs: over a gap; covered: with another on top. */
 function build(tools, L, low, hangs, covered, fine) {
-  const { into, at, fold, lie, flat, patch, block } = tools, steel = Part(6000), marks = Part(1500), small = L < 3.5;
+  const { into, at, on, fold, lie, flat, patch, block } = tools, steel = Part(6000), marks = Part(1500), small = L < 3.5;
   const hole = (x, y, w, h, z) => flat(oval(x, y, w, h, fine ? 8 : 4), z, DARK, 0.25, true);
+  on(SIDE);
   for (const m of SIDES) at(m, () => {
     into(steel);
     if (!fine) fold(sideOf(L), 0.17, 2.53, SHEET);
@@ -172,17 +178,20 @@ function build(tools, L, low, hangs, covered, fine) {
     if (small) for (const x of [-1.025, 1.025]) patch(x, 0.088, 0.36, 0.12, -0.002, DARK, 0.25); // for the forks of a truck
   });
 
+  on(ROOF);
   if (!covered) at(ON_TOP, () => {
     into(steel);
     if (fine) fold([[0.02 - L, -0.006], ...wave(2 * L - 0.7, 0.36, -0.006, -0.026), [L - 0.02, -0.006]], 0.07 - W, W - 0.07, { open: 1, inner: 0.7 }); else patch(0, 0, 2 * L - 0.02, 2 * W - 0.1, -0.004, PAINTED, 1);
     for (const x of [-1, 1]) for (const y of [-1, 1]) { into(steel); patch(x * (L - 0.089), y * (W - 0.081), 0.178, 0.162, 0, PAINTED, 1); if (fine) { into(marks); hole(x * (L - 0.1015), y * (W - 0.089), 0.124, 0.064, 0.001); } }
   });
+  on(UNDERSIDE);
   if (hangs) at(UNDER, () => { // plywood on cross members
     into(steel);
     for (let x = 0.2 - L; x < L - 0.2; x += fine ? 0.305 : 1.22) fold([[x, -0.15], [x, -0.02], [x + 0.05, -0.02], [x + 0.05, -0.15]], 0.06 - W, W - 0.06, { tint: 0x2c2b29, open: 0.6, inner: 0.3 });
     patch(0, 0, 2 * L - 0.2, 2 * W - 0.12, -0.15, 0x54432f, 0.3);
   });
 
+  on(BACK);
   at(mm(Ry(PI), Tr(0, 0, L)), () => { // the closed end
     into(steel);
     if (!fine) fold(endOf(), 0.16, 2.5, SHEET);
@@ -192,6 +201,7 @@ function build(tools, L, low, hangs, covered, fine) {
     if (!small) patch(0, 0.068, 1.03, 0.1, -0.002, DARK, 0.25); // for a trailer's gooseneck
   });
 
+  on(DOORS);
   at(Tr(0, 0, L), () => { // the doors
     const x0 = 0.009, x1 = W - 0.112;
     into(steel);
@@ -236,10 +246,10 @@ function wounds(rand, age, to, dents, streaks) {
 
 /** quality: a row of quality.js. */
 export function addContainers(g, quality) {
-  const tools = Workshop(), { into, at, fold, shadow, strip, write } = tools, fine = quality.fine > 0, soft = quality.ao ? 0.6 : 1, // the ambient occlusion does part of the darkening
-    kinds = {}, used = {}, ends = Part(3000), paints = Part(6000), cs = new Uint32Array(6000), front = endOf(true), DOOR = [[0, -0.07], [W, -0.07]];
+  const tools = Workshop(), { into, at, on, fold, shadow, strip, write } = tools, fine = quality.fine > 0, rich = quality.fine > 1, soft = quality.ao ? 0.6 : 1, // the ambient occlusion does part of the darkening
+    kinds = {}, used = {}, ends = Part(3000), paints = Part(6000), cs = new Uint32Array(6000), ts = rich && new Float32Array(12000), front = endOf(true), DOOR = [[0, -0.07], [W, -0.07]];
   // A stock of beaten sides, from hardly to badly; containers of the same age share them, end for end and in other paint.
-  const stock = {}, beaten = (L) => stock[L] ??= Array.from({ length: 4 }, (_, k) => { const side = Part(3000); into(side); fold(sideOf(L, true), 0.17, 2.53, SHEET, wounds(rng(200 + k), 0.3 + k / 5, L - 0.2, 0.8 * L, 1.2 * L)); return side; });
+  const stock = {}, beaten = (L) => stock[L] ??= Array.from({ length: 4 }, (_, k) => { const side = Part(3000); into(side); on(SIDE); fold(sideOf(L, true), 0.17, 2.53, SHEET, wounds(rng(200 + k), 0.3 + k / 5, L - 0.2, 0.8 * L, 1.2 * L)); return side; });
   CONTAINERS.forEach((c, i) => {
     const rand = rng(100 + i), L = c.length / 2, low = c.y > 1, small = L < 3.5, k = used[c.color] = (used[c.color] ?? -1) + 1, shades = PAINT[c.color] ?? [c.color], paint = shades[k % shades.length];
     const covered = CONTAINERS.some((o) => o.y > c.y && hypot(o.x - c.x, o.z - c.z) < 0.1 && o.length === c.length), hangs = low && !CONTAINERS.some((o) => o.y < c.y && hypot(o.x - c.x, o.z - c.z) < 2);
@@ -248,19 +258,27 @@ export function addContainers(g, quality) {
     const sheets = Array.from({ length: 12 }, () => { const t = 0.92 + rand() * 0.14; return blend(blend(0, paint, min(t, 1)), 0xffffff, t - 1); }), faded = blend(paint, 0xffffff, 0.04 + 0.08 * age);
     if (rand() < 0.4) sheets[rand() * 11 | 0] = blend(paint, rand() < 0.5 ? 0xffffff : 0x303030, 0.2); // one was replaced
 
-    /** Paints a part and hands it over. own: it has rust of its own, and coordinate `own` runs along the box. */
-    const show = (surface, { size, count, ps, ns, is, tint, open, rust }, own) => {
+    const under = ((paint >> 19 & 31) << 11 | (paint >> 10 & 63) << 5 | paint >> 3 & 31) / 65535;
+    /** Paints a part and hands it over. own: it has rust of its own, and coordinate `own` runs along the box. way: -1 if it is turned end for end. */
+    const show = (surface, { size, count, ps, ns, is, tint, open, rust, face, pull }, own, way = 1) => {
       for (let j = 0; j < size; j++) {
         const x = ps[j * 3], y = ps[j * 3 + 1], z = ps[j * 3 + 2], t = tint[j], near = low ? 0 : max(0, 1 - y / 1.5) ** 2;
-        let color = t, bad = own >= 0 ? rust[j] : rust[j] * wear[(x > 0) + 2 * (z > 0) + 4 * (y > 1)];
+        if (rich) {
+          if (t === DARK) { ts[2 * j] = 1; ts[2 * j + 1] = 0; } else if (surface === 'stencil' && t !== PAINTED) { ts[2 * j] = under; ts[2 * j + 1] = 112.5 / 128; } else {
+            const f = face[j] === SIDE && abs(ns[j * 3 + 2]) > 0.9 && own !== 0 ? (z > 0 ? DOORS : BACK) : face[j], along = f === SIDE ? (own === 0 ? (x + pull[j]) * way : -sign(x) * z) : f === ROOF ? z : f === BACK ? -x : x;
+            ts[2 * j] = (along + 6.5) / 13; ts[2 * j + 1] = ((f === SIDE && small ? SHORT : f) * 16 + (age * 15.99 | 0) + 0.15 + 0.7 * y / H) / 128;
+          }
+        }
+        let color = t, bad = rich ? 0 : own >= 0 ? rust[j] : rust[j] * wear[(x > 0) + 2 * (z > 0) + 4 * (y > 1)];
         if (t === PAINTED) {
-          if (ns[j * 3 + 1] > 0.5 && y > H - 0.03) { color = faded; if (open[j] < 0.8) color = blend(color, DUST, 0.2 + 0.3 * age); else bad = max(bad, (sin(z * 1.7 + i) * sin(x * 2.3 + z * 0.6) - 0.35) * age); }
+          if (ns[j * 3 + 1] > 0.5 && y > H - 0.03) { color = faded; if (open[j] < 0.8) color = blend(color, DUST, 0.2 + 0.3 * age); else if (!rich) bad = max(bad, (sin(z * 1.7 + i) * sin(x * 2.3 + z * 0.6) - 0.35) * age); }
           else color = blend(sheets[(ps[j * 3 + (own ?? 2)] + L) / 1.12 | 0], DUST, age * near * 0.4);
           color = blend(color, RUST, min(bad, 1));
         } else if (t < 0) color = t === INK ? letters : t === BARS ? bars : blend(bars, 0, 0.2);
+        if (rich && t === DARK && surface === 'container') color = 0x262422; // the rubber of the doors
         cs[j] = (1 - soft * (1 - open[j] * (1 - 0.5 * near))) * 255 << 24 | color;
       }
-      g.set({ surface: SURFACE[surface], color: 0 }).pour(ps, ns, cs, size, is, count);
+      g.set({ surface: SURFACE[surface], color: 0 }).pour(ps, ns, cs, size, is, count, ts);
     };
 
     g.in(mm(Tr(c.x, c.y, c.z), Ry(yaw)), () => {
@@ -272,11 +290,14 @@ export function addContainers(g, quality) {
       ends.size = ends.count = paints.size = paints.count = 0;
       const code = `${Array.from({ length: 3 }, () => 'BDHKQVWY'[rand() * 8 | 0]).join('')}X ${100000 + rand() * 899999 | 0} ${rand() * 10 | 0}`; // real ones end their letters with U, J or Z
       const side = kinds[L] ??= sideOf(L, true), walls = beaten(L), word = c.text;
+      on(SIDE);
       for (const m of SIDES) at(m, () => {
-        g.in(mm(m, CORNERS[rand() * 2 | 0]), () => show('container', walls[min(max((age - 0.25) * 5 + rand() * 3 - 1.5, 0), 3) | 0], 0));
+        const end = rand() * 2 | 0;
+        g.in(mm(m, CORNERS[end]), () => show('container', walls[min(max((age - 0.25) * 5 + rand() * 3 - 1.5, 0), 3) | 0], 0, 1 - 2 * end));
         into(paints);
         if (word) write(word, -long(word, 0.5) / 2, 1, 0.5, side); else if (rand() < (low ? 0.2 : 0.4)) write(code, L - 0.45 - long(code, 0.1), 2.3, 0.1, side);
       });
+      on(BACK);
       at(mm(Ry(PI), Tr(0, 0, L)), () => {
         const marks = wounds(rand, age, W - 0.1, 1.5, 4), lee = -sun[0] / -sun[2] * 0.046; // how far the shadow of a fold reaches
         into(ends); fold(front, 0.16, 2.5, SHEET, marks);
@@ -285,6 +306,7 @@ export function addContainers(g, quality) {
           for (let j = 2; j < front.length - 2; j += 4) { const [[p, z], [q]] = [front[j], front[j + 1]], u = lee > 0 ? max(p, front[j + 2][0] - lee) : p, v = lee > 0 ? q : min(q, front[j - 1][0] - lee); if (v > u) fold([[u, z + 0.0015], [v, z + 0.0015]], 0.16, 2.5, { open: 0.62 }, marks); }
         });
       });
+      on(DOORS);
       at(Tr(0, 0, L), () => {
         into(paints);
         if (sunny && !low) { for (const x of [-0.78, -0.2, 0.2, 0.78]) strip(x, -0.03, 0.036, LEAF, sun); strip(sign(sun[0]) * (W - 0.06), -0.01, 0.1, [[0.152, -0.069], [2.458, -0.069]], sun); } // of the bars and of the post

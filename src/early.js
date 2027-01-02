@@ -1,4 +1,4 @@
-// The early pass, half the size of the picture: for every pixel the surface's normal and how it moved since the last picture, and the depth. The passes after it work from these.
+// The early pass, half the size of the picture, in `photo` all of it: for every pixel the surface's normal and how it moved since the last picture, and the depth. The passes after it work from these.
 import { UNIT, target } from './gl.js';
 
 /**
@@ -12,10 +12,10 @@ vec2 packNormal(vec3 n) { n /= max(abs(n.x) + abs(n.y) + abs(n.z), 1e-6); return
 vec3 unpackNormal(vec2 p) { vec3 n = vec3(p.x, 1. - abs(p.x) - abs(p.y), p.y); if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
 `;
 
-export function createEarly(gl) {
+export function createEarly(gl, { photo }) {
   const into = target(gl, [[UNIT.uEarly, gl.RGBA16F]], [UNIT.uDepth, gl.DEPTH_COMPONENT24]);
   return {
-    resize(w, h) { into.resize(w / 2, h / 2); },
+    resize(w, h) { const part = photo ? 1 : 2; into.resize(w / part, h / part); },
     draw(everything) {
       into.bind();
       gl.clear(gl.DEPTH_BUFFER_BIT);

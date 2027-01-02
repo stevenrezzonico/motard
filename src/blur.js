@@ -11,11 +11,40 @@ const TOWN = 7, FULL = 28; // m/s of the camera: up to the one nothing but the w
 const TILES = 80; // across the picture; the longest smear is two of them, one to each side
 const WHEELS = [[BONE.rear, HUB_REAR], [BONE.front, HUB_FRONT]];
 
-/** vec3 lit(vec2 uv): the picture after fog and motion blur, whichever of them the profile has. vec3 litBeside(vec2 uv): a pixel or two from the place of the last lit(), with the fog and the smear of that place, which are smooth. */
+/**
+ * vec3 lit(vec2 uv): the picture after fog and motion blur, whichever of them the profile has. vec3 litBeside(vec2 uv): a pixel or two from the place of the last lit(), with the fog and the smear of that place, which are smooth.
+ * In `photo` lit() also leaves `nearest`: the depth of the nearest thing at its place or one pixel beside it.
+ */
 export const LIT_GLSL = (quality) => `${SCENE_GLSL(quality)}
 ${quality.blur ? 'uniform highp sampler2D uBlurred;\nvec4 smeared = vec4(0);' : ''}
 vec3 litBeside(vec2 uv) { return ${quality.blur ? 'sceneBeside(uv) * (1. - smeared.a) + smeared.rgb' : 'sceneBeside(uv)'}; }
-vec3 lit(vec2 uv) { scene(uv); ${quality.blur ? 'smeared = textureLod(uBlurred, uv, 0.); ' : ''}return litBeside(uv); }`;
+${quality.photo ? OUTLINE_GLSL(quality) : `vec3 lit(vec2 uv) { scene(uv); ${quality.blur ? 'smeared = textureLod(uBlurred, uv, 0.); ' : ''}return litBeside(uv); }`}`;
+
+// Along an outline the smear, half the size, would make steps of two pixels. There only that part of it counts that belongs to the nearer side: what stands still, like the bike, keeps its smooth edge.
+const OUTLINE_GLSL = ({ blur }) => `uniform highp sampler2D uDepth;
+float nearest;
+vec3 lit(vec2 uv) {
+  scene(uv);
+  ivec2 at = ivec2(uv * uSize.xy), last = textureSize(uDepth, 0) - 1;
+  float far = nearest = texelFetch(uDepth, at, 0).r;
+  for (int i = 0; i < 4; i++) { float d = texelFetch(uDepth, clamp(at + (i < 2 ? ivec2(i * 2 - 1, 0) : ivec2(0, i * 2 - 5)), ivec2(0), last), 0).r; nearest = min(nearest, d); far = max(far, d); }
+${blur ? `  smeared = textureLod(uBlurred, uv, 0.);
+  float z = distanceOf(nearest);
+  if (smeared.a > .01 && distanceOf(far) > z * 1.08) {
+    vec2 p = uv * vec2(textureSize(uBlurred, 0)) - .5, part = fract(p);
+    vec4 sum = vec4(0);
+    float all = 0.;
+    for (int i = 0; i < 4; i++) {
+      ivec2 c = ivec2(i & 1, i >> 1), from = clamp(ivec2(floor(p)) + c, ivec2(0), textureSize(uBlurred, 0) - 1);
+      vec2 k = mix(1. - part, part, vec2(c));
+      float w = k.x * k.y * (1e-3 + max(1. - 12. * abs(distanceOf(texelFetch(uDepth, min(from * 2, last), 0).r) / z - 1.), 0.));
+      sum += texelFetch(uBlurred, from, 0) * w; all += w;
+    }
+    sum /= all;
+    smeared = mix(sum, smeared, smoothstep(.1, .4, sum.a)); // a wheel that turns is soft at its own edge too
+  }
+` : ''}  return litBeside(uv);
+}`;
 
 /**
  * From one picture to the next a wheel makes up to half a turn, and the straight way from there to here cuts right across it.
@@ -111,7 +140,7 @@ vec4 arc(int i, vec3 p, vec3 axis, out vec2 moved) {
   return vec4(moved, (bend.xy - place * bend.w) / at.w * .5 * share) * share * uSize.xyxy;
 }
 void main() {
-  ivec2 here = ivec2(gl_FragCoord.xy);
+  ivec2 here = ivec2(gl_FragCoord.xy)${quality.photo ? ' * 2' : ''};
   vec4 most = texelFetch(uWork, ivec2(vUv * vec2(textureSize(uWork, 0))), 0), front, back;
   vec3 ray = rayOf(vUv);
   float depth = texelFetch(uDepth, here, 0).r, z = distanceOf(depth);

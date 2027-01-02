@@ -11,6 +11,7 @@ import { SUN, SURFACE } from '../src/look.js';
 import { Strips } from '../src/marks.js';
 import { addPark } from '../src/park-look.js';
 import { DECK, FEET, HOLES, outline } from '../src/park.js';
+import { SPAN } from '../src/photo/stone-look.js';
 import { addPlayground } from '../src/playground.js';
 import { PROFILES } from '../src/quality.js';
 import { addRamps } from '../src/ramps.js';
@@ -80,7 +81,7 @@ test('paint lies on the ground or a ramp, face up', () => {
 });
 
 test('the land outside begins under the edge of the lot, stays out of it, ends before the sky covers it, and keeps its budget', () => {
-  for (const [name, most] of [['fast', 6000], ['high', 30000]]) {
+  for (const [name, most] of [['fast', 6000], ['high', 30000], ['ultra', 50000]]) {
     const { triangles } = read(addHorizon, PROFILES[name]), out = ([x, , z]) => Math.max(Math.abs(x), Math.abs(z)), rim = (p) => Math.abs(out(p) - LOT + 0.5) < 1e-3 && p[1] < 0;
     assert.ok(triangles.length <= most, `${name}: ${triangles.length}`);
     let round = 0;
@@ -104,6 +105,19 @@ test('the estate stands clear of the lot, the right way out', () => {
   }
 });
 
+test('the covers of drains are the only rubber wider than a tyre, which is how the shader knows them, and lie flat with their middle on a whole metre', () => {
+  const g = Strips(), lay = g.strip, rubber = [];
+  g.strip = (paint, points, seed) => { if (paint.surface === SURFACE.scuff) rubber.push(points); lay.call(g, paint, points, seed); };
+  addLines(g, PROFILES.ultra);
+  const covers = rubber.filter((points) => points.some((p) => p[4] > 0.25));
+  assert.ok(covers.length > 20, `${covers.length}`);
+  for (const [[x, z, , , half], [x2, z2]] of covers) {
+    const middle = (z + z2) / 2;
+    assert.ok(x === x2 && Number.isInteger(x) && Math.abs(middle - Math.round(middle)) < 1e-9 && half === 0.32, `${x}, ${middle}`);
+    for (const a of [-half, half]) for (const b of [-half, half]) assert.equal(heightAt(x + a, middle + b), 0);
+  }
+});
+
 test('the marks on the ground are old, and cheap', () => {
   for (const [name, most] of [['fast', 16500], ['ultra', 40000]]) {
     const { triangles, info } = read(addLines, PROFILES[name], Strips());
@@ -115,15 +129,26 @@ test('the marks on the ground are old, and cheap', () => {
 });
 
 test('the whole world stays within the budget of each profile', () => {
-  for (const [name, most, casting] of [['fast', 170000, 90000], ['ultra', 512000, 225000]]) {
+  for (const [name, most, casting] of [['fast', 170000, 90000], ['ultra', 760000, 290000]]) {
     const { triangles } = read(addPlayground, PROFILES[name]), casters = triangles.filter((t) => t.casts).length;
     assert.ok(triangles.length < most && casters < casting, `${name}: ${triangles.length} triangles, ${casters} casting`);
     assert.ok(triangles.every((t) => t.points.every((p) => p.every(Number.isFinite))));
   }
 });
 
+test('the finest world alone tells stone-look.js where its edges are, and the rain runs from the upper one', () => {
+  for (const name of ['fast', 'high', 'ultra']) {
+    const { triangles, at, info } = read((g, quality) => { addPark(g, quality); addRamps(g, quality); addLogs(g, quality); }, PROFILES[name]), uv = (i, k) => (info(i, 16 + k) | info(i, 17 + k) << 8) / 65535;
+    const bare = ['concrete', 'slab', 'wood', 'film', 'mark'].map((s) => SURFACE[s]), told = triangles.filter((t) => bare.includes(t.surface) && t.ids.some((i) => uv(i, 0) || uv(i, 2)));
+    if (name !== 'ultra') { assert.equal(told.length, 0, name); continue; }
+    const cast = told.filter((t) => t.surface === SURFACE.concrete), top = Math.max(...cast.flatMap((t) => t.points.map((p) => p[1]))), wall = cast.filter((t) => t.points.some((p) => p[1] > top - 1));
+    assert.ok(wall.length > 50);
+    for (const i of wall.flatMap((t) => t.ids)) assert.ok(Math.abs(top - at(i)[1] - uv(i, 2) % 0.5 * SPAN) < 0.05, `${uv(i, 2) % 0.5 * SPAN} m below an edge ${top} m high at a height of ${at(i)[1]}`);
+  }
+});
+
 test('logs, kerbs and tyres are as high and as wide as the tyres feel them', () => {
-  for (const quality of [PROFILES.fast, PROFILES.high]) {
+  for (const quality of [PROFILES.fast, PROFILES.high, PROFILES.ultra]) {
     const points = read(addLogs, quality).triangles.flatMap((t) => t.points);
     for (const b of LOW) {
       const own = points.filter(([, , z]) => Math.abs(z - b.z) < 1), top = Math.max(...own.map((p) => p[1])), wide = Math.max(...own.map((p) => Math.abs(p[0] - b.x)));

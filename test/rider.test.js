@@ -8,9 +8,9 @@ import { GRIP, HEAD, PEG } from '../src/fit.js';
 import { BONE, bones } from '../src/bones.js';
 import { BOTTOMS, FEET, HANDS, HELMETS, TOPS } from '../src/clothes.js';
 import { LIVERY, PARTS, RIDER, worn } from '../src/livery.js';
-import { SURFACE } from '../src/look.js';
+import { SURFACE, mat } from '../src/look.js';
 import { PROFILES } from '../src/quality.js';
-import { BACK, FRONT, folds } from '../src/rider-skin.js';
+import { BACK, FRONT, folds, panel } from '../src/rider-skin.js';
 import { Matrix4, Quaternion, Vector3 } from '../src/math.js';
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
@@ -44,7 +44,7 @@ const OUTFITS = Array.from({ length: 12 }, (_, i) => { const row = Math.floor(i 
 test.afterEach(() => { LIVERY.shape = {}; });
 
 test('the rider stays within its triangle budget, on its own bones, whatever the clothes', () => {
-  for (const [i, shape] of OUTFITS.entries()) for (const [quality, most, cast] of [[PROFILES.fast, ...(i ? [36400, 18400] : [35600, 14802])], [PROFILES.high, ...(i ? [66000, 36200] : [60358, 28600])]]) {
+  for (const [i, shape] of OUTFITS.entries()) for (const [quality, most, cast] of [[PROFILES.fast, ...(i ? [36400, 18400] : [35600, 14802])], [PROFILES.high, ...(i ? [66000, 36200] : [60358, 28600])], [PROFILES.ultra, 200000, 110000]]) {
     LIVERY.shape = shape;
     const g = Builder(); addRider(g, quality);
     const { vertices, indices, casters } = g.mesh(), ids = new Uint8Array(vertices), used = new Set();
@@ -52,6 +52,20 @@ test('the rider stays within its triangle budget, on its own bones, whatever the
     for (let i = 0; i < ids.length; i += 28) used.add(ids[i + 25]).add(ids[i + 26]);
     assert.deepEqual([...used].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => BONE.pelvis + i));
     assert.ok(new Float32Array(vertices).every((v, i) => i % 7 > 2 || Math.abs(v) < 0.95));
+  }
+});
+
+test('a piece of ultra lies on its surface with a round border, and says in its UVs what it is', () => {
+  const on = ([x, y]) => [[x, y, 0], [0, 0, 1]], rows = [[[0, 0], [0.1, 0]], [[0, 0.2], [0.1, 0.2]]];
+  for (const [sewn, kind] of [[{}, 0], [{ ribs: 20 }, 1], [{ holes: true }, 2]]) {
+    const g = Builder(); g.fine = 2; g.set(mat('leather', 0)); panel(g, on, rows, 1, 1, 0.005, { sewn });
+    const { vertices } = g.mesh(), at = new Float32Array(vertices), uv = new Uint16Array(vertices), points = Array.from({ length: at.length / 7 }, (_, i) => [at[i * 7], at[i * 7 + 1], at[i * 7 + 2], uv[i * 14 + 8] / 65535]);
+    for (const [x, y, z] of points) {
+      const mx = Math.min(x, 0.1 - x), my = Math.min(y, 0.2 - y);
+      assert.ok(mx > -1e-4 && my > -1e-4 && z < 0.0053 && Math.hypot(0.01 - Math.min(mx, 0.01), 0.01 - Math.min(my, 0.01)) < 0.0101, `${x} ${y} ${z}`);
+      assert.ok(Math.min(mx, my) < 0.0099 || Math.abs(z - 0.005) < 1e-4);
+    }
+    assert.deepEqual([...new Set(points.map(([, , , u]) => Math.floor(u * 8)))].sort(), [...new Set([0, kind])]); // the border is sewn whatever lies inside
   }
 });
 
