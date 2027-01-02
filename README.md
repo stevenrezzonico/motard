@@ -23,9 +23,10 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 
 **On a phone or a tablet** the controls are on the screen; they also come when you touch the screen of a laptop, and go when you use a key or a controller. Hold it sideways.
 
-- **Left thumb:** a stick wherever it comes down. Sideways steers, up and down moves the body forward and back.
-- **Right thumb:** the pedals, higher is more. The foot of the gas pedal is the rear brake, so one thumb balances a wheelie. The strip between the pedals is front brake and gas at once, for a burnout. Slide sideways on a pedal to lean the body.
-- **Clutch** is on the left above the stick; full screen, next camera, reset and pause are at the top right. Drag in the middle of the screen for a camera of your own; two fingers zoom.
+- **Left thumb:** a stick wherever it comes down. Up is gas, down is the front brake, sideways steers.
+- **Right thumb:** the same for the rider's body.
+- **Above the sticks:** front brake, rear brake and clutch, for another finger. Front brake and gas at once make a burnout; the rear brake brings a wheelie down.
+- **At the top right:** full screen, next camera, reset and pause. Drag in the middle of the screen for a camera of your own; two fingers zoom.
 
 On an iPhone, add the page to the home screen to get it without the bars of the browser.
 

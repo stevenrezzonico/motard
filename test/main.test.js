@@ -10,7 +10,7 @@ const answers = { getParameter: 8, getProgramParameter: true, getActiveUniform: 
 const pretend = (own) => new Proxy(own, { get: (o, n) => (n in o ? o[n] : /^[A-Z]/.test(n) ? n : () => (n === 'getExtension' ? pretend({}) : answers[n] ?? {})) });
 function page(stored = {}, change = () => {}) {
   const heard = {}, frames = [], els = {}, errors = [];
-  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, replaceChildren() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], getBoundingClientRect: () => ({ left: 900, top: 300, bottom: 700, height: 400 }), showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1, 2].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
+  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, replaceChildren() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1, 2].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
   const window = { console: { ...console, error: (e) => errors.push(e) }, setTimeout, clearTimeout, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 700, screen: { width: 1200, height: 700 }, performance, navigator: { getGamepads: () => [] },
     document: { hidden: false, getElementById: (id) => (ids.has(id) ? els[id] ??= el() : null), createElement: el, addEventListener() {} }, addEventListener: (t, f) => { (heard[t] ??= []).push(f); }, requestAnimationFrame: (f) => frames.push(f), localStorage: { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; }, removeItem(key) { delete stored[key]; } }, location: { reload() { window.reloads++; } }, reloads: 0 };
   window.window = window; window.touched = (e) => heard.pointerdown.forEach((f) => f(e)); change(window);
@@ -56,14 +56,14 @@ test('after a fall the bike stands up by itself, not in the menu; a press that c
 
 test('a finger brings the touch controls, rides and opens the menu, in which nothing is held any longer; a key puts them away', async () => {
   const { window, els, errors, ready, key, run } = page(); await ready(); run(2);
-  const { bike } = window.__game, { touch } = els, on = (name) => ({ dataset: { on: name }, classList: { toggle() {} }, firstElementChild: { style: {} }, getBoundingClientRect: els.touch.getBoundingClientRect });
+  const { bike } = window.__game, { touch } = els, on = (name) => ({ dataset: { on: name }, classList: { toggle() {} } });
   const finger = (type, pointerId, name, clientX = 950, clientY = 320) => { const el = on(name); touch.on[type][0]({ pointerId, clientX, clientY, preventDefault() {}, target: { closest: () => (name ? el : null) } }); };
   assert.ok(touch.hidden); window.touched({ pointerType: 'mouse' }); assert.ok(touch.hidden); window.touched({ pointerType: 'touch' }); assert.ok(!touch.hidden);
-  finger('pointerdown', 1, 'gas'); finger('pointerdown', 2, '', 200, 500); finger('pointermove', 2, '', 212, 500); run(60);
+  finger('pointerdown', 1, '', 200, 500); finger('pointermove', 1, '', 212, 440); run(60);
   assert.ok(bike.throttle > 0.9 && bike.speed > 3 && bike.steerAngle !== 0, `${bike.throttle} ${bike.speed} ${bike.steerAngle}`);
   finger('pointerdown', 3, 'pause'); finger('pointerup', 3, 'pause'); run(2); assert.ok(els.menu.open, 'a tap between two pictures');
   els.menu.close(); run(30); assert.ok(bike.throttle < 0.01, 'the thumb that went up meanwhile');
-  finger('pointerdown', 4, 'gas'); run(30); assert.ok(bike.throttle > 0.9); finger('pointercancel', 4, 'gas'); run(30); assert.ok(bike.throttle < 0.01);
+  finger('pointerdown', 4, '', 200, 500); finger('pointermove', 4, '', 200, 440); finger('pointerdown', 5, '', 1000, 500); finger('pointermove', 5, '', 1060, 500); run(30); assert.ok(bike.throttle > 0.9 && bike.sway > 0.9, `${bike.throttle} ${bike.sway}`); finger('pointercancel', 4, ''); run(30); assert.ok(bike.throttle < 0.01);
   key('KeyW'); run(2); assert.ok(touch.hidden);
   assert.deepEqual(errors, []);
 });

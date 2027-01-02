@@ -1,32 +1,23 @@
-// Fingers on a screen, read as a gamepad for input.js: a stick for the left thumb, pedals for the right one, and a few buttons.
+// Fingers on a screen, read as a gamepad for input.js: the left stick rides, the right one moves the body, and a few buttons.
 import { PAD } from './keys.js';
 import { clamp } from './math.js';
 
-const REACH = 52; // CSS pixels, about 8 mm: from the middle of the stick to its end
-const GUARD = 0.27; // tan 15°, as on the gamepad: a thumb that pushes straight strays this much to the side
-const STRAY = 14, LEAN = 46; // CSS pixels: a thumb that goes up a pedal strays this far sideways; with so much more the body hangs out all the way
-const REAR = 0.3, FULL = 0.85; // shares of a pedal's height: below REAR the gas pedal is the rear brake, and from FULL on any pedal is all the way down
+const REACH = 52; // CSS pixels, about 8 mm: from the middle of a stick to its end
+const GUARD = 0.27; // tan 15°, as for the body on the gamepad: a thumb that steers strays this much up or down, which must be no gas and no brake
+const REST = 8; // CSS pixels up or down in which the bike rolls
 const PULL = 24; // CSS pixels: from here on a finger in the middle moves the camera
 
-const beyond = (v, free) => Math.sign(v) * Math.max(0, Math.abs(v) - free);
-/** How far the thumb is from the middle of the stick -> [right, up]. Each goes to 1 by itself, so that a corner is both in full. */
-export function stick(dx, dy) {
-  const most = Math.max(Math.abs(dx), Math.abs(dy)), own = (d) => clamp(beyond(d, GUARD * most) / (1 - GUARD) / REACH, -1, 1);
-  return [own(dx), own(-dy)];
-}
-
-/** Pure: fingers -> a gamepad in the standard order. A finger: { on: what it is on, dx, dy: how far it went since it came down, in CSS pixels, high: 0 at the foot of its pedal, 1 at the top }. */
+/** Pure: fingers -> a gamepad in the standard order. A finger: { on: the stick 'ride' or 'body', 'view', or the button's name in PAD, dx, dy: how far it is from where it came down, in CSS pixels }. */
 export function toPad(fingers) {
   const axes = [0, 0, 0, 0], buttons = Array.from({ length: 16 }, () => ({ value: 0 }));
-  const press = (name, by = 1) => { const button = buttons[PAD[name]]; button.value = Math.max(button.value, clamp(by, 0, 1)); };
-  for (const { on, dx, dy, high } of fingers) {
-    if (on === 'stick') { const [right, up] = stick(dx, dy); axes[0] = right; axes[3] = -up; }
-    else if (on === 'view') {
+  const press = (name, by = 1) => { const button = buttons[PAD[name]]; button.value = Math.max(button.value, by); }, part = (d) => clamp(d / REACH, -1, 1);
+  for (const { on, dx, dy } of fingers) {
+    if (on === 'ride') {
+      const free = Math.max(REST, GUARD * Math.min(Math.abs(dx), REACH)), by = clamp((Math.abs(dy) - free) / (REACH - free), 0, 1);
+      axes[0] = part(dx); // the rest of input.js keeps a thumb that goes straight up from steering
+      press(dy < 0 ? 'throttle' : 'frontBrake', by);
+    } else if (on === 'body') { axes[2] = part(dx); axes[3] = part(dy); } else if (on === 'view') {
       if (Math.abs(dy) > PULL) { press(dy < 0 ? 'up' : 'down'); if (fingers.filter((f) => f.on === 'view').length > 1) press('clutchOrZoom'); } else if (Math.abs(dx) > PULL) press(dx < 0 ? 'left' : 'right');
-    } else if (on === 'gas' || on === 'brake' || on === 'both') {
-      if (on !== 'gas') press('frontBrake', on === 'both' ? 1 : high / FULL);
-      if (on === 'gas' && high < REAR) press('rearBrake'); else if (on !== 'brake') press('throttle', (high - REAR) / (FULL - REAR));
-      axes[2] = clamp(axes[2] + beyond(dx, STRAY) / LEAN, -1, 1);
     } else press(on);
   }
   return { axes, buttons };
@@ -34,32 +25,32 @@ export function toPad(fingers) {
 
 /** The controls on the page. They are there on a device that is made for fingers, or once a finger is used, and go when a key or a gamepad is. */
 export function createTouch() {
-  const $ = (id) => document.getElementById(id), box = $('touch'), base = $('stick'), pedals = $('pedals'), full = $('wide'), fingers = new Map(); // by pointerId
+  const $ = (id) => document.getElementById(id), box = $('touch'), bases = { ride: $('rideStick'), body: $('bodyStick') }, full = $('wide'), fingers = new Map(); // by pointerId
   const show = (on) => { if (box.hidden !== on) return; box.hidden = !on; clear(); };
-  function draw(f) {
-    if (f.on === 'stick') {
-      const at = f.up ? null : f;
-      Object.assign(base.style, { left: at ? `${at.x0}px` : '', top: at ? `${at.y0}px` : '' });
-      base.firstElementChild.style.transform = at ? `translate(${clamp(at.dx, -REACH, REACH)}px, ${clamp(at.dy, -REACH, REACH)}px)` : '';
-    } else if (f.el) { f.el.classList.toggle('on', !f.up); f.el.firstElementChild.style.bottom = `${clamp(f.high, 0, 1) * 100}%`; }
+  function draw({ on, el, up, x0, y0, dx, dy }) {
+    const base = bases[on];
+    el?.classList.toggle('on', !up);
+    if (!base) return;
+    Object.assign(base.style, { left: up ? '' : `${x0}px`, top: up ? '' : `${y0}px` });
+    base.firstElementChild.style.transform = up ? '' : `translate(${dx}px, ${dy}px)`;
   }
-  function clear() { for (const f of fingers.values()) draw(Object.assign(f, { up: true })); fingers.clear(); }
+  const lift = (f) => draw(Object.assign(f, { up: true }));
+  function clear() { fingers.forEach(lift); fingers.clear(); }
   function move(f, { clientX: x, clientY: y }) {
-    if (f.on === 'stick') { f.x0 = clamp(f.x0, x - REACH, x + REACH); f.y0 = clamp(f.y0, y - REACH, y + REACH); } // it follows a thumb that goes too far, so the way back is never long
-    Object.assign(f, { dx: x - f.x0, dy: y - f.y0, high: (f.foot - y) / f.tall });
-    draw(f);
+    if (bases[f.on]) { f.x0 = clamp(f.x0, x - REACH, x + REACH); f.y0 = clamp(f.y0, y - REACH, y + REACH); } // it follows a thumb that goes too far, so the way back is never long
+    draw(Object.assign(f, { dx: x - f.x0, dy: y - f.y0 }));
   }
   box.addEventListener('pointerdown', (e) => {
     e.preventDefault(); // or the button gets the focus
-    const el = e.target.closest('[data-on]'), { clientX: x, clientY: y } = e, { left, top } = pedals.getBoundingClientRect(), rect = el?.getBoundingClientRect();
-    const on = el ? el.dataset.on : x < 0.42 * innerWidth && y > 0.3 * innerHeight ? 'stick' : x < left - 24 || y < top - 40 ? 'view' : ''; // beside the pedals: a thumb that missed them
-    if (!on || (on === 'stick' && [...fingers.values()].some((f) => f.on === on && !f.up))) return;
-    const f = { on, el, x0: x, y0: y, foot: rect?.bottom ?? 0, tall: rect?.height || 1 };
+    const el = e.target.closest('button'), { clientX: x, clientY: y } = e, side = x / innerWidth;
+    const on = el ? el.dataset.on : y < 0.3 * innerHeight || (side > 0.42 && side < 0.58) ? 'view' : side < 0.5 ? 'ride' : 'body';
+    if (!on || (bases[on] && [...fingers.values()].some((f) => f.on === on && !f.up))) return; // one thumb for each stick
+    const f = { on, el, x0: x, y0: y };
     fingers.set(e.pointerId, f);
     move(f, e);
   });
   box.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f && !f.up) move(f, e); });
-  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, (e) => { const f = fingers.get(e.pointerId); if (f) draw(Object.assign(f, { up: true })); });
+  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, (e) => { const f = fingers.get(e.pointerId); if (f) lift(f); });
   box.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press
   for (const type of ['blur', 'resize']) addEventListener(type, clear);
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') show(true); });
