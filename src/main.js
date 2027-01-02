@@ -186,6 +186,7 @@ function start() {
       if ((hear -= dt) > 0) sound.update(bike, cones, [], dt); else sound.rest();
       menu.update(input(dt), dt);
       browsed = true;
+      if (menu.flat) return;
       if (studio.on) return studio.draw(dt, menu.covers);
       if (menu.covers) return scene.showcase(bike, turned += dt * 0.4, menu.covers);
     } else if (dt > 0) tick(dt);

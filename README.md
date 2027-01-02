@@ -43,6 +43,8 @@ The settings change the number and the name on bike and rider, the volume, wheth
 
 ## Your own maps
 
+**Map editor** in the pause menu shows the lot from above: add ramps, bowls, tracks and more, drag them where you want them, and press **Play** to ride your map. It needs a mouse and a keyboard. The browser keeps what you make; **Save** gives you its file. You can also write that file by hand:
+
 A map is one text file: where you start, what stands on the lot and what is painted on it. Ramps, loops, bowls, pools, pits, banks, containers, cones, tracks, hills and jumps of earth may stand anywhere, at any angle.
 
 1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save** under "World" in the settings: that gives you the file of the map you are riding on.
@@ -103,6 +105,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
+| `edit.js`, `plan.js`, `editor.js` | the map editor: changing a map, the lot from above, and the page |
 | `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |
 | `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
 | `values.js` | inputs and state of the bike as text, for recordings |

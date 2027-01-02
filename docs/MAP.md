@@ -1,6 +1,6 @@
 # Motard maps, version 2
 
-A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own maps are such files too: [`maps/lot.json`](../maps/lot.json) and [`maps/circuit.json`](../maps/circuit.json), a race track with hills and dirt. [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
+A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own maps are such files too: [`maps/lot.json`](../maps/lot.json) and [`maps/circuit.json`](../maps/circuit.json), a race track with hills and dirt. [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. **Map editor** in the pause menu makes such files for you; this page is for writing one by hand, and for all that the editor does not show. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
 
 ## A small map
 

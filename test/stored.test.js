@@ -59,3 +59,11 @@ test('a file is checked before it is played, and a browser that stores nothing s
   assert.deepEqual([reloads, store.get('motard-map')], [before + 1, good], 'to the letter');
   assert.deepEqual(['My Pärk #2!', '日本', ' a  b '].map(fileName), ['my-park-2.json', 'map.json', 'a-b.json']);
 });
+
+test('the map one is making stays when another one is played, or none', async () => {
+  const page = await start();
+  assert.equal(page.draft(), null);
+  page.keepDraft('mine'); page.play('another'); page.play(null);
+  assert.equal((await start()).draft(), 'mine');
+  store.delete('motard-draft');
+});

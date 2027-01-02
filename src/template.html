@@ -11,6 +11,7 @@
   html, body { height: 100%; overflow: hidden; background: #a9b6c0; }
   body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; color: var(--ink); user-select: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas[hidden] { display: none; }
   .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 12px rgba(0, 0, 0, .6), 0 0 3px rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
   #cluster { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 34px; }
   #speed { text-align: center; min-width: 150px; }
@@ -90,8 +91,16 @@
   #menu :focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
   #menu p { margin-top: 16px; font-size: 14px; line-height: 1.5; color: var(--dim); }
   #menu #graphicsNote, #menu #mapNote { margin-top: 4px; overflow-wrap: anywhere; }
-  #menu .row { display: flex; gap: 8px; }
+  #menu button:disabled { opacity: .4; cursor: default; }
+  #menu .row, .things { display: flex; gap: 8px; }
   #menu .row button { height: 32px; margin-top: 2px; padding: 0; font-size: 16px; text-align: center; }
+  .things { flex-wrap: wrap; padding: 2px 0 10px; }
+  #menu .things button { flex: 1 1 140px; height: 32px; margin: 0; padding: 0 10px; font-size: 16px; }
+  #menu #mapName { width: 210px; text-transform: none; }
+  #menu #mapperNote { height: auto; padding: 8px 0 0; margin: 0; font-size: 15px; line-height: 1.4; color: #ff9d86; background: none; }
+  #menu #mapperNote:empty { display: none; }
+  #menu #picked { margin-top: 12px; font-size: 20px; color: var(--ink); }
+  #menu #tools[hidden], #menu p[hidden] { display: none; }
   @media (max-height: 800px) { #values { font-size: 11px; } }
   @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
   @media (max-width: 540px) { #cluster { gap: 8px; } #body { left: auto; right: 26px; bottom: 100%; margin: 0 0 12px; } } /* an upright phone has no room beside the pitch gauge */
@@ -99,6 +108,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<canvas id="plan" hidden></canvas>
 <div id="loading" role="status">Loading</div>
 <div class="hud" id="stunt" role="status"><b></b><span></span></div>
 <div class="hud" id="cluster">
@@ -141,6 +151,7 @@
     <button type="button" id="resume">Resume</button>
     <button type="button" id="toGarage">Bike</button>
     <button type="button" id="toWardrobe">Rider</button>
+    <button type="button" id="toMapper">Map editor</button>
     <button type="button" id="toSettings">Settings</button>
     <p>Version <!--VERSION--></p>
   </section>
@@ -190,6 +201,26 @@
     <button type="button" id="wardrobeOwnAll">Reset the rider</button>
     <button type="button" id="wardrobeDone">Done</button>
     <p>Click a part on the rider, or choose it here. Left and right change a shape or a colour; click the colour to mix your own. Drag beside this page to turn the rider and use the wheel to zoom; on the gamepad the right stick and the triggers, on the keyboard J L I K and U O. The name and the number are in the settings.</p>
+  </section>
+  <section id="mapper" class="editor" hidden>
+    <h2>Map editor</h2>
+    <label>Name<input type="text" id="mapName" maxlength="40" autocomplete="off" spellcheck="false"></label>
+    <div class="row"><button type="button" id="mapPlay">Play</button><button type="button" id="mapUndo">Undo</button><button type="button" id="mapRedo">Redo</button></div>
+    <div role="status"><button type="button" id="mapperNote"></button></div>
+    <h3 id="picked" tabindex="0" role="status"></h3>
+    <p id="pickedHint">Click something on the lot, or add something from below.</p>
+    <div id="tools">
+      <div class="row"><button type="button" id="mapLeft">Turn left</button><button type="button" id="mapRight">Turn right</button></div>
+      <div class="row"><button type="button" id="mapCopy">Copy</button><button type="button" id="mapRemove">Delete</button></div>
+    </div>
+    <h3>Add</h3>
+    <div id="things" class="parts"></div>
+    <h3>Map</h3>
+    <div class="row"><button type="button" id="mapSave">Save</button><button type="button" id="mapOpen">Open</button></div>
+    <div class="row"><button type="button" id="mapEmpty">Empty lot</button><button type="button" id="mapTake">Copy the one I ride</button></div>
+    <input type="file" id="mapperFile" accept=".json" hidden>
+    <button type="button" id="mapperDone">Done</button>
+    <p>Drag a thing to move it, drag the ground or use the right button to look elsewhere, and zoom with the wheel. Hills, tracks and patches of ground move once they are chosen. Arrow keys move what is chosen, Q and E turn it, Ctrl+D copies, Delete takes it away, Ctrl+Z goes back; hold Shift for small steps. It needs a mouse and a keyboard.</p>
   </section>
 </dialog>
 <div class="hud" id="error"></div>

@@ -1,4 +1,5 @@
-// The pause menu with its settings page, and room for the bike's and the rider's pages of garage.js: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
+// The pause menu with its settings page, and room for the bike's and the rider's pages of garage.js and the map's of editor.js: a dialog for mouse, keyboard and gamepad. Colours step through a palette, or come from the browser's own picker.
+import { createEditor } from './editor.js';
 import { createGarage } from './garage.js';
 import { BIKE, RIDER } from './livery.js';
 import { CHOSEN, HOUSE, MAP, TROUBLE } from './map.js';
@@ -11,16 +12,18 @@ const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the 
 
 /** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. */
 export function createMenu(settings, change, studio, show) {
-  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe')], shows = ['', '', 'bike', 'rider'], name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), map = $('map'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
+  const $ = (id) => document.getElementById(id), box = $('menu'), pages = [$('paused'), $('settings'), $('garage'), $('wardrobe'), $('mapper')], doors = [, $('toSettings'), $('toGarage'), $('toWardrobe'), $('toMapper')], shows = ['', '', 'bike', 'rider', ''], name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), map = $('map'), names = Object.fromEntries(Array.from(graphics.options, (o) => [o.value, o.text]));
   let held = '', wait = 0;
 
   const editors = Object.entries({ garage: BIKE, wardrobe: RIDER }).map(([id, groups]) => createGarage(id, groups, box, PALETTE, studio, () => settings, (chosen) => apply({ ...settings, ...chosen })));
+  editors.push(createEditor(box));
   const shown = () => pages.findIndex((p) => !p.hidden), editor = () => editors[shown() - 2];
   const turns = (el) => el.type === 'color' || el.type === 'select-one'; // what left and right change
 
-  const stops = () => [...box.querySelectorAll('button, input, select, summary')].filter((el) => el.offsetParent && el.tabIndex !== -1 && !el.closest?.('details:not([open]) > div'));
+  const stops = () => [...box.querySelectorAll('button, input, select, summary')].filter((el) => el.offsetParent && !el.disabled && el.tabIndex !== -1 && !el.closest?.('details:not([open]) > div'));
   function open(page) {
     pages.forEach((p) => { p.hidden = p !== page; });
+    $('plan').hidden = page !== pages[4];
     if (!box.open) box.showModal();
     show(shows[shown()]);
     [$('resume'), number, ...editors][shown()].focus();
@@ -60,7 +63,7 @@ export function createMenu(settings, change, studio, show) {
   const file = $('mapFile'), tell = (why) => { $('mapNote').textContent = why || (TROUBLE === null ? 'Another map starts the game again.' : `Your map could not be used: ${TROUBLE}`); };
   file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]).then(tell); file.value = ''; }); // emptied, or the same file could not be chosen again once it is mended
   $('loadMap').addEventListener('click', () => file.click());
-  $('saveMap').addEventListener('click', give);
+  $('saveMap').addEventListener('click', () => give());
   const option = (value, textContent) => Object.assign(document.createElement('option'), { value, textContent });
   for (const [name, { name: text }] of Object.entries(HOUSE)) map.append(option(name, text));
   if (!CHOSEN) map.append(option('', MAP.name));
@@ -70,14 +73,14 @@ export function createMenu(settings, change, studio, show) {
   $('sameMap').addEventListener('click', again);
   $('sameMap').hidden = TROUBLE === null;
   $('resume').addEventListener('click', () => box.close());
-  for (const i of [1, 2, 3]) doors[i].addEventListener('click', () => open(pages[i]));
-  for (const id of ['back', 'garageDone', 'wardrobeDone']) $(id).addEventListener('click', back);
+  for (const i of [1, 2, 3, 4]) doors[i].addEventListener('click', () => open(pages[i]));
+  for (const id of ['back', 'garageDone', 'wardrobeDone', 'mapperDone']) $(id).addEventListener('click', back);
   $('defaults').addEventListener('click', () => { apply({ ...clean(), shapes: settings.shapes, colors: settings.colors }); fill(); }); // the bike and the rider have buttons of their own
   box.addEventListener('cancel', (e) => { e.preventDefault(); back(); }); // the browser's own Escape, when nothing on the page has the focus
-  box.addEventListener('close', () => show(''));
+  box.addEventListener('close', () => { $('plan').hidden = true; show(''); });
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (line) move(line); else if (side && turns(e.target)) step(e.target, side); else if (!editor()?.key(e.code)) return;
+    if (e.key === 'Escape') { if (!e.repeat) back(); } else if (editor()?.key(e.code, e)); else if (line) move(line); else if (side && turns(e.target)) step(e.target, side); else return;
     e.preventDefault(); e.stopPropagation(); // or the Escape that closes the menu would also reach the game, which opens it
   });
 
@@ -85,6 +88,8 @@ export function createMenu(settings, change, studio, show) {
     get shown() { return box.open; },
     /** The part of the window's width the page covers while it shows any page but the first, else 0. */
     get covers() { return pages[0].hidden ? box.offsetWidth / innerWidth : 0; },
+    /** Whether the editor's plan covers the picture. */
+    get flat() { return shown() === 4; },
     open() { fill(); tell(); open(pages[0]); },
     /** Says under the map buttons why a map cannot be used. */
     map: tell,

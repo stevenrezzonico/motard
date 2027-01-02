@@ -118,7 +118,7 @@ const TOP = {
 function lay(raw, what, where, map, home = { x: 0, z: 0, yaw: 0 }, deep = 0) {
   const table = what === 'paint' ? PAINT : OBJECTS, place = frame(home);
   if (!Array.isArray(raw)) bad(where, 'must be a list');
-  raw.forEach((item, i) => {
+  raw.forEach((item, i) => map.attempt(() => {
     const here = `${where}[${i}]`, type = item?.type;
     if (type !== 'group' && !(typeof type === 'string' && Object.hasOwn(table, type))) bad(`${here}.type`, `must be one of: ${Object.keys(table).join(', ')}, group`);
     const allowed = type === 'group' ? GROUP : { ...(what === 'paint' && table[type].from || table[type].points ? ANYWHERE : HERE), ...table[type] }, { count, step, turn } = item.repeat === undefined ? ONCE : fields(REPEAT, item.repeat, `${here}.repeat`, map);
@@ -130,7 +130,7 @@ function lay(raw, what, where, map, home = { x: 0, z: 0, yaw: 0 }, deep = 0) {
       if (deep === MOST.deep) bad(here, `is too deep: ${MOST.deep} groups inside each other are the most`);
       const left = map.left; lay(item.items, what, `${here}.items`, map, o, deep + 1); if (left === map.left) break; // an empty one
     }
-  });
+  }));
 }
 
 // ---- does it fit? ----
@@ -214,14 +214,16 @@ function lap(points) {
 /**
  * Text or data in, a map out: { name, start: { x, z, yaw }, ramps, pieces, holes, posts, feet, cones, objects, paint, fence, puddles }, all of it in metres and radians on the lot. Throws an Error that says where the file is wrong.
  * ramps and pieces, holes, posts and feet are as pieces.js makes them; the other objects are as in the file, each at its x, z and yaw.
+ * faults: a list for the editor. What is wrong with one thing then goes in there, and all the rest is laid out nevertheless.
  */
-export function readMap(file) {
+export function readMap(file, faults) {
   let raw = file;
   if (typeof file === 'string') {
     if (file.length > MOST.bytes) bad('the map', 'is larger than 1 MB');
     try { raw = JSON.parse(file); } catch (e) { throw new Error(`This is no map file: ${e.message}`); }
   }
-  const map = { materials: { ...OWN }, shapes: {}, copy: 0 }, top = fields(TOP, raw, '', map);
+  const attempt = (work) => { if (!faults) return work(); try { work(); } catch (e) { faults.push(e.message); } };
+  const map = { materials: { ...OWN }, shapes: {}, copy: 0, attempt }, top = fields(TOP, raw, '', map);
   for (const name of Object.keys(OWN)) if (Object.hasOwn(top.materials, name)) bad(`materials.${name}`, 'every map has this one already: choose another name');
   Object.assign(map, { materials: { ...OWN, ...top.materials }, shapes: top.shapes, objects: [], paint: [], left: 0 });
   for (const what of ['objects', 'paint']) { map.left = MOST[what]; lay(top[what], what, what, map); }
@@ -230,7 +232,7 @@ export function readMap(file) {
   if (top.version === 1 && (newer || top.ground !== 'asphalt')) bad(newer ? newer.where : 'ground', 'needs "version": 2 at the start of the file');
 
   const { at: [sx, sz], yaw } = top.start, out = { name: top.name, author: top.author, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [], needs = [];
-  for (const o of map.objects) {
+  for (const o of map.objects) attempt(() => {
     const { type, x, z, where } = o;
     let cover = [], solid = true;
     if (type === 'ramp') { const f = slope(o); out.ramps.push(f); cover = COVERS.ramp(f); }
@@ -271,28 +273,28 @@ export function readMap(file) {
       if (max(abs(px), abs(pz)) > FREE) bad(where, `reaches out to ${px.toFixed(1)}, ${pz.toFixed(1)}; everything has to stay within ${FREE} m of the middle`);
       if (solid && hypot(px - sx, pz - sz) < 2) bad('start.at', `${where} is in the way`);
     }
-  }
-  if (out.cones.length > MOST.cones) bad('objects', `has ${out.cones.length} cones with those of the circles; ${MOST.cones} are the most`);
+  });
+  if (out.cones.length > MOST.cones) attempt(() => bad('objects', `has ${out.cones.length} cones with those of the circles; ${MOST.cones} are the most`));
   const of = (...types) => map.objects.filter((o) => types.includes(o.type));
-  for (const [kind, all] of [['tracks', of('track')], ['marked places', of('grid', 'strip', 'circles', 'lane')], ['hills, mounds and areas', of('hill', 'mound', 'area')], ['low things', of('log', 'kerb', 'sleepers', 'tyres')], ['containers', of('container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`);
-  rings.forEach(([a, ring], i) => rings.slice(0, i).forEach(([b, other]) => { if (meet(ring, other)) bad(a, `runs into ${b}`); }));
-  for (const [where, cover] of covers) out.holes.forEach((h, i) => { if (rings[i][0] !== where && cover.some(([px, pz]) => inside(h, px, pz).d > 0.05)) bad(where, `stands over the hole of ${rings[i][0]}`); });
+  for (const [kind, all] of [['tracks', of('track')], ['marked places', of('grid', 'strip', 'circles', 'lane')], ['hills, mounds and areas', of('hill', 'mound', 'area')], ['low things', of('log', 'kerb', 'sleepers', 'tyres')], ['containers', of('container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) attempt(() => bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`));
+  rings.forEach(([a, ring], i) => rings.slice(0, i).forEach(([b, other]) => { if (meet(ring, other)) attempt(() => bad(a, `runs into ${b}`)); }));
+  for (const [where, cover] of covers) out.holes.forEach((h, i) => { if (rings[i][0] !== where && cover.some(([px, pz]) => inside(h, px, pz).d > 0.05)) attempt(() => bad(where, `stands over the hole of ${rings[i][0]}`)); });
 
-  out.relief = relief({ objects: map.objects, ground: top.ground }, LOT);
+  out.relief = relief({ objects: faults ? map.objects.filter((o) => (o.type !== 'track' || o.line) && (o.type !== 'mound' || o.prims)) : map.objects, ground: top.ground }, LOT);
   if (out.relief?.height) {
     const { height, n } = out.relief, high = ([px, pz]) => height[round((pz + LOT) / CELL) * n + round((px + LOT) / CELL)];
-    for (const [where, cover] of needs) if (cover.some(high)) bad(where, 'stands on a hill or a jump of earth; it needs level ground');
-    top.puddles.forEach((p, i) => { if (dots({ x: p[0], z: p[1], yaw: 0 }, -p[2], p[2], p[2]).some(high)) bad(`puddles[${i}]`, 'lies on a hill or a jump of earth; it needs level ground'); });
+    for (const [where, cover] of needs) if (cover.some(high)) attempt(() => bad(where, 'stands on a hill or a jump of earth; it needs level ground'));
+    top.puddles.forEach((p, i) => { if (dots({ x: p[0], z: p[1], yaw: 0 }, -p[2], p[2], p[2]).some(high)) attempt(() => bad(`puddles[${i}]`, 'lies on a hill or a jump of earth; it needs level ground')); });
     const wild = height.findIndex((h, k) => h > 30 || abs(height[k + 1] - h) > 0.85 || abs(height[k + n] - h) > 0.85); // 60 degrees
-    if (wild >= 0) bad('objects', `hills, mounds and banks together are too ${height[wild] > 30 ? 'high' : 'steep'} at ${(wild % n) * CELL - LOT}, ${floor(wild / n) * CELL - LOT}`);
+    if (wild >= 0) attempt(() => bad('objects', `hills, mounds and banks together are too ${height[wild] > 30 ? 'high' : 'steep'} at ${(wild % n) * CELL - LOT}, ${floor(wild / n) * CELL - LOT}`));
   }
 
-  for (const o of map.paint) { // lines and curves onto the lot, too
+  for (const o of map.paint) attempt(() => { // lines and curves onto the lot, too
     const at = frame(o), onto = ([x, z]) => at(z, x);
     if (o.type === 'line') { o.from = onto(o.from); o.to = onto(o.to); if (hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) < 0.1) bad(o.where, 'is shorter than 10 cm'); }
     if (o.type === 'curve') { o.points = o.points.map(onto); o.points.forEach((p, i) => { if (i && hypot(p[0] - o.points[i - 1][0], p[1] - o.points[i - 1][1]) < 0.1) bad(`${o.where}.points[${i}]`, 'lies on the one before it'); }); }
     for (const [px, pz] of o.from ? [o.from, o.to] : o.points ?? [[o.x, o.z]]) if (max(abs(px), abs(pz)) > LOT) bad(o.where, 'lies outside the fence');
-  }
+  });
   return out;
 }
 

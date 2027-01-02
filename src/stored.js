@@ -1,7 +1,10 @@
 // The map the player chose: the name of one of the game's own, or the text of a file, kept in the browser and read before anything else, for the world is built from it while the modules load. Another map therefore starts the page anew.
-const STORE = 'motard-map', TRIED = 'motard-map-tried'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
+const STORE = 'motard-map', TRIED = 'motard-map-tried', DRAFT = 'motard-draft'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
 const read = (key) => { try { return globalThis.document ? localStorage.getItem(key) : null; } catch { return null; } };
 const write = (key, text) => { try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); return true; } catch { return false; } }; // full, or a browser that stores nothing
+
+/** What the editor is making: text, kept apart from the map that is played, so that playing another one never costs it. */
+export const draft = () => read(DRAFT), keepDraft = (text) => write(DRAFT, text);
 
 /** Why the stored map did not start last time, or null. */
 export const refused = read(TRIED);

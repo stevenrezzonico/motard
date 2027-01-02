@@ -12,9 +12,9 @@ export async function take(file) {
   } catch (error) { return `${file.name}: ${error.message}`; }
 }
 export const fileName = (name) => `${name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'map'}.json`;
-/** Downloads the map in play. */
-export function give() {
-  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([source()], { type: 'application/json' })), download: fileName(MAP.name) });
+/** Downloads a map, or else the one in play. */
+export function give(text = source(), name = MAP.name) {
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: fileName(name) });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
