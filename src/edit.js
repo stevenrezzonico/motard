@@ -1,11 +1,11 @@
 // Changes a map the way its file has it: what there is to add, and moving, turning, copying and taking away. Works on the data of the file alone, so that notes, names, groups and rows stay what they are. The page to it is editor.js.
-import { readMap } from './map.js';
+import { PAINT, materials, readMap } from './map.js';
 
 const { PI, cos, hypot, max, min, round, sin } = Math, STEPS = 200; // that one can go back
 const BIG = 158, START = 156; // metres from the middle, the furthest the place of a thing and the start may be; map.js says so
 export const WIDE = ['hill', 'area', 'track']; // these cover much of the lot, and the plan moves them only once they are chosen
 
-/** What one can put on a map, by kind: [what it is called, the thing as the file has it]. */
+/** What one can put on a map, by kind: [what it is called, the thing as the file has it]. listOf: the list of the file it belongs to. */
 export const THINGS = {
   Jumps: [
     ['Kicker', { type: 'ramp', name: 'kicker', shape: [{ bend: 6.5, angle: 36 }], width: 4 }],
@@ -24,12 +24,17 @@ export const THINGS = {
   'Upside down': [['Loop', { type: 'loop' }], ['Corkscrew', { type: 'corkscrew' }], ['Full pipe', { type: 'pipe' }]],
   Ground: [
     ['Hill', { type: 'hill', size: [50, 50], height: 3 }], ['Patch of ground', { type: 'area', size: [30, 30], ground: 'dirt' }],
-    ['Track', { type: 'track', points: [[-20, -30], [-20, 30], [0, 42], [20, 30], [20, -30], [0, -42]] }],
+    ['Track', { type: 'track', points: [[-20, -30], [-20, 30], [0, 42], [20, 30], [20, -30], [0, -42]] }], ['Puddle', [0, 0, 5]],
   ],
   'To ride over': [['Log', { type: 'log' }], ['Kerb', { type: 'kerb' }], ['Sleepers', { type: 'sleepers' }], ['Row of tyres', { type: 'tyres' }]],
   'In the way': [['Barrier', { type: 'barrier' }], ['Cone', { type: 'cone' }], ['Stack of tyres', { type: 'stack' }], ['Container', { type: 'container' }], ['Post', { type: 'post' }], ['Concrete block', { type: 'block', size: [2, 2] }]],
+  Paint: [
+    ['Line', { type: 'line', from: [0, -5], to: [0, 5] }], ['Curve', { type: 'curve', points: [[0, -10], [4, 0], [0, 10]] }], ['Words', { type: 'word', text: 'MOTARD' }], ['Arrow', { type: 'arrow' }], ['Painted box', { type: 'box', size: [4, 8] }],
+    ['Crosses', { type: 'crosses', count: [3, 3] }], ['Rings of rubber', { type: 'doughnuts' }],
+  ],
   'Marked places': [['Start of a race', { type: 'grid' }], ['Wheelie strip', { type: 'strip', length: 80 }], ['Drift circles', { type: 'circles', radii: [8, 16], cones: 8 }], ['Way in', { type: 'lane', width: 4 }]],
 };
+export const listOf = (it) => (Array.isArray(it) ? 'puddles' : Object.hasOwn(PAINT, it.type) ? 'paint' : 'objects');
 const NAMES = { ramp: 'Ramp', group: 'Group', ...Object.fromEntries(Object.values(THINGS).flat().filter(([, { name }]) => !name).map(([name, { type }]) => [type, name])) };
 /** What to call a thing of the file: its own name, or that of its type. */
 export const title = (it) => (!it ? '' : Array.isArray(it) ? 'Puddle' : it.type ? (it.name ? it.name[0].toUpperCase() + it.name.slice(1) : NAMES[it.type] ?? it.type) : 'Start');
@@ -40,7 +45,7 @@ export const find = (raw, where) => (where === 'start' ? raw.start : path(where)
 /** The same for what moves as one: the group or the row it belongs to. */
 export const whole = (where) => where.match(/^\w+(\[\d+\])?/)[0];
 /** What is wrong, in words: with names in place of places in the file. */
-export const inWords = (raw, fault) => fault.replace(/(objects|paint|puddles)\[\d+\](\.items\[\d+\])*/g, (where) => title(find(raw, where)) || where).replace(/^start\.at/, 'Start');
+export const inWords = (raw, fault) => fault.replace(/(objects|paint|puddles)\[\d+\](\.items\[\d+\])*/g, (where) => title(find(raw, where)) || where).replace(/^start(\.at)?/, 'Start').replace(/^[^:]+/, (where) => where.replace(/\.(?=[a-z])/g, ', '));
 /** Where the thing stands that a fault is about, or ''. */
 export const culprit = (fault) => fault.match(/^(start|(objects|paint|puddles)\[\d+\])/)?.[0] ?? '';
 
@@ -67,9 +72,17 @@ export function turn(it, by) {
   if (it.repeat?.step) it.repeat.step = turned(it.repeat.step, by);
 }
 /** Each returns where the new one is. */
-export function add(raw, list, it, [x, z] = [0, 0]) { const all = raw[list] ??= [], own = structuredClone(it); if (own.points) anchor(own); if (!Array.isArray(own)) own.at = [0, 0]; move(own, x, z); all.push(own); return `${list}[${all.length - 1}]`; }
+export function add(raw, it, [x, z] = [0, 0]) { const list = listOf(it), all = raw[list] ??= [], own = structuredClone(it); if (own.points) anchor(own); if (!Array.isArray(own)) own.at = [0, 0]; move(own, x, z); all.push(own); return `${list}[${all.length - 1}]`; }
 export function copy(raw, where) { const [list, i] = path(where), own = structuredClone(raw[list][i]); move(own, ...snap(own, -3, 0, 0.5)); raw[list].splice(i + 1, 0, own); return `${list}[${i + 1}]`; }
 export function remove(raw, where) { const [list, i] = path(where); raw[list].splice(i, 1); }
+
+/** Gives a material another name, or takes it away, and with it from all that is made of it. */
+export function rename(raw, from, to) {
+  if (to !== undefined && (!to || materials(raw).includes(to))) throw new Error(to ? `There is ${to} already.` : 'A material needs a name.');
+  const all = (items) => { for (const it of items) { if (it.items) all(it.items); if (it.look?.deck === from) { if (to) it.look.deck = to; else delete it.look.deck; } } };
+  raw.materials = Object.fromEntries(Object.entries(raw.materials).flatMap(([name, m]) => (name !== from ? [[name, m]] : to ? [[to, m]] : [])));
+  all(raw.objects ?? []);
+}
 
 export const EMPTY = { format: 'motard-map', version: 2, name: 'My map', start: { at: [0, -60], yaw: 0 }, objects: [], paint: [] };
 /** Holds the map that is being made: raw, as the file has it; map, as readMap() lays it out; faults, all that is wrong with it. None of them is ever changed in place. */
@@ -84,8 +97,9 @@ export function createEdit(changed) {
     open(raw, first) { const next = lay({ ...structuredClone(raw), version: 2 }); if (first) past = []; else past.push(now); future = []; go(next); },
     /** work(raw) changes the map and may return where to look. The change is refused, and why is returned as { refused }, if the thing at `keeps` could then not be laid out at all; what merely stands wrong is among the faults. */
     change(work, keeps) {
-      const raw = structuredClone(now.raw), made = work(raw);
+      const raw = structuredClone(now.raw);
       try {
+        const made = work(raw);
         const next = lay(raw), lost = keeps && /^(objects|paint)/.test(keeps) && ![...next.map.objects, ...next.map.paint].some((o) => o.where.startsWith(keeps));
         if (lost) return { refused: next.faults.find((fault) => fault.startsWith(keeps)) ?? 'This cannot be built.' };
         past.push(now); if (past.length > STEPS) past.shift();

@@ -1,6 +1,7 @@
 // The page of the menu that makes a map: what to add, what is chosen and what is wrong with it, beside the lot from above, where one clicks, pulls, turns and zooms. edit.js changes the map, plan.js draws it.
-import { THINGS, WIDE, add, copy, createEdit, culprit, EMPTY, find, inWords, move, remove, snap, title, turn } from './edit.js';
-import { LOT, MAP, readMap, source, writeMap } from './map.js';
+import { THINGS, WIDE, add, copy, createEdit, culprit, EMPTY, find, inWords, listOf, move, remove, rename, snap, title, turn } from './edit.js';
+import { createForm, make } from './form.js';
+import { FIELDS, LOT, MAP, fieldsOf, readMap, source, writeMap } from './map.js';
 import { give } from './mapfile.js';
 import { createPlan, figures, pick, touches } from './plan.js';
 import { draft, keepDraft, play } from './stored.js';
@@ -10,15 +11,19 @@ const ARROWS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRi
 
 /** box: the menu's dialog, whose backdrop lies over the plan. */
 export function createEditor(box) {
-  const $ = (id) => document.getElementById(id), page = $('mapper'), canvas = $('plan'), picked = $('picked'), note = $('mapperNote'), name = $('mapName'), make = (tag, own) => Object.assign(document.createElement(tag), own);
+  const $ = (id) => document.getElementById(id), page = $('mapper'), canvas = $('plan'), picked = $('picked'), note = $('mapperNote'), name = $('mapName');
   let plan, shown = '', chosen = null, over = null, held = null, shift = null, all = [], wrong = new Set(), refused = '', fresh = true, ready = false;
+  const details = createForm($('details'), (key, value) => change((it) => enter(it, key, value))), general = createForm($('mapDetails'), (key, value) => alter((raw) => enter(raw, key, value))), enter = (it, key, value) => { if (value === undefined) delete it[key]; else it[key] = value; };
   const edit = createEdit(() => { all = figures(edit.map); wrong = new Set(edit.faults.map(culprit)); refused = ''; if (chosen && !find(edit.raw, chosen)) chosen = null; fill(); if (ready) keep(); });
   const keep = () => { const { x, z, k } = plan.view; if (!keepDraft(JSON.stringify({ view: [x, z, k], raw: edit.raw }))) refused = 'This browser does not keep your map: save it as a file before you leave.'; };
 
   function fill() {
     fresh = true;
-    const it = chosen && find(edit.raw, chosen), fault = refused || edit.faults.find((f) => culprit(f) === chosen) || edit.faults[0];
-    if (document.activeElement !== name) name.value = edit.raw.name;
+    const { raw } = edit, it = chosen && find(raw, chosen), fault = refused || edit.faults.find((f) => culprit(f) === chosen) || edit.faults[0];
+    if (document.activeElement !== name) name.value = raw.name;
+    if (it) details.show(fieldsOf(it, listOf(it)), it, raw, chosen + it.type);
+    general.show(FIELDS.map, raw, raw);
+    for (const show of lists) show();
     picked.textContent = it ? title(it) : 'Nothing chosen';
     $('tools').hidden = !it; $('pickedHint').hidden = !!it;
     $('mapCopy').hidden = $('mapRemove').hidden = chosen === 'start';
@@ -27,21 +32,22 @@ export function createEditor(box) {
     $('mapUndo').disabled = !edit.back; $('mapRedo').disabled = !edit.forth; $('mapPlay').disabled = edit.faults.length > 0;
   }
   function choose(where) { chosen = where; refused = ''; fill(); picked.focus({ preventScroll: true }); }
+  function alter(work, keeps) { const { made, refused: why } = edit.change(work, keeps); if (why) { refused = why; fill(); } return made; }
   /** Changes what is chosen. */
-  function change(work) { const { refused: why } = edit.change((raw) => work(find(raw, chosen), raw), chosen); if (why) { refused = why; fill(); } }
+  const change = (work) => alter((raw) => { work(find(raw, chosen), raw); }, chosen);
   const spin = (by) => { if (chosen) change((it) => turn(it, by)); };
   /** Where a new thing has room, as near to the middle of the plan as there is; what only lies on the ground does not count. */
-  function room(list, it) {
+  function room(it) {
     const { x, z, k } = plan.view, raw = structuredClone(EMPTY), on = (v) => Math.round(v / GRID) * GRID, sight = Math.min(canvas.clientWidth - plan.view.left, canvas.clientHeight) / 2 / k;
-    add(raw, list, it);
-    const [one] = figures(readMap(raw, [])), taken = all.filter((f) => f.stands);
+    add(raw, it);
+    const [one] = figures(readMap(raw, [])), taken = all.filter((f) => f.stands || (listOf(it) === 'paint' && f.whole.startsWith('paint')));
     for (let r = 0; r + one.far < sight; r += 4) for (let i = 0, n = r ? Math.ceil(r) : 1; i < n; i++) {
       const at = [on(x + r * Math.sin(i * 2 * Math.PI / n)), on(z + r * Math.cos(i * 2 * Math.PI / n))], cx = at[0] + one.x, cz = at[1] + one.z;
       if (Math.max(Math.abs(cx), Math.abs(cz)) + one.far < LOT - 2 && !taken.some((f) => Math.hypot(f.x - cx, f.z - cz) < f.far + one.far + 1)) return at;
     }
     return [on(x), on(z)];
   }
-  function put(list, it) { const at = room(list, it), { made, refused: why } = edit.change((raw) => add(raw, list, it, at)); if (made) choose(made); else { refused = why; fill(); } }
+  function put(it) { const at = room(it), made = alter((raw) => add(raw, it, at)); if (made) choose(made); }
   function twice() { if (chosen && chosen !== 'start') choose(edit.change((raw) => copy(raw, chosen)).made); }
   function drop() { if (chosen && chosen !== 'start') { const gone = chosen; chosen = null; edit.change((raw) => remove(raw, gone)); } }
   /** Another map in place of this one. */
@@ -50,12 +56,26 @@ export function createEditor(box) {
     try { chosen = null; edit.open(raw); plan.fit(); } catch (error) { refused = `This map cannot be used. ${error.message}`; fill(); }
   }
 
-  for (const [kind, things] of Object.entries(THINGS)) {
-    const fold = make('details', { name: 'mapper' }), list = make('div', { className: 'things' });
-    for (const [text, it] of things) { const b = make('button', { type: 'button', textContent: text }); b.addEventListener('click', () => put('objects', it)); list.append(b); }
-    fold.append(make('summary', { textContent: kind }), list);
-    $('things').append(fold);
-  }
+  const button = (textContent, work) => { const b = make('button', { type: 'button', textContent }); b.addEventListener('click', work); return b; };
+  for (const [kind, things] of Object.entries(THINGS)) $('things').append(make('details', { name: 'mapper' }, make('summary', { textContent: kind }), make('div', { className: 'things' }, ...things.map(([text, it]) => button(text, () => put(it))))));
+  /** What has no place on the lot, in a list with a form for each. all(raw): [key, values] of each; put(raw, key, field, value) changes one, drop(raw, key) takes it away, more(raw) adds one. */
+  const listed = (id, table, all, put, drop, another, more) => {
+    const home = $(id), forms = [], last = button(another, () => alter(more));
+    home.append(last);
+    return () => {
+      const now = all(edit.raw);
+      while (forms.length > now.length) forms.pop().box.remove();
+      now.forEach(([key, values], i) => {
+        if (!forms[i]) { const at = (raw) => all(raw)[i][0], fields = make('div', {}), box = make('div', { className: 'one' }, fields, button('Delete', () => alter((raw) => { drop(raw, at(raw)); }))); forms[i] = { box, form: createForm(fields, (field, value) => alter((raw) => put(raw, at(raw), field, value))) }; last.before(box); }
+        forms[i].form.show(table, values, edit.raw);
+      });
+    };
+  };
+  const named = (raw) => Object.entries(raw.materials ?? {}).filter(([key]) => key !== 'note');
+  const lists = [
+    listed('materials', { name: [{ is: { text: 40 } }], ...FIELDS.material }, (raw) => named(raw).map(([key, m]) => [key, { name: key, ...m }]), (raw, key, field, value) => { if (field === 'name') rename(raw, key, value); else enter(raw.materials[key], field, value); }, rename, 'New material', (raw) => { raw.materials = { ...raw.materials, [`material ${named(raw).length + 1}`]: { surface: 'wood', color: '#a05030' } }; }),
+    listed('fence', FIELDS.fence, (raw) => (raw.fence ?? []).map((part, i) => [i, part]), (raw, i, field, value) => enter(raw.fence[i], field, value), (raw, i) => raw.fence.splice(i, 1), 'New part', (raw) => { (raw.fence ??= []).push({ side: 'north', from: -20, to: 20 }); }),
+  ];
   const on = (id, work) => $(id).addEventListener('click', work);
   on('mapLeft', () => spin(TURN)); on('mapRight', () => spin(-TURN)); on('mapCopy', twice); on('mapRemove', drop);
   on('mapUndo', edit.undo); on('mapRedo', edit.redo);
@@ -64,7 +84,7 @@ export function createEditor(box) {
   on('mapOpen', () => $('mapperFile').click());
   on('mapEmpty', () => open(EMPTY)); on('mapperNote', () => { const fault = edit.faults.find((f) => f === shown); if (fault && culprit(fault)) { choose(culprit(fault)); const f = all.find((o) => o.whole === chosen); if (f) plan.show(f); } }); on('mapTake', () => open(JSON.parse(source())));
   $('mapperFile').addEventListener('change', async ({ target }) => { const [file] = target.files; target.value = ''; if (file) try { open(JSON.parse(await file.text())); } catch (error) { refused = `${file.name} is no map file: ${error.message}`; fill(); } });
-  name.addEventListener('change', () => { const { refused: why } = edit.change((raw) => { raw.name = name.value.trim() || 'My map'; }); if (why) { refused = why; fill(); } });
+  name.addEventListener('change', () => alter((raw) => { raw.name = name.value.trim() || 'My map'; }));
 
   // ---- the plan ---- the pointer's events beside the page land on the dialog
   const outside = (e) => !page.hidden && e.target === box && e.clientX > box.offsetWidth;
@@ -115,10 +135,11 @@ export function createEditor(box) {
       fresh = false;
       plan.draw({ figures: all, ground: edit.raw.ground ?? 'asphalt', fence: edit.raw.fence ?? [], chosen, over, wrong, shift });
     },
-    step: () => false,
+    /** One step to the side in a list, for a gamepad and the arrow keys. */
+    step(el, by) { if (el.type !== 'select-one') return false; el.selectedIndex = (el.selectedIndex + by + el.options.length) % el.options.length; el.dispatchEvent(new Event('change')); return true; },
     key(code, e) {
       if (/^(text|number)$/.test(e.target.type)) return false;
-      if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') (e.shiftKey ? edit.redo : edit.undo)(); else if (code === 'KeyY') edit.redo(); else if (code === 'KeyD') twice(); else return false; } else if (ARROWS[code] && e.target === picked && chosen) {
+      if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') (e.shiftKey ? edit.redo : edit.undo)(); else if (code === 'KeyY') edit.redo(); else if (code === 'KeyD') twice(); else return false; } else if (/^(select-one|range|color)$/.test(e.target.type)) return false; else if (ARROWS[code] && e.target === picked && chosen) {
         const [x, z] = ARROWS[code], far = e.shiftKey ? FINE : GRID, by = snap(find(edit.raw, chosen), x * far, z * far, far);
         if (by[0] || by[1]) change((it) => move(it, ...by));
       } else if (code === 'KeyQ') spin(e.shiftKey ? 1 : TURN); else if (code === 'KeyE') spin(e.shiftKey ? -1 : -TURN); else if (code === 'Delete' || code === 'Backspace') drop(); else return false;

@@ -15,19 +15,20 @@ export const MOST = { bytes: 1e6, objects: 1000, paint: 1500, pieces: 100, track
 // ---- checks: each takes a value, where it stands in the file, and the map so far, and gives the value back as the game wants it ----
 const bad = (where, what) => { throw new Error(`${where}: ${what}`); };
 const short = (key) => (key.length > 40 ? `${key.slice(0, 40)}...` : key);
-const num = (low, high) => (v, where) => (typeof v === 'number' && v >= low && v <= high ? v : bad(where, `must be a number from ${low} to ${high}`));
-const int = (low, high) => (v, where) => (Number.isInteger(v) && v >= low && v <= high ? v : bad(where, `must be a whole number from ${low} to ${high}`));
-const yes = (v, where) => (typeof v === 'boolean' ? v : bad(where, 'must be true or false'));
-const one = (...names) => (v, where) => (names.includes(v) ? v : bad(where, `must be one of: ${names.join(', ')}`));
+const as = (is, check) => Object.assign(check, { is }); // is: what may be given, for the controls of form.js
+const num = (low, high) => as({ number: [low, high] }, (v, where) => (typeof v === 'number' && v >= low && v <= high ? v : bad(where, `must be a number from ${low} to ${high}`)));
+const int = (low, high) => as({ number: [low, high], step: 1 }, (v, where) => (Number.isInteger(v) && v >= low && v <= high ? v : bad(where, `must be a whole number from ${low} to ${high}`)));
+const yes = as({ tick: true }, (v, where) => (typeof v === 'boolean' ? v : bad(where, 'must be true or false')));
+const one = (...names) => as({ names }, (v, where) => (names.includes(v) ? v : bad(where, `must be one of: ${names.join(', ')}`)));
 const list = (check, low, high) => (v, where, map) => (Array.isArray(v) && v.length >= low && v.length <= high ? v.map((w, i) => check(w, `${where}[${i}]`, map)) : bad(where, low === high ? `must be a list of ${low}` : `must be a list of ${low} to ${high}`));
-const pair = (first, second = first) => (v, where, map) => list((w) => w, 2, 2)(v, where).map((w, i) => (i ? second : first)(w, `${where}[${i}]`, map));
+const pair = (first, second = first) => as({ pair: [first.is, second.is] }, (v, where, map) => list((w) => w, 2, 2)(v, where).map((w, i) => (i ? second : first)(w, `${where}[${i}]`, map)));
 /** Words for people: any letters. Words to be painted: those livery.js can draw. */
-const words = (most) => (v, where) => (typeof v === 'string' && v.length <= most ? v : bad(where, `must be a text of ${most} letters at most`));
-const paintable = (most) => (v, where) => { const text = typeof v === 'string' ? v.toUpperCase() : ''; return typeof v === 'string' && text.length <= most && /^[A-Z0-9 /-]*$/.test(text) ? text : bad(where, `must be a text of ${most} letters at most, of A to Z, 0 to 9, space, / and -`); };
-const color = (named = {}) => (v, where) => (typeof v === 'string' && Object.hasOwn(named, v) ? named[v] : typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? parseInt(v.slice(1), 16) : bad(where, `must be a colour like "#c04030"${Object.keys(named).length ? ` or one of: ${Object.keys(named).join(', ')}` : ''}`));
+const words = (most) => as({ text: most }, (v, where) => (typeof v === 'string' && v.length <= most ? v : bad(where, `must be a text of ${most} letters at most`)));
+const paintable = (most) => as({ text: most, painted: true }, (v, where) => { const text = typeof v === 'string' ? v.toUpperCase() : ''; return typeof v === 'string' && text.length <= most && /^[A-Z0-9 /-]*$/.test(text) ? text : bad(where, `must be a text of ${most} letters at most, of A to Z, 0 to 9, space, / and -`); });
+const color = (named = {}) => as({ color: named }, (v, where) => (typeof v === 'string' && Object.hasOwn(named, v) ? named[v] : typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? parseInt(v.slice(1), 16) : bad(where, `must be a colour like "#c04030"${Object.keys(named).length ? ` or one of: ${Object.keys(named).join(', ')}` : ''}`)));
 /** One value, or a list of them that a repeated thing goes through, one copy after the other. */
-const inTurn = (check) => (v, where, map) => { if (!Array.isArray(v)) return check(v, where, map); if (!v.length) bad(where, 'must not be empty'); const i = map.copy % v.length; return check(v[i], `${where}[${i}]`, map); };
-const angle = (v, where) => num(-360, 360)(v, where) * DEG;
+const inTurn = (check) => as({ turn: check.is }, (v, where, map) => { if (!Array.isArray(v)) return check(v, where, map); if (!v.length) bad(where, 'must not be empty'); const i = map.copy % v.length; return check(v[i], `${where}[${i}]`, map); });
+const angle = as({ number: [-360, 360], step: 1 }, (v, where) => num(-360, 360)(v, where) * DEG);
 const spot = pair(num(-LOT, LOT)); // [x, z]
 
 /** table: what an object of the file may have, as key: [check, what it is if left out]. Without the second it has to be there; null: then it stays null. */
@@ -46,7 +47,7 @@ const named = (check) => (v, where, map) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(where, 'must be { ... }');
   return Object.fromEntries(Object.entries(v).filter(([name]) => name !== 'note').map(([name, w]) => [words(40)(name, where), check(w, `${where}.${short(name)}`, map)]));
 };
-const find = (kind) => (v, where, map) => (typeof v === 'string' && Object.hasOwn(map[kind], v) ? map[kind][v] : bad(where, `must be one of the ${kind}: ${Object.keys(map[kind]).slice(0, 20).join(', ') || 'there are none'}`));
+const find = (kind) => as({ from: kind }, (v, where, map) => (typeof v === 'string' && Object.hasOwn(map[kind], v) ? map[kind][v] : bad(where, `must be one of the ${kind}: ${Object.keys(map[kind]).slice(0, 20).join(', ') || 'there are none'}`)));
 
 // ---- shapes and materials ----
 const long = num(0.5, 100), PARTS = { bend: { bend: [num(1, 100)], angle: [num(-360, 360)] }, straight: { straight: [long] }, flat: { flat: [long] }, down: { down: [long] }, to: { to: [pair(long, num(0, 15))] } };
@@ -54,19 +55,19 @@ const part = (v, where, map) => { const kind = Object.keys(PARTS).find((k) => v 
 const parts = list(part, 1, 12), shape = (v, where, map) => (typeof v === 'string' ? find('shapes') : parts)(v, where, map);
 const SURFACES = { concrete: 'slab', wood: 'wood', film: 'film' }; // of look.js: what one rides on; film is plywood with a brown skin
 const OWN = Object.fromEntries(Object.entries(SURFACES).map(([name, surface]) => [name, { surface, color: null }])); // the materials that every map has
-const material = (v, where, map) => { const { surface, color } = fields({ surface: [one(...Object.keys(SURFACES))], color: [INK, null] }, v, where, map); return { surface: SURFACES[surface], color }; };
+const INK = color(), MATERIAL = { surface: [one(...Object.keys(SURFACES))], color: [INK, null] }, material = (v, where, map) => { const { surface, color } = fields(MATERIAL, v, where, map); return { surface: SURFACES[surface], color }; };
 
 // ---- what a map may hold ----
 /** Paint that has been outside for years: white is 0.57 here. */
 export const PAINTS = { white: 0xc9c6bc, grey: 0xa9a599, yellow: 0xc79a3a, orange: 0xb8562c, red: 0x9c3527, black: 0x1c1c1d };
 const BOXES = { red: 0x9c3a2a, blue: 0x2c4f78, green: 0x3f6350, grey: 0x8d9194, sand: 0xb5813a }; // containers.js knows how each of these ages
-const INK = color(), PLACE = { type: [(v) => v], yaw: [angle, 0], repeat: [(v) => v, null], name: [words(40), ''] }, HERE = { ...PLACE, at: [spot] }, ANYWHERE = { ...PLACE, at: [spot, [0, 0]] };
+const PLACE = { type: [(v) => v], yaw: [angle, 0], repeat: [(v) => v, null], name: [words(40), ''] }, HERE = { ...PLACE, at: [spot] }, ANYWHERE = { ...PLACE, at: [spot, [0, 0]] };
 const REPEAT = { count: [int(1, 500)], step: [spot, [0, 0]], turn: [angle, 0] }, ONCE = { count: 1, step: [0, 0], turn: 0 };
 const GROUP = { ...ANYWHERE, items: [(v) => v] };
 const LOOK = { deck: [find('materials'), 'concrete'], body: [one('cast', 'steel', 'timber', 'boards', 'pad'), null], boards: [pair(INK), ['#d6d2c6', '#a8402f']], number: [paintable(2), ''], wheels: [yes, false], ruler: [yes, false] };
 const width = (low, high, usual) => [num(low, high), usual], depth = num(0.05, 3), low = num(0.03, 0.31); // low: less than a wheel is high up to its axle
 export const OBJECTS = {
-  ramp: { shape: [shape], width: width(1, 40), marks: [one('run-up', 'landing', 'scale', 'stoppie'), 'run-up'], look: [(v, where, map) => fields(LOOK, v, where, map), {}] },
+  ramp: { shape: [shape], width: width(1, 40), marks: [one('run-up', 'landing', 'scale', 'stoppie'), 'run-up'], look: [as({ table: LOOK }, (v, where, map) => fields(LOOK, v, where, map)), {}] },
   bank: { shape: [shape], width: width(2, 100, null), radius: [num(3, 60), null], angle: [num(10, 360), 180] },
   board: { shape: [shape], width: width(1, 20), color: [INK, '#d9a01f'], stripes: [yes, true] },
   wall: { width: width(4, 100, 22), upright: [num(1, 60), 5.6] },
@@ -94,7 +95,7 @@ export const OBJECTS = {
   mound: { shape: [shape], width: width(2, 40) },
   area: { size: [pair(num(2, 316))], ground: [one('asphalt', 'dirt')] },
 };
-const FRESH = [(v, where, map) => (Array.isArray(v) ? pair(num(0, 1))(v, where, map) : num(0, 1)(v, where)), 0.7], INKS = [inTurn(color(PAINTS)), 'white'], THICK = width(0.05, 3, 0.12);
+const FRESH = [as({ turn: num(0, 1).is }, (v, where, map) => (Array.isArray(v) ? pair(num(0, 1))(v, where, map) : num(0, 1)(v, where))), 0.7], INKS = [inTurn(color(PAINTS)), 'white'], THICK = width(0.05, 3, 0.12);
 export const PAINT = {
   line: { from: [spot], to: [spot], width: THICK, color: INKS, fresh: FRESH, renewed: [num(0, 1), 0] },
   curve: { points: [list(spot, 3, 100)], width: THICK, color: INKS, fresh: FRESH },
@@ -104,15 +105,21 @@ export const PAINT = {
   crosses: { count: [pair(int(1, 60))], step: [num(1, 50), 10], share: [num(0, 1), 1], fresh: FRESH },
   doughnuts: { count: [int(1, 6), 3] },
 };
+const START = { at: [pair(num(4 - LOT, LOT - 4))], yaw: [angle, 0] }, FENCE = { side: [one('north', 'east', 'south', 'west')], from: [num(-LOT, LOT)], to: [num(-LOT, LOT)] }, PUDDLE = { 2: [num(2, 20)] };
 const TOP = {
   format: [one('motard-map')], version: [(v, where) => (v === 1 || v === 2 ? v : bad(where, Number.isInteger(v) && v > 2 ? 'this map was made for a newer version of the game' : 'must be 1 or 2'))],
   name: [words(40)], author: [words(40), ''], size: [(v, where) => (v === 2 * LOT ? v : bad(where, `must be ${2 * LOT}: no other size can be built yet`)), 2 * LOT],
-  start: [(v, where, map) => fields({ at: [pair(num(4 - LOT, LOT - 4))], yaw: [angle, 0] }, v, where, map)],
+  start: [(v, where, map) => fields(START, v, where, map)],
   ground: [one('asphalt', 'grass'), 'asphalt'], materials: [named(material), {}], shapes: [named(parts), {}],
   objects: [(v) => v, []], paint: [(v) => v, []],
-  fence: [list((v, where, map) => fields({ side: [one('north', 'east', 'south', 'west')], from: [num(-LOT, LOT)], to: [num(-LOT, LOT)] }, v, where, map), 0, 40), []],
-  puddles: [list((v, where) => list((w) => w, 3, 3)(v, where).map((w, i) => (i < 2 ? num(-LOT, LOT) : num(2, 20))(w, `${where}[${i}]`)), 0, 60), []],
+  fence: [list((v, where, map) => fields(FENCE, v, where, map), 0, 40), []],
+  puddles: [list((v, where) => list((w) => w, 3, 3)(v, where).map((w, i) => (i < 2 ? num(-LOT, LOT) : PUDDLE[2][0])(w, `${where}[${i}]`)), 0, 60), []],
 };
+
+const tableOf = (type, what) => { const own = (what === 'paint' ? PAINT : OBJECTS)[type]; return type === 'group' ? GROUP : { ...(own.from || own.points ? ANYWHERE : HERE), ...own }; };
+/** What the editor may change of a thing in a list of the file, of the start, and of what has no place on the lot: key: [check, what it is if left out]. */
+export const FIELDS = { start: START, puddle: PUDDLE, fence: FENCE, material: MATERIAL, map: { author: TOP.author, ground: TOP.ground } }, fieldsOf = (it, what) => (Array.isArray(it) ? PUDDLE : it.type ? tableOf(it.type, what) : START);
+export const materials = (raw) => [...Object.keys(OWN), ...Object.keys(raw.materials ?? {}).filter((name) => name !== 'note')];
 
 /** Lays out a list of the file: each thing in its place on the lot, with x, z and yaw; groups are taken apart and repeats written out. */
 function lay(raw, what, where, map, home = { x: 0, z: 0, yaw: 0 }, deep = 0) {
@@ -121,7 +128,7 @@ function lay(raw, what, where, map, home = { x: 0, z: 0, yaw: 0 }, deep = 0) {
   raw.forEach((item, i) => map.attempt(() => {
     const here = `${where}[${i}]`, type = item?.type;
     if (type !== 'group' && !(typeof type === 'string' && Object.hasOwn(table, type))) bad(`${here}.type`, `must be one of: ${Object.keys(table).join(', ')}, group`);
-    const allowed = type === 'group' ? GROUP : { ...(what === 'paint' && table[type].from || table[type].points ? ANYWHERE : HERE), ...table[type] }, { count, step, turn } = item.repeat === undefined ? ONCE : fields(REPEAT, item.repeat, `${here}.repeat`, map);
+    const allowed = tableOf(type, what), { count, step, turn } = item.repeat === undefined ? ONCE : fields(REPEAT, item.repeat, `${here}.repeat`, map);
     for (let copy = 0; copy < count; copy++) {
       const { at, ...own } = fields(allowed, item, here, { ...map, copy });
       if ((map.left -= type === 'crosses' ? own.count[0] * own.count[1] : what === 'paint' ? (own.text ?? own.points)?.length ?? 1 : 1) < 0) bad(here, `is too much: a map may have ${MOST[what]} things in ${what}, counting each copy${what === 'paint' ? ', cross, letter and point of a curve' : ''}`);

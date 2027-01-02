@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EMPTY, THINGS, add, copy, createEdit, culprit, find, inWords, move, remove, snap, title, turn, whole } from '../src/edit.js';
-import { OBJECTS, readMap, writeMap } from '../src/map.js';
+import { EMPTY, THINGS, add, copy, createEdit, culprit, find, inWords, listOf, move, remove, snap, title, turn, whole } from '../src/edit.js';
+import { OBJECTS, PAINT, readMap, writeMap } from '../src/map.js';
 import { figures, pick } from '../src/plan.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../${name}.json`, import.meta.url), 'utf8')), all = load('test/everything'), things = Object.values(THINGS).flat();
@@ -13,10 +13,10 @@ const places = (map, where) => figures(map).filter((f) => f.whole === where).fla
 const same = (a, b, far = 0.02) => a.length === b.length && a.every((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) < far);
 
 test('every type can be added, stands right on an empty lot, and is drawn where one can click it', () => {
-  assert.deepEqual([...new Set(things.map(([, { type }]) => type))].sort(), Object.keys(OBJECTS).sort());
+  assert.deepEqual([...new Set(things.filter(([, it]) => it.type).map(([, { type }]) => type))].sort(), [...Object.keys(OBJECTS), ...Object.keys(PAINT)].sort());
   for (const [name, it] of things) {
-    const edit = start(EMPTY), { made, refused } = edit.change((raw) => add(raw, 'objects', it, [30, 20]));
-    assert.deepEqual([refused, edit.faults, made], [undefined, [], 'objects[0]'], name);
+    const edit = start(EMPTY), { made, refused } = edit.change((raw) => add(raw, it, [30, 20]));
+    assert.deepEqual([refused, edit.faults, made], [undefined, [], `${listOf(it)}[0]`], name);
     readMap(writeMap(edit.raw));
     const shown = figures(edit.map), { x, z, far } = shown.find((f) => f.whole === made), spots = Array.from({ length: 41 * 41 }, (_, i) => pick(shown, x + far * (i % 41 / 20 - 1), z + far * (Math.floor(i / 41) / 20 - 1), 0.1));
     assert.ok(spots.some((f) => f?.whole === made), name);
@@ -40,7 +40,7 @@ test('whatever a map holds moves and turns as one piece, and nothing else with i
 });
 
 test('a turn to the left is one on the plan too: from ahead to +x', () => {
-  const edit = start(EMPTY), where = edit.change((raw) => add(raw, 'paint', { type: 'line', from: [0, -5], to: [0, 5] }, [10, 10])).made ?? 'paint[0]';
+  const edit = start(EMPTY), where = edit.change((raw) => add(raw, { type: 'line', from: [0, -5], to: [0, 5] }, [10, 10])).made ?? 'paint[0]';
   edit.change((raw) => turn(find(raw, where), 90));
   const { from, to } = edit.map.paint[0];
   assert.ok(same([from, to], [[5, 10], [15, 10]]), JSON.stringify([from, to]));
@@ -48,14 +48,14 @@ test('a turn to the left is one on the plan too: from ahead to +x', () => {
 
 test('copies, takes away, and goes back and forth', () => {
   const edit = start(EMPTY), count = () => edit.raw.objects.length;
-  edit.change((raw) => add(raw, 'objects', { type: 'cone' }, [5, 5]));
+  edit.change((raw) => add(raw, { type: 'cone' }, [5, 5]));
   assert.equal(edit.change((raw) => copy(raw, 'objects[0]')).made, 'objects[1]');
   assert.deepEqual(edit.raw.objects[1].at, [2, 5]);
   edit.change((raw) => remove(raw, 'objects[0]'));
   assert.deepEqual([count(), edit.back, edit.forth], [1, true, false]);
   edit.undo(); edit.undo(); assert.equal(count(), 1); assert.deepEqual(edit.raw.objects[0].at, [5, 5]);
   edit.redo(); assert.equal(count(), 2);
-  edit.change((raw) => add(raw, 'objects', { type: 'cone' })); assert.equal(edit.forth, false);
+  edit.change((raw) => add(raw, { type: 'cone' })); assert.equal(edit.forth, false);
   for (let i = 0; i < 9; i++) edit.undo();
   assert.deepEqual([count(), edit.back], [0, false]);
   assert.equal(EMPTY.objects.length, 0);
@@ -74,7 +74,7 @@ test('what stands wrong is laid out all the same, every fault is told in words, 
   assert.deepEqual(new Set(edit.faults.map(culprit)), new Set(['objects[1]', 'objects[2]', 'start']));
   assert.equal(new Set(figures(edit.map).map((f) => f.whole)).size, 4);
   const before = edit.raw, { refused } = edit.change((raw) => { raw.objects[2].width = 99; }, 'objects[2]');
-  assert.match(inWords(edit.raw, refused), /^Kicker\.width: must be a number from 1 to 40/);
+  assert.match(inWords(edit.raw, refused), /^Kicker, width: must be a number from 1 to 40/);
   assert.equal(edit.raw, before);
   assert.match(edit.change((raw) => { raw.name = 'x'.repeat(41); }).refused, /^name: must be a text/);
   assert.throws(() => edit.open({ format: 'other' }), /format/);

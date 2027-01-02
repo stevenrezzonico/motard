@@ -70,7 +70,7 @@
   #menu label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; font-size: 18px; }
   .parts div { display: grid; grid: auto / 1fr 1fr; column-gap: 16px; padding: 0 0 8px; }
   .parts div label:first-child, .parts .shape, .parts .shape + label:not(.shape) { grid-column: 1 / 3; }
-  .parts summary { padding: 5px 0; font-size: 18px; cursor: pointer; border-top: 1px solid var(--line); }
+  .parts summary, .folds summary { padding: 5px 0; font-size: 18px; cursor: pointer; border-top: 1px solid var(--line); }
   .parts label.on { color: var(--hot); }
   #menu .paintbox { position: sticky; bottom: -18px; padding: 2px 0 10px; background: #14171b; border-top: 1px solid var(--line); }
   #menu .paintbox[hidden] { display: none; }
@@ -96,7 +96,16 @@
   #menu .row button { height: 32px; margin-top: 2px; padding: 0; font-size: 16px; text-align: center; }
   .things { flex-wrap: wrap; padding: 2px 0 10px; }
   #menu .things button { flex: 1 1 140px; height: 32px; margin: 0; padding: 0 10px; font-size: 16px; }
-  #menu #mapName { width: 210px; text-transform: none; }
+  #menu #mapName { width: 210px; }
+  #menu #mapName, #menu input.plain { text-transform: none; }
+  .form .line { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 16px; }
+  .form .line span { flex: 1; }
+  #menu .form input[type=number] { width: 78px; height: 28px; padding: 0 2px 0 8px; }
+  #menu .form input[type=color][hidden] { display: none; }
+  #menu .form select { width: auto; max-width: 170px; }
+  #details summary { padding: 5px 0; font-size: 16px; cursor: pointer; }
+  #menu .form button { height: 30px; margin: 4px 0; font-size: 16px; }
+  .one { padding: 4px 0 8px; }
   #menu #mapperNote { height: auto; padding: 8px 0 0; margin: 0; font-size: 15px; line-height: 1.4; color: #ff9d86; background: none; }
   #menu #mapperNote:empty { display: none; }
   #menu #picked { margin-top: 12px; font-size: 20px; color: var(--ink); }
@@ -212,10 +221,13 @@
     <div id="tools">
       <div class="row"><button type="button" id="mapLeft">Turn left</button><button type="button" id="mapRight">Turn right</button></div>
       <div class="row"><button type="button" id="mapCopy">Copy</button><button type="button" id="mapRemove">Delete</button></div>
+      <div id="details" class="form"></div>
     </div>
     <h3>Add</h3>
     <div id="things" class="parts"></div>
     <h3>Map</h3>
+    <div id="mapDetails" class="form"></div>
+    <div class="folds form"><details><summary>Materials</summary><div id="materials"></div></details><details><summary>Red and white fence</summary><div id="fence"></div></details></div>
     <div class="row"><button type="button" id="mapSave">Save</button><button type="button" id="mapOpen">Open</button></div>
     <div class="row"><button type="button" id="mapEmpty">Empty lot</button><button type="button" id="mapTake">Copy the one I ride</button></div>
     <input type="file" id="mapperFile" accept=".json" hidden>

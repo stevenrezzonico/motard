@@ -1,5 +1,6 @@
 // The lot from above for the map editor: every thing of a map as an outline to draw and to click on. Up is the way the start looks at yaw 0, +z, and +x lies to the left, as for a rider who looks that way.
 import { curve } from './builder.js';
+import { css } from './livery.js';
 import { LOT } from './map.js';
 import { BUILD, DECK, along, frame, outline, ramp, spread } from './pieces.js';
 import { whole } from './edit.js';
@@ -7,7 +8,6 @@ import { whole } from './edit.js';
 const { PI, abs, ceil, cos, hypot, max, min, sin } = Math, TAU = 2 * PI;
 const GROUND = { asphalt: '#5b5e62', grass: '#566b3c', dirt: '#8d6c49' }, CONCRETE = '#b4b3ac', STEEL = '#7d858c', WHITE = '#e4e1d8', ORANGE = '#d9742f', DARK = '#1d1f22';
 const DECKS = { slab: CONCRETE, wood: '#bd9561', film: '#70503c' }, PAINTED = { plain: CONCRETE, red: '#b03b2c', white: WHITE, orange: ORANGE };
-const css = (color) => `#${color.toString(16).padStart(6, '0')}`;
 
 // ---- outlines: closed rings of places [x, z] ----
 const box = (o, back, ahead, half) => { const at = frame(o); return [at(back, half), at(ahead, half), at(ahead, -half), at(back, -half)]; };
