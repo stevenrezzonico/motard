@@ -8,7 +8,7 @@ import { createStunts, updateStunts } from './stunts.js';
 import { clock, createLaps, gapText } from './laps.js';
 import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
-import { guide } from './keys.js';
+import { guide, layout } from './keys.js';
 import { createMenu } from './menu.js';
 import { load, save, wear } from './settings.js';
 import { CHOSEN, MAP, TROUBLE } from './map.js';
@@ -104,7 +104,7 @@ function start() {
   const settings = load();
   let binds = settings; // which key and button does what
   const help = () => $('help').replaceChildren(...guide(binds).map((row) => { const tr = document.createElement('tr'); tr.append(...row.map((textContent) => Object.assign(document.createElement('td'), { textContent }))); return tr; }));
-  wear(settings); help();
+  wear(settings); help(); layout?.then(help); // again with what is printed on this keyboard
   const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown, () => binds), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const values = $('values'), label = createLabel(() => { const [, pad, keys] = guide(binds).find(([what]) => what === 'Custom camera'); return `Move and zoom it with ${pad}, or ${keys}`; }), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);

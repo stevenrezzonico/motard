@@ -58,5 +58,6 @@ test('the table in the picture names what the player has', () => {
   const text = (binds) => guide({ keys: KEYS, pad: PAD, swap: false, ...binds }).map((row) => row.join(' | ')).join('\n');
   assert.match(text(), /Throttle \| RT \| W\n.*\nRear brake \| LB \| Space\nSteer \| Left stick \| A D\n.*↑ ↓ ← →\nClutch pop \| A or RB, release \| Left Shift/);
   assert.match(text({ keys: bind(KEYS, 'throttle', 'Digit1'), pad: bind(PAD, 'throttle', 2), swap: true }), /Throttle \| X \| 1\n.*\n.*\nSteer \| Right stick/);
+  assert.match(text({ pad: bind(PAD, 'up', 2) }), /Custom camera \| X ↓ ← →, RB \+ X ↓ \| I K J L, U O/);
   for (const [name, [, key]] of Object.entries(ACTIONS)) if (key) assert.ok(keyName(key).length < 12, name);
 });

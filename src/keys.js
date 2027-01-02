@@ -13,7 +13,7 @@ export const KEYS = usual(1), PAD = usual(2), trigger = (button) => STICKS.inclu
 const BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
 const NAMES = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', NumpadEnter: 'Num Enter', Escape: 'Esc' };
 let printed; // what is printed on the keys of this keyboard, where the browser tells: a W is a Z on a French one
-globalThis.navigator?.keyboard?.getLayoutMap?.().then((map) => { printed = map; }, () => {});
+export const layout = globalThis.navigator?.keyboard?.getLayoutMap?.().then((map) => { printed = map; }, () => {});
 export const buttonName = (button) => BUTTONS[button] ?? '';
 export const keyName = (code = '') => NAMES[code] ?? (/^(Key|Digit|[A-Z][a-z]+$)/.test(code) && printed?.get(code)?.trim().toUpperCase() || code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2'));
 /** Whether a key can be given to something: not those that the browser or the menu needs. */
@@ -30,10 +30,10 @@ export const cleanKeys = (raw) => sound(raw, KEYS, (v) => typeof v === 'string' 
 
 /** The table at the edge of the picture: [what, on the gamepad, on the keyboard]. */
 export function guide({ keys, pad, swap }) {
-  const k = (...names) => names.map((name) => keyName(keys[name])).join(' '), b = (name) => buttonName(pad[name]), views = ['up', 'down', 'left', 'right'], dpad = views.every((name) => pad[name] === PAD[name]) ? 'D-pad' : views.map(b).join(' ');
+  const k = (...names) => names.map((name) => keyName(keys[name])).join(' '), b = (name) => buttonName(pad[name]), views = ['up', 'down', 'left', 'right'], own = views.some((name) => pad[name] !== PAD[name]), short = (...names) => names.map((name) => b(name).replace(/D-pad (\w+)/, (_, way) => ({ up: '↑', down: '↓', left: '←', right: '→' })[way])).join(' '); // short: or the table would reach the gauges
   return [
     ['Throttle', b('throttle'), k('throttle')], ['Front brake', b('frontBrake'), k('frontBrake')], ['Rear brake', b('rearBrake'), k('rearBrake')], ['Steer', swap ? 'Right stick' : 'Left stick', k('steerLeft', 'steerRight')],
     ['Body (air: flip, whip)', swap ? 'Left stick' : 'Right stick', k('forward', 'back', 'bodyLeft', 'bodyRight')], ['Clutch pop', `${b('clutch')} or ${b('clutchOrZoom')}, release`, k('clutch')], ['Walk backwards', `Stand, ${b('frontBrake')} again`, `${k('frontBrake')} again`],
-    ['Reset (twice: start)', b('reset'), k('reset')], ['Next camera', b('camera'), k('camera')], ['Custom camera', `${dpad}, ${b('clutchOrZoom')} + ${dpad}`, `${k(...views)}, ${k('nearer', 'further')}`], ['Sound on or off', b('mute'), k('mute')], ['Pause, settings', b('pause'), 'Esc'],
+    ['Reset (twice: start)', b('reset'), k('reset')], ['Next camera', b('camera'), k('camera')], ['Custom camera', own ? `${short(...views)}, ${b('clutchOrZoom')} + ${short('up', 'down')}` : `D-pad, ${b('clutchOrZoom')} + D-pad`, `${k(...views)}, ${k('nearer', 'further')}`], ['Sound on or off', b('mute'), k('mute')], ['Pause, settings', b('pause'), 'Esc'],
   ];
 }
