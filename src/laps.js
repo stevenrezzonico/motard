@@ -1,7 +1,6 @@
 // Lap times. The clock starts at the line of a grid that lies on a track and goes on until that line comes again. A lap over the jumps counts; one that leaves out a jump or another part of the track does not.
-import game from '../package.json' with { type: 'json' };
+import { bests } from './stored.js';
 
-const STORE = 'motard-laps';
 const SIDE = 1, SPARE = 5, LEFT = 15, SHOW = 3; // m beside the track that are still on it; m a way beside the track may be shorter than the track; s off the track until the clock goes away; s a message stays
 const { abs, hypot } = Math;
 
@@ -25,15 +24,11 @@ function course({ objects }) {
   return null;
 }
 
-// Every version rides a little differently, so each starts without best laps. A browser may refuse to store anything: the best lap then lasts until the page closes.
-function kept() { try { const all = JSON.parse(localStorage.getItem(STORE)); return all.version === game.version ? all : {}; } catch { return {}; } }
-function keep(name, best) { try { localStorage.setItem(STORE, JSON.stringify({ ...kept(), version: game.version, [name]: best })); } catch {} }
-
 /** The clock of a map, or null where there is no lap to ride. Times are in seconds, null until there is one; home: the ride starts on the track. */
 export function createLaps(map) {
   const c = course(map);
   if (!c) return null;
-  const { line, long, half, jumps } = c, name = `${map.name} ${long.toFixed(1)}`, stored = kept()[name], start = nearest(line, map.start.x, map.start.z); // another track under the same name has a best lap of its own
+  const { line, long, half, jumps } = c, name = `${map.name} ${long.toFixed(1)}`, store = bests('motard-laps'), stored = store.of(name), start = nearest(line, map.start.x, map.start.z); // another track under the same name has a best lap of its own
   const s = { running: false, time: 0, cut: false, last: null, best: stored > 0 ? stored : null, gap: null, say: null, home: hypot(start.x - map.start.x, start.z - map.start.z) < half };
   let x = 0, z = 0, ahead = 0, place = null, on = false, gone = 0, beside = 0, away = 0, show = 0; // ahead: m past the line; place: of the track, where the bike last was on it; gone: m of the track since the line; beside: m ridden off the track
 
@@ -45,7 +40,7 @@ export function createLaps(map) {
     s.last = s.time; s.gap = s.best === null ? null : s.last - s.best;
     const better = s.gap === null || s.gap < 0;
     say(clock(s.last), s.gap === null ? 'first lap' : `${gapText(s.gap)}${better ? '  best lap' : ''}`);
-    if (better) keep(name, s.best = s.last);
+    if (better) store.put(name, s.best = s.last);
   }
 
   return Object.assign(s, {

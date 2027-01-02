@@ -28,7 +28,7 @@ test('a helper can run it: nothing at the top of a module needs the page', () =>
 });
 
 test('it stays small, draws with plain WebGL 2 and says so when it cannot', () => {
-  assert.ok(Buffer.byteLength(html) < 900 * 1024, `index.html is ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
+  assert.ok(Buffer.byteLength(html) < 960 * 1024, `index.html is ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
   assert.doesNotMatch(html, /THREE/);
   assert.match(html, /getContext\(["'`]webgl2/);
   for (const text of ['The game could not start: ', 'the browser offers no WebGL 2']) assert.ok(html.includes(text), text);

@@ -10,7 +10,7 @@ const answers = { getParameter: 8, getProgramParameter: true, getActiveUniform: 
 const pretend = (own) => new Proxy(own, { get: (o, n) => (n in o ? o[n] : /^[A-Z]/.test(n) ? n : () => (n === 'getExtension' ? pretend({}) : answers[n] ?? {})) });
 function page(stored = {}, change = () => {}) {
   const heard = {}, frames = [], els = {}, errors = [];
-  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, replaceChildren() {}, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1, 2].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
+  const el = () => { const on = {}, e = { style: {}, classList: { toggle() {}, add() {}, remove() {} }, options: [], hidden: false, on, clientWidth: 1200, clientHeight: 700, offsetWidth: 390, setAttribute(k, v) { assert.ok(!/NaN|undefined/.test(v), `${k}="${v}"`); e[k] = v; }, addEventListener: (t, f) => { (on[t] ??= []).push(f); }, append() {}, replaceChildren(...kids) { e.children = kids; }, before() {}, remove() {}, focus() {}, querySelectorAll: () => [{ offsetParent: {}, focus() {}, addEventListener() {} }], showModal() { e.open = true; }, close() { e.open = false; }, getContext: (kind) => (kind === 'webgl2' ? pretend({ drawingBufferWidth: 1200, drawingBufferHeight: 700 }) : pretend({})), cloneNode: el, open: false }; e.children = [0, 1, 2].map(() => ({ style: {} })); let kid; Object.defineProperty(e, 'firstElementChild', { get: () => (kid ??= el()) }); return e; };
   const window = { console: { ...console, error: (e) => errors.push(e) }, setTimeout, clearTimeout, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 700, screen: { width: 1200, height: 700 }, performance, navigator: { getGamepads: () => [] },
     document: { hidden: false, getElementById: (id) => (ids.has(id) ? els[id] ??= el() : null), createElement: el, addEventListener() {} }, addEventListener: (t, f) => { (heard[t] ??= []).push(f); }, requestAnimationFrame: (f) => frames.push(f), localStorage: { getItem: (key) => stored[key] ?? null, setItem(key, text) { stored[key] = text; }, removeItem(key) { delete stored[key]; } }, location: { reload() { window.reloads++; } }, reloads: 0 };
   window.window = window; window.touched = (e) => heard.pointerdown.forEach((f) => f(e)); change(window);
@@ -51,6 +51,20 @@ test('after a fall the bike stands up by itself, not in the menu; a press that c
   run(30); assert.ok(bike.crashed, 'one sees it lie there'); run(420); assert.equal(bike.crashed, null);
   const { x, z } = bike.pos; assert.ok(fromStart() > 5 && bike.vel.length() < 0.5, `${fromStart()} m from the start`);
   press(); assert.ok(Math.hypot(bike.pos.x - x, bike.pos.z - z) < 0.5, 'the same place'); press(); assert.ok(fromStart() < 0.5);
+  assert.deepEqual(errors, []);
+});
+
+test('the menu starts a lesson where it belongs; what it asks for gives points, a record and the next lesson; a second reset goes back to its start', async () => {
+  const stored = {}, { window, els, errors, ready, key, run } = page(stored); await ready(); run(2);
+  const { __game: game } = window, { bike } = game, press = () => { key('KeyR'); key('KeyR', 'keyup'); run(2); };
+  key('Escape'); key('Escape', 'keyup'); run(3); els.toTricks.on.click[0](); assert.ok(!els.tricks.hidden && els.lessonList.children.length === 10);
+  els.lessonList.children[2].on.click[0](); assert.ok(!els.menu.open); run(3);
+  assert.deepEqual([els.lesson.hidden, els.lesson.children[0].textContent, /\(W\)/.test(els.lesson.children[1].textContent)], [false, 'Burnout', true]);
+  game.drive = () => ({ throttle: 1, frontBrake: 1 }); run(300); game.drive = null; run(30);
+  assert.match(els.lesson.children[0].textContent, /^Burnout: done/); assert.match(els.combo.textContent, /^\d+$/); run(260); assert.match(els.combo.textContent + els.combo.className, /^\d+ points/);
+  assert.ok(JSON.parse(stored['motard-feats'])['on Playground'].burnout > 3 && /Burnout/.test(stored['motard-lessons']));
+  run(200); assert.equal(els.lesson.children[0].textContent, 'Wheelie'); press(); press(); assert.ok(Math.hypot(bike.pos.x + 98, bike.pos.z + 122) < 0.5, `${bike.pos.x} ${bike.pos.z}`);
+  key('Escape'); key('Escape', 'keyup'); run(3); els.toTricks.on.click[0](); els.lessonList.children[0].on.click[0](); els.menu.close(); run(2); assert.ok(els.lesson.hidden, 'chosen again, it ends');
   assert.deepEqual(errors, []);
 });
 

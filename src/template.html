@@ -38,6 +38,15 @@
   #stunt span { font-size: 20px; }
   #stunt.warn b, #stunt.crash b { color: var(--hot); }
   #stunt.done b { font-size: 28px; }
+  #combo { left: 50%; top: calc(9% + 70px); transform: translateX(-50%); font-size: 22px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .18s; }
+  #combo.on { opacity: 1; }
+  #combo.done { color: #ffd37a; }
+  #combo.crash { color: var(--hot); }
+  #lesson { left: 24px; top: 74px; width: min(330px, 42vw); font-size: 15px; line-height: 1.45; }
+  #lesson b { display: block; font-size: 20px; font-weight: 600; }
+  #lesson span { display: block; }
+  #lesson span + span { margin-top: 4px; color: var(--dim); }
+  #lesson[hidden], #values:not([hidden]) ~ #lesson { display: none; }
   #pad { right: 22px; top: 20px; width: 30px; opacity: .28; transition: opacity .3s; }
   #pad.on { opacity: 1; }
   #pad svg { display: block; width: 100%; }
@@ -89,6 +98,9 @@
   #menu header h2 { margin: 0; }
   #menu header button { flex: none; width: 38px; height: 38px; margin: 0; padding: 0 0 4px; font-size: 28px; line-height: 1; text-align: center; }
   #menu button small { float: right; font-size: 14px; line-height: 24px; color: var(--dim); }
+  #menu #lessonNote { margin: 0; }
+  #recordList { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; font-size: 16px; }
+  #recordList dd { margin: 0; text-align: right; }
   #menu .here { box-shadow: inset 3px 0 var(--hot); }
   .binds { display: grid; grid-template-columns: 1fr 88px 88px; gap: 4px 6px; align-items: center; font-size: 16px; }
   .binds:not(#binds) { font-size: 14px; color: var(--dim); text-align: center; }
@@ -149,7 +161,7 @@
   #menu #picked { margin-top: 12px; font-size: 20px; color: var(--ink); }
   #menu #tools[hidden], #menu p[hidden] { display: none; }
   @media (max-height: 800px) { #values { font-size: 11px; } }
-  @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
+  @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } #combo { top: calc(9% + 54px); font-size: 18px; } #lesson { font-size: 13px; } }
   @media (max-width: 540px) { #cluster { gap: 8px; } #body { left: auto; right: 26px; bottom: 100%; margin: 0 0 12px; } } /* an upright phone has no room beside the pitch gauge */
   body:has(#touch:not([hidden])) #cluster { bottom: 12px; gap: 14px; transform: translateX(-50%) scale(.65); transform-origin: bottom; }
   body:has(#touch:not([hidden])) #body { position: static; margin: 0; }
@@ -157,8 +169,10 @@
   body:has(#touch:not([hidden])) #lap b { font-size: 24px; }
   body:has(#touch:not([hidden])) #sound { right: auto; left: max(24px, env(safe-area-inset-left)); top: 72px; }
   body:has(#touch:not([hidden])) #camera { left: max(24px, env(safe-area-inset-left)); }
+  body:has(#touch:not([hidden])) #lesson { left: max(24px, env(safe-area-inset-left)); top: 12px; }
+  body:has(#touch:not([hidden])):has(#camera.on) #lesson, body:has(#touch:not([hidden])):has(#lesson:not([hidden])) #sound { visibility: hidden; }
   @media (min-width: 1000px) and (min-height: 600px) { body:has(#touch:not([hidden])) #cluster { transform: translateX(-50%); } }
-  @media (orientation: portrait) { body:has(#touch:not([hidden])) #cluster { bottom: 226px; transform: translateX(-50%) scale(.8); } body:has(#touch:not([hidden])) #stunt { top: 15%; } body:has(#touch:not([hidden])) #camera { top: 64px; } body:has(#touch:not([hidden])) #sound { top: 112px; } }
+  @media (orientation: portrait) { body:has(#touch:not([hidden])) #cluster { bottom: 226px; transform: translateX(-50%) scale(.8); } body:has(#touch:not([hidden])) #stunt { top: 15%; } body:has(#touch:not([hidden])) #combo { top: calc(15% + 50px); } body:has(#touch:not([hidden])) #lesson { top: 64px; width: auto; right: 24px; } body:has(#touch:not([hidden])) #camera { top: 64px; } body:has(#touch:not([hidden])) #sound { top: 112px; } }
 </style>
 </head>
 <body>
@@ -166,6 +180,7 @@
 <canvas id="plan" hidden></canvas>
 <div id="loading" role="status">Loading</div>
 <div class="hud" id="stunt" role="status"><b></b><span></span></div>
+<div class="hud" id="combo" role="status"></div>
 <div class="hud" id="cluster">
   <div class="gauge">
     <svg viewBox="0 0 118 66" aria-hidden="true"><path class="track" d="M9 60A50 50 0 0 1 109 60"/><line class="needle" id="lean" x1="59" y1="60" x2="59" y2="16"/></svg>
@@ -186,6 +201,7 @@
 <div class="hud" id="sound" role="status"></div>
 <div class="hud" id="lap"><b></b><span></span><span></span></div>
 <pre class="hud" id="values" hidden></pre>
+<div class="hud" id="lesson" hidden><b></b><span></span><span></span></div>
 <table class="hud" id="help"></table>
 <div id="touch" hidden>
   <div id="rideStick" class="stick"><i></i><span>gas</span><span>brake</span><span>steer</span></div>
@@ -205,6 +221,7 @@
     <h2>Paused</h2>
     <button type="button" id="resume">Resume</button>
     <button type="button" id="toMaps">Maps<small id="mapNow"></small></button>
+    <button type="button" id="toTricks">Lessons and records</button>
     <button type="button" id="toMapper">Map editor</button>
     <button type="button" id="toGarage">Bike</button>
     <button type="button" id="toWardrobe">Rider</button>
@@ -212,6 +229,14 @@
     <button type="button" id="toSettings">Settings</button>
     <p class="keys">Arrow keys or the D-pad move, Enter or A chooses, Esc or B goes back.</p>
     <p>Version <!--VERSION--></p>
+  </section>
+  <section id="tricks" hidden>
+    <header><button type="button" id="tricksDone" aria-label="Back">‹</button><h2>Stunts</h2></header>
+    <p id="lessonNote"></p>
+    <div id="lessonList"></div>
+    <h3>Your records on this map</h3>
+    <dl id="recordList"></dl>
+    <p>Stunts that follow each other within three seconds are one combo: its points are multiplied by how many kinds are in it. A fall loses it. Records start again with each new version of the game.</p>
   </section>
   <section id="maps" hidden>
     <header><button type="button" id="mapsDone" aria-label="Back">‹</button><h2>Maps</h2></header>

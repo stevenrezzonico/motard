@@ -1,7 +1,15 @@
 // The map the player chose: the name of one of the game's own, or the text of a file, kept in the browser and read before anything else, for the world is built from it while the modules load. Another map therefore starts the page anew.
+import game from '../package.json' with { type: 'json' };
+
 const STORE = 'motard-map', TRIED = 'motard-map-tried', DRAFT = 'motard-draft'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
-const read = (key) => { try { return globalThis.document ? localStorage.getItem(key) : null; } catch { return null; } };
-const write = (key, text) => { try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); return true; } catch { return false; } }; // full, or a browser that stores nothing
+export const read = (key) => { try { return globalThis.document ? localStorage.getItem(key) : null; } catch { return null; } };
+export const write = (key, text) => { try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); return true; } catch { return false; } }; // full, or a browser that stores nothing
+
+/** The best so far, by a name that says on which map. Every version rides a little differently, so each starts without. */
+export const bests = (store) => {
+  const all = () => { try { const old = JSON.parse(localStorage.getItem(store)); return old.version === game.version ? old : {}; } catch { return {}; } };
+  return { of: (name) => all()[name], put: (name, best) => write(store, JSON.stringify({ ...all(), version: game.version, [name]: best })) };
+};
 
 /** What the editor is making: text, kept apart from the map that is played, so that playing another one never costs it. */
 export const draft = () => read(DRAFT), keepDraft = (text) => write(DRAFT, text);

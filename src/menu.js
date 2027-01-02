@@ -12,11 +12,11 @@ import { again, draft, play } from './stored.js';
 const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
 const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
 
-const PAGES = { paused: [], settings: ['toSettings', 'back'], garage: ['toGarage', 'garageDone', 'bike'], wardrobe: ['toWardrobe', 'wardrobeDone', 'rider'], mapper: ['toMapper', 'mapperDone'], controls: ['toControls', 'controlsDone'], maps: ['toMaps', 'mapsDone'] }; // each with the button that leads there, the one back, and what it shows
+const PAGES = { paused: [], settings: ['toSettings', 'back'], garage: ['toGarage', 'garageDone', 'bike'], wardrobe: ['toWardrobe', 'wardrobeDone', 'rider'], mapper: ['toMapper', 'mapperDone'], controls: ['toControls', 'controlsDone'], maps: ['toMaps', 'mapsDone'], tricks: ['toTricks', 'tricksDone'] }; // each with the button that leads there, the one back, and what it shows
 const PATIENCE = 6; // s to press the key or button one wants
 
-/** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. */
-export function createMenu(settings, change, studio, show) {
+/** settings: from load(). change(settings): called after every choice, once LIVERY is due. studio: of studio.js, the bike or the rider to look at while one changes them. show('bike' or 'rider'): called when they are needed; show(''): when they no longer are. tricks: { lessons(), or nothing where there are none, records(), learn(number) }. */
+export function createMenu(settings, change, studio, show, tricks) {
   const $ = (id) => document.getElementById(id), box = $('menu'), name = $('name'), number = $('number'), swing = $('swing'), rumble = $('rumble'), swap = $('swap'), volume = $('volume'), graphics = $('graphics'), values = $('showValues'), names = Object.fromEntries([...graphics.options].map((o) => [o.value, o.text]));
   let held = '', wait = 0, asking = null, deaf = false; // asking: what gets the next key or button, { kind, name, el, left }; deaf: the button it got was A, and letting go of that chooses nothing
 
@@ -31,8 +31,8 @@ export function createMenu(settings, change, studio, show) {
     $('plan').hidden = page !== 'mapper';
     if (!box.open) box.showModal();
     show(PAGES[page][2] ?? '');
-    if (page === 'maps') list(); else if (page === 'controls') note('');
-    ({ paused: $('resume'), settings: number, controls: first, maps: $('mapList').firstChild ?? $('loadMap'), ...editors })[page].focus();
+    if (page === 'maps') list(); else if (page === 'tricks') learned(); else if (page === 'controls') note('');
+    ({ paused: $('resume'), settings: number, controls: first, maps: $('mapList').firstChild ?? $('loadMap'), tricks: $('lessonList').firstChild ?? $('tricksDone'), ...editors })[page].focus();
   }
   function back() { const [door] = PAGES[shown()]; if (door) { open('paused'); $(door).focus(); } else box.close(); }
   function fill() {
@@ -82,6 +82,17 @@ export function createMenu(settings, change, studio, show) {
       b.addEventListener('click', () => { if (here) box.close(); else if (!play(map)) tell('This browser does not let the page store a map.'); });
       return b;
     }));
+  }
+
+  // ---- lessons and records ----
+  function learned() {
+    $('lessonNote').textContent = tricks.lessons ? 'Short exercises, one stunt each. Choose one; choose it again to end it.' : 'The lessons are on the playground: choose it under Maps.';
+    $('lessonList').replaceChildren(...(tricks.lessons ? tricks.lessons() : []).map(([name, done, on], i) => {
+      const b = make('button', { type: 'button', className: on ? 'here' : '' }, name, make('small', { textContent: done ? 'done' : '' }));
+      b.addEventListener('click', () => { tricks.learn(on ? -1 : i); if (on) open('tricks'); else box.close(); });
+      return b;
+    }));
+    $('recordList').replaceChildren(...tricks.records().flatMap(([what, much]) => [make('dt', { textContent: what }), make('dd', { textContent: much || '–' })]));
   }
 
   for (const [field, key, tidy] of [[name, 'name', cleanName], [number, 'number', cleanNumber]]) field.addEventListener('input', () => {

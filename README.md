@@ -48,6 +48,12 @@ A flip starts on the ramp. Ride up on the gas with the body forward, throw it ba
 
 A landing pushes the suspension in, and keeps it there for up to half a second. Flat ground takes a drop of about 11 m, or 50 m off a kicker; what the suspension cannot stop goes into the rider's legs, and on the front wheel alone into the arms, which hold less. Longer jumps need a ramp to come down on. A crooked landing is a question of speed: slow ones only shake you, fast ones throw you off.
 
+## Points, records and lessons
+
+Every stunt gives points once it is finished: the longer or the further round, the more. Stunts that follow each other within three seconds are one combo, and its points are multiplied by how many kinds are in it. The same stunt again is worth half. A fall loses the combo.
+
+**Lessons and records** in the pause menu keeps the best of each stunt, for each map: the longest wheelie in metres, the longest stoppie, jump, drift and so on. Like lap times, they start again with each new version of the game. On the playground the same page has ten short lessons, from the first wheelie to a 360. Each puts you where it starts, tells you what to do with your own controls, and goes on to the next one once it is done.
+
 ## Your own bike and rider
 
 Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each, and there are six exhausts: single, megaphone, dual, under the tail, two under the tail, and low. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for whoever rides it: four helmets (motocross, road, enduro, open with goggles and a scarf), race suit, T-shirt or hoodie, race suit, shorts or jeans, race gloves, light ones or bare hands, cross boots, high sneakers or skate shoes. Every piece goes with every other, "Whole outfit" puts on one from head to toe, and bare skin takes a tone of its own.
@@ -121,7 +127,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js`, `keys.js`, `touch.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls and the player's own keys |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `score.js`, `lessons.js`, `laps.js`, `input.js`, `keys.js`, `touch.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, points, records, lessons, lap times, controls and the player's own keys |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `edit.js`, `plan.js`, `form.js`, `side.js`, `editor.js` | the map editor: changing a map, the lot from above, the values of a thing, its side view, and the page |

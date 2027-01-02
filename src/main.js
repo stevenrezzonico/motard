@@ -7,6 +7,8 @@ import { createInput } from './input.js';
 import { createTouch } from './touch.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { clock, createLaps, gapText } from './laps.js';
+import { createScore } from './score.js';
+import { createLessons } from './lessons.js';
 import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
 import { guide, layout } from './keys.js';
@@ -38,8 +40,8 @@ function createHud() {
   const arc = (from, to, r) => `M${point(from, r)}A${r} ${r} 0 0 0 ${point(to, r)}`;
   $('pitchTrack').setAttribute('d', arc(-90, 90, 31));
   $('pitchSweet').setAttribute('d', arc(...BALANCE, 31) + arc(-BALANCE[1], -BALANCE[0], 31));
-  const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push'), lap = $('lap'), [lapTime, lapLast, lapBest] = lap.children;
-  return (bike, now, laps, connected, sound) => {
+  const speed = $('speed').firstElementChild, stunt = $('stunt'), [stuntName, stuntDetail] = stunt.children, rpm = $('rpm').firstElementChild, rider = $('rider'), push = $('push'), lap = $('lap'), [lapTime, lapLast, lapBest] = lap.children, combo = $('combo'), lesson = $('lesson'), lessonLines = lesson.children;
+  return (bike, now, laps, connected, sound, points, task) => {
     const lean = Math.round(bike.lean * DEG), pitch = Math.round(bike.pitch * DEG);
     set(speed, 'text', String(Math.round(bike.vel.length() * 3.6)));
     set($('gear'), 'text', String(bike.gear));
@@ -54,6 +56,10 @@ function createHud() {
     if (danger > 0.35) set(push, 'transform', `rotate(${Math.round(Math.atan2(slide * Math.sign(bike.lean) - tip, loop - bars) * DEG)} 33 33)`); // from the top: the way the body has to go
     if (now) { set(stuntName, 'text', now.name); set(stuntDetail, 'text', now.detail); }
     set(stunt, 'class', now ? `hud on ${now.kind}` : 'hud');
+    if (points) set(combo, 'text', points.text);
+    set(combo, 'class', points ? `hud on ${points.kind}` : 'hud');
+    lesson.hidden = !task;
+    task?.forEach((text, i) => set(lessonLines[i], 'text', text));
     if (laps) {
       set(lap, 'class', `hud${laps.running || laps.home ? ' on' : ''}${laps.running && laps.cut ? ' cut' : ''}`);
       set(lapTime, 'text', clock(laps.running ? laps.time : 0, 1));
@@ -97,9 +103,9 @@ function createRespawn() {
       still = crashed && Math.max(vel.length(), ragdoll.vel.length()) < 1 ? still + dt : 0;
       return still > 0.6 || (!!crashed && crashTime > 6);
     },
-    /** pressed: by the player, whose second press within 2.5 s goes to the start. Otherwise the place is kept, so that a press that comes just too late does not lead to the start. */
-    next(pressed) {
-      const at = pressed && sinceReset < 2.5 ? SPAWN : spots[0] ?? SPAWN;
+    /** pressed: by the player, whose second press within 2.5 s goes to `start`. Otherwise the place is kept, so that a press that comes just too late does not lead to the start. */
+    next(pressed, start) {
+      const at = pressed && sinceReset < 2.5 ? start : spots[0] ?? start;
       if (pressed) sinceReset = 0;
       spots = pressed ? [] : spots.slice(0, 1); wait = 0.5;
       return at;
@@ -112,7 +118,7 @@ function start() {
   let binds = settings; // which key and button does what
   const help = () => $('help').replaceChildren(...guide(binds).map((row) => { const tr = document.createElement('tr'); tr.append(...row.map((textContent) => Object.assign(document.createElement('td'), { textContent }))); return tr; }));
   wear(settings); help(); layout?.then(help); // again with what is printed on this keyboard
-  const bike = createBike(), cones = createCones(), touch = createTouch(), input = createInput(() => menu.shown, () => binds, touch), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
+  const bike = createBike(), cones = createCones(), touch = createTouch(), input = createInput(() => menu.shown, () => binds, touch), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP), score = createScore(MAP.name, laps), lessons = createLessons();
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
   const values = $('values'), label = createLabel(() => { if (touch.on) return 'Drag in the middle of the screen; two fingers zoom'; const [, pad, keys] = guide(binds).find(([what]) => what === 'Custom camera'); return `Move and zoom it with ${pad}, or ${keys}`; }), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false, time = 0, landing = null; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
@@ -130,7 +136,7 @@ function start() {
       waiting = false;
       if (!other || !graphics.choose(chosenGraphics = chosen.graphics)) scene.repaint();
     }, other ? 200 : studio.on ? 0 : 60);
-  }, studio, (what) => studio.show(what, bike));
+  }, studio, (what) => studio.show(what, bike), { lessons: CHOSEN === 'playground' && lessons.list, records: score.rows, learn(i) { lessons.start(i); if (lessons.place) reset(lessons.place); } });
 
   scene.setSwing(settings.swing);
   rumble.set(settings.rumble);
@@ -155,18 +161,19 @@ function start() {
     hear = 0.8;
   }
 
+  const home = () => lessons.place ?? SPAWN;
   function reset(at) {
     resetBike(bike, at);
-    stunts = createStunts();
-    laps?.put(bike, at === SPAWN);
-    if (at === SPAWN) createCones().forEach((c, i) => Object.assign(cones[i], c));
+    stunts = createStunts(); score.put();
+    laps?.put(bike, at === home());
+    if (at === home()) createCones().forEach((c, i) => Object.assign(cones[i], c));
     scene.snapCamera();
     rumble.rest();
   }
 
   function tick(dt) {
     const controls = { ...input(dt), ...game.drive?.(bike) };
-    if (respawn.fallen(bike, dt) || controls.reset) reset(respawn.next(controls.reset));
+    if (respawn.fallen(bike, dt) || controls.reset) reset(respawn.next(controls.reset, home()));
     browsed &&= !!(controls.view.x || controls.view.y || controls.view.zoom);
     label.camera(controls.camera ? scene.cycleCamera() : scene.adjustCamera(browsed ? { x: 0, y: 0, zoom: 0 } : controls.view, dt), dt);
     stepBike(bike, controls, dt);
@@ -176,10 +183,12 @@ function start() {
     if (controls.mute) sound.toggle();
     if (controls.pause) menu.open();
     const events = bike.events.splice(0), now = updateStunts(stunts, bike, events, dt);
+    if (score.update(stunts.feats, !!now && now.kind !== 'done', !!bike.crashed, dt)) stunts.done.detail += ' · new record';
+    lessons.update(stunts.feats, dt);
     sound.update(bike, cones, events, dt);
     rumble.update(bike, events, controls.motors, dt);
     if (Math.abs(bike.speed) > 4) $('help').classList.toggle('off', true); // add() would touch the page every time
-    hud(bike, (!bike.crashed && laps?.say) || now, laps, controls.connected, sound.state);
+    hud(bike, (!bike.crashed && laps?.say) || now, laps, controls.connected, sound.state, score.show, lessons.text(binds, touch.on ? 'touch' : controls.motors === null ? 'keys' : 'pad', bike.vel.length() > 3));
     model.update(bike, dt);
     time += dt;
     landing = events.findLast((e) => e.type === 'land') ?? landing;

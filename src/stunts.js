@@ -1,4 +1,4 @@
-// Names the stunt in progress for the HUD.
+// Names the stunt in progress for the HUD, and lists what was finished for score.js.
 import { heightAt } from './world.js';
 
 const DEG = 180 / Math.PI, GRACE = 0.2, SHOW_DONE = 2.2;
@@ -8,13 +8,19 @@ const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', wall: '
 const seconds = (t) => `${t.toFixed(1)} s`, held = (s) => `${seconds(s.wheel)}${s.far >= 10 ? ` · ${Math.round(s.far)} m` : ''}`; // how long it was held, and how far it went
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
-export const createStunts = () => ({ wheel: 0, kind: null, far: 0, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, round: false, done: null, doneTime: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, far: 0, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, round: false, tail: 0, burn: 0, done: null, doneTime: 0, feats: [] }); // feats: what was finished in the last picture, as [kind of score.js, how much]
 
-function finish(s, name, detail) {
+function finish(s, name, detail, ...feats) {
   s.done = { name, detail, kind: 'done' };
+  s.feats.push(...feats);
   s.doneTime = SHOW_DONE;
 }
 
+/** What a jump counts as. */
+function airFeats({ turned, whip, over, half }, time) {
+  const n = flips(turned, true);
+  return [['air', time], ...(n ? [[turned > 0 ? 'backflip' : 'frontflip', n]] : []), ...(half > 1.9 ? [['wall180', 1]] : whip > 0.45 ? [['whip', Math.round(whip * 60)]] : []), ...(over ? [['void', 1]] : [])];
+}
 /** Whole flips. Take-off and landing slopes eat part of a turn, and a landing on the rear wheel another: who has landed on the wheels was the right way up, so there the nearest number counts. */
 const flips = (turned, landed) => landed ? Math.round(Math.abs(turned) / (2 * Math.PI)) : Math.floor((Math.abs(turned) + 1.4) / (2 * Math.PI));
 function airStunt({ turned, whip, over, half }, time, landed) {
@@ -49,7 +55,7 @@ function wallRide(s, { wheels: { front, rear } }, dt) {
   const wheel = rear.on ? rear : front, name = WALLS[wheel.on?.name], { wall } = s, steep = name && wheel.n.y < STEEP;
   if (wall && !steep && name === wall.name) wall.back = true; // on its flat end: ridden off, not fallen off
   if (wall && (steep ? wall.name !== name : (wall.gap += dt) > 0.4)) {
-    if (wall.name === 'LOOP' || wall.name === 'CORKSCREW') { if (wall.low < ROUND && wall.back) finish(s, wall.name, 'all the way round'); } else if (wall.time > 0.8) finish(s, wall.low < ROUND ? 'UPSIDE DOWN' : wall.name, seconds(wall.time));
+    if (wall.name === 'LOOP' || wall.name === 'CORKSCREW') { if (wall.low < ROUND && wall.back) finish(s, wall.name, 'all the way round', [wall.name.toLowerCase(), 1]); } else if (wall.time > 0.8) finish(s, wall.low < ROUND ? 'UPSIDE DOWN' : wall.name, seconds(wall.time), ['wall', wall.time]);
     s.wall = null;
   }
   if (!steep) return null;
@@ -81,6 +87,7 @@ function halfTurn(s, { F, grounded, wheels: { front, rear } }) {
 
 /** Call once per frame. Returns { name, detail, kind } with kind 'active' | 'done' | 'warn' | 'crash', or null. */
 export function updateStunts(s, bike, events, dt) {
+  s.feats = [];
   if (bike.crashed) {
     Object.assign(s, createStunts());
     return { name: bike.crashed.toUpperCase(), detail: '', kind: 'crash' };
@@ -89,27 +96,31 @@ export function updateStunts(s, bike, events, dt) {
   if (bike.air) s.air = { half, turned: bike.air.turned, whip: Math.abs(bike.air.whipMax), time: bike.airTime, over: s.air?.over || heightAt(bike.pos.x, bike.pos.z) < -9 };
   if (s.air && events.some((e) => e.type === 'land')) {
     const landed = airStunt(s.air, s.air.time, true);
-    if (landed) finish(s, landed[0], 'landed');
+    if (landed) finish(s, landed[0], 'landed', ...airFeats(s.air, s.air.time));
   }
-  if (bike.grounded && half > 1.9 && !s.round) finish(s, 'WALL 180', `${Math.round(half * DEG)}°`); // a wall that leans back carries the wheels most of the way round
+  if (bike.grounded && half > 1.9 && !s.round) finish(s, 'WALL 180', `${Math.round(half * DEG)}°`, ['wall180', 1]); // a wall that leans back carries the wheels most of the way round
   s.round = half > 1.9;
   if (bike.grounded) s.air = null;
 
-  if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = s.far = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count
+  if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = s.far = s.tail = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count
   const kind = bike.wheelie ? 'WHEELIE' : bike.stoppie ? 'STOPPIE' : null;
   if (kind && (!s.kind || s.kind === kind)) {
     if (!s.kind) s.clutchUp = kind === 'WHEELIE' && bike.sim.kick > 2;
     s.kind = kind; s.wheel += dt; s.far += Math.abs(bike.speed) * dt; s.gap = 0;
   } else if (s.kind && ((s.gap += dt) > GRACE || kind)) {
-    if (s.wheel > 0.8) finish(s, s.kind, held(s));
-    s.kind = null; s.wheel = s.far = 0;
+    if (s.wheel > 0.8) finish(s, s.kind, held(s), [s.kind.toLowerCase(), s.far, s.wheel], ...(s.tail > 0.5 ? [['scrape', s.tail]] : []));
+    s.kind = null; s.wheel = s.far = s.tail = 0;
   }
-  if (finished360(s, bike, dt)) finish(s, '360', 'stoppie to wheelie');
+  if (finished360(s, bike, dt)) finish(s, '360', 'stoppie to wheelie', ['spin', 1]);
   const wall = wallRide(s, bike, dt);
   s.scrape = bike.scrape ? 0.5 : Math.max(0, s.scrape - dt); // stays up between bounces
+  if (s.scrape && s.kind) s.tail += dt;
   const drifting = bike.loose > 0.2 && Math.abs(bike.slide) > 0.14;
   if (drifting) s.drift += dt;
-  else if (s.drift) { if (s.drift > 0.8) finish(s, 'DRIFT', seconds(s.drift)); s.drift = 0; }
+  else if (s.drift) { if (s.drift > 0.8) finish(s, 'DRIFT', seconds(s.drift), ['drift', s.drift]); s.drift = 0; }
+  const burning = !kind && bike.wheels.rear.grounded && Math.abs(bike.speed) < 2 && bike.wheels.rear.speed > 5;
+  if (burning) s.burn += dt;
+  else if (s.burn) { if (s.burn > 1.5) finish(s, 'BURNOUT', seconds(s.burn), ['burnout', s.burn]); s.burn = 0; }
   s.doneTime -= dt;
 
   const active = (name, detail, k = 'active') => ({ name, detail, kind: k });
@@ -125,6 +136,6 @@ export function updateStunts(s, bike, events, dt) {
     const name = balanced ? `${s.kind} · BALANCE POINT` : s.clutchUp && s.wheel < 1.2 ? 'CLUTCH-UP' : s.kind;
     return active(name, held(s));
   }
-  if (!kind && bike.wheels.rear.grounded && Math.abs(bike.speed) < 2 && bike.wheels.rear.speed > 5) return active('BURNOUT', '');
+  if (burning) return active('BURNOUT', seconds(s.burn));
   return s.doneTime > 0 ? s.done : null;
 }
