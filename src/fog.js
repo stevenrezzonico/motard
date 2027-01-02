@@ -1,7 +1,7 @@
 // The air: haze over distance, and what the shadows take out of it. haze() lights all air as if nothing stood in the sun, so every profile looks alike;
 // the shafts then only take away the light of the air that lies in shadow, and nothing where there is none.
 import { BLOCKS, UNIT, screen, target } from './gl.js';
-import { FOG_DENSITY } from './look.js';
+import { FOG_DENSITY, GLARE } from './look.js';
 import { LOT } from './map.js';
 import { SHADOW_GLSL } from './shadows.js';
 
@@ -22,7 +22,7 @@ vec3 haze(vec3 light, vec3 way, float distance) {
   float clear = exp(-low * far * (${AIR.near} + ${AIR.deep} * far * far));
   vec3 through = clear + clear * (1. - clear) * vec3(.17, 0, -.2); // blue goes first: what is dark turns blue, what is white turns warm
   low *= low; glow *= glow;
-  vec3 sky = uFog.rgb + vec3(1., .94, .76) * (1.7 * glow * glow); // what sky.js draws at the horizon, so that the land ends without an edge
+  vec3 sky = uFog.rgb + ${GLARE} * (1.7 * glow * glow); // what sky.js draws at the horizon, so that the land ends without an edge
   return mix(sky, light, through) + through * sunlitAir(ahead) * (low * low * dust(d));
 }`;
 

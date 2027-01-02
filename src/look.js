@@ -1,10 +1,12 @@
 // How things look, as data: the light, and what each surface is made of. Colours come from the vertices, not from here.
 import { PARTS, paintOf } from './livery.js';
 import { Vector3 } from './math.js';
+import { evening } from './stored.js';
 
-export const SUN = new Vector3(-0.52, 0.45, -0.5).normalize(); // towards the sun
-export const SUN_COLOR = 0xffe5c2, SUN_POWER = 5, ENV_POWER = 0.75, EXPOSURE = 0.95;
-export const FOG = 0xb9cbd9, FOG_DENSITY = 0.0017; // the haze: also the colour of the sky at the horizon; squared exponential
+export const SUN = new Vector3(-0.52, evening ? 0.14 : 0.45, -0.5).normalize(); // towards the sun
+export const SUN_COLOR = evening ? 0xffa050 : 0xffe5c2, SUN_POWER = evening ? 3 : 5, ENV_POWER = evening ? 1 : 0.75, EXPOSURE = evening ? 1.45 : 0.95;
+export const SKY_POWER = evening ? 0.33 : 1, GLARE = evening ? 'vec3(.6, .3, .11)' : 'vec3(1., .94, .76)'; // the sky and its clouds, against those of the day; the haze round the sun
+export const FOG = evening ? 0xa07a6c : 0xb9cbd9, FOG_DENSITY = 0.0017; // the haze: also the colour of the sky at the horizon; squared exponential
 
 /** Layers of the detail texture: R tone, G and B the normal's x and y, A roughness; in the last two, which are full of holes, A is what is there. lot and cracks are read by ground-look.js, litter.js and marks.js, puddles by water.js; they say what the channels mean. Each is made in detail/<name>.js. */
 export const DETAIL = Object.fromEntries(['asphalt', 'concrete', 'grass', 'cladding', 'wood', 'metal', 'anodized', 'paint', 'sheet', 'rubber', 'leather', 'cloth', 'jersey', 'tread', 'lot', 'cracks', 'puddles', 'dirt', 'cover', 'leaves', 'wire'].map((name, i) => [name, i]));

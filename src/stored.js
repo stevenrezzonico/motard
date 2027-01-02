@@ -1,7 +1,7 @@
 // The map the player chose: the name of one of the game's own, or the text of a file, kept in the browser and read before anything else, for the world is built from it while the modules load. Another map therefore starts the page anew.
 import game from '../package.json' with { type: 'json' };
 
-const STORE = 'motard-map', TRIED = 'motard-map-tried', DRAFT = 'motard-draft'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
+const STORE = 'motard-map', TRIED = 'motard-map-tried', DRAFT = 'motard-draft', EVENING = 'motard-evening'; // TRIED: why the stored map may not be used; set for as long as nobody knows whether the game starts with it
 export const read = (key) => { try { return globalThis.document ? localStorage.getItem(key) : null; } catch { return null; } };
 export const write = (key, text) => { try { if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text); return true; } catch { return false; } }; // full, or a browser that stores nothing
 
@@ -13,6 +13,15 @@ export const bests = (store) => {
 
 /** What the editor is making: text, kept apart from the map that is played, so that playing another one never costs it. */
 export const draft = () => read(DRAFT), keepDraft = (text) => write(DRAFT, text);
+
+/** Whether the sun is low and the lamps are on: read before anything else too, and told to a helper in the same way, for shadows and sunlight are in the shaders and partly in the meshes. */
+export const evening = globalThis.motardEvening ?? read(EVENING) !== null;
+/** Starts the page anew in the evening, or by day. Returns false if the browser does not store it. */
+export function light(late) {
+  if (!write(EVENING, late ? '1' : null)) return false;
+  location.reload();
+  return true;
+}
 
 /** Why the stored map did not start last time, or null. */
 export const refused = read(TRIED);

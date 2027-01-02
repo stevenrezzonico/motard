@@ -3,7 +3,9 @@ import { HIGH } from '../litter.js';
 import { BLOCKS, program } from '../gl.js';
 import { HAZE_GLSL } from '../fog.js';
 import { DICE } from '../ground-look.js';
+import { LAMPS_GLSL } from '../lamps.js';
 import { DETAIL } from '../look.js';
+import { evening } from '../stored.js';
 import { SHADOW_GLSL } from '../shadows.js';
 import { ENV_GLSL } from '../sky.js';
 import { edges } from '../terrain.js';
@@ -14,7 +16,7 @@ import { blades, createTiles, look } from './tiles.js';
 export const HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler2DArrayShadow;\n';
 
 /** The light at a place of the ground: what the passes before the picture know of it, where it is in the picture, else a plain look into the shadow maps. */
-export const LIGHT_GLSL = (quality) => `${ENV_GLSL}${SHADOW_GLSL(quality)}
+export const LIGHT_GLSL = (quality) => `${ENV_GLSL}${LAMPS_GLSL}${SHADOW_GLSL(quality)}
 uniform highp sampler2D uShade, uBounce, uSunlit;
 vec4 lightOn(vec3 at) { // rgb: of the sky and all round, as envDiffuse(); a: the share of the sun
   vec4 clip = uViewProj * vec4(at, 1.);
@@ -98,7 +100,7 @@ void main() {
   vec3 tint = mix(vec3(.075, .057, .034), sward(dry) * (1.35 + .7 * two.x) * mix(1., .76, smoothstep(0., mix(14., 36., tall), d)), smoothstep(-.1, .5, high_)), sun = uSunColor.rgb * (aSky.w / 3.1416 * mix(exp2(-2.6 * (1. - high_)), 1., .12));
   tint = mix(tint, mix(vec3(.2, .19, .08), mix(vec3(.3, .22, .12), vec3(.13, .09, .06), own.y * own.y), max(seeds, .3)), uStalk);
   tint = mix(tint, own.y < .5 ? vec3(.42, .29, .02) : vec3(.42, .41, .38), clock); // dandelions, in flower and in seed
-  vLight = tint * (aSky.rgb * (.3 + .7 * high_) + sun * (max(nl, 0.) + max(-nl, 0.) * vec3(.9, 1.05, .45) + .15));
+  vLight = tint * (aSky.rgb * (.3 + .7 * high_)${evening ? ' + lampOn(world, vec3(0, 1, 0)) * (.3 + .7 * high_)' : ''} + sun * (max(nl, 0.) + max(-nl, 0.) * vec3(.9, 1.05, .45) + .15));
   vec3 h = normalize(uSun.xyz + v);
   float glance = 1. - dot(v, h); glance *= glance; glance *= glance;
   vLight = vLight * 1.08 + aSky.rgb * .035;

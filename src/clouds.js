@@ -1,6 +1,6 @@
 // The clouds, as the sky and the reflections see them: a field of cumulus and some cirrus above it, ray-marched once at the start into a map of the whole sky.
 import { UNIT, linear, screen } from './gl.js';
-import { SUN, SUN_COLOR, SUN_POWER } from './look.js';
+import { SKY_POWER, SUN, SUN_COLOR, SUN_POWER } from './look.js';
 
 const vec = (v) => `vec3(${v.map((x) => x.toFixed(4)).join()})`;
 const SUNNY = `vec2(${[SUN.x, SUN.z].map((v) => (v / SUN.y * 1.7).toFixed(3)).join()})`; // where the way to the sun crosses the clouds
@@ -128,7 +128,7 @@ void main() {
     step *= run; run *= 1.25;
     float share = 1. - exp(-min(deep / mix(.12, .05, clamp(p.y * 4. + 1., 0., 1.)), 1.) * 70. * step);
     vec3 light = LIGHT * ((.17 * exp(-.3 * behind) * (.35 + .65 * facing) + .04 * exp(-.04 * behind)) * open + edge * 1.1 * exp(-behind))
-      + mix(vec3(.34, .38, .43), vec3(.2, .3, .46), clamp(p.y * 1.1 + .3, 0., 1.)) * (.4 + .6 * exp(-inner * 3.)) * (.4 + .6 * open);
+      + mix(vec3(.34, .38, .43), vec3(.2, .3, .46), clamp(p.y * 1.1 + .3, 0., 1.)) * (.4 + .6 * exp(-inner * 3.)) * (${(0.4 * SKY_POWER).toFixed(3)} + ${(0.6 * SKY_POWER).toFixed(3)} * open);
     sum += vec4(light, 1) * (through * share * exp(-t * t / 170.));
     through *= 1. - share;
     t += step; from = t;
@@ -137,7 +137,7 @@ void main() {
   c.y += soft(c.x * .012, c.y * .012, .2) * 9.;
   float ice = soft(c.x * .012, c.y * .06, .4) * .5 + soft(c.x * .03, c.y * .22, .6) * .3 + soft(c.x * .09, c.y * .7, .8) * .2;
   ice = smoothstep(.4, .8, ice) * smoothstep(.3, .62, soft(c.x * .011, c.y * .017, .9)) * .5 * smoothstep(.05, .3, d.y) * through;
-  o = sum + vec4(vec3(1.5, 1.3, 1.1) + LIGHT * edge * .15, 1) * ice;
+  o = sum + vec4(${vec([1.5, 1.3, 1.1].map((v) => v * SKY_POWER))} + LIGHT * edge * .15, 1) * ice;
 }`;
 
 /** Starts the shaders; the function it returns makes what clouds() reads and leaves it bound to its unit for good. Call that once, before the sky is baked into the reflections. It draws: the Frame block must be bound, the viewport is not put back. */

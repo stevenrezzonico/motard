@@ -1,7 +1,7 @@
 // Helpers on other processor cores: each runs the page's own script once more, in which main.js starts no game and parts.js waits for jobs.
 // The first import of main.js: while the page's own thread is busy no helper can start, so they are called before anything else, and the game waits until they are up. Not when the last start left everything they would make.
 import { script, there } from './kept.js'; // without the script the page does everything itself
-import { own } from './stored.js';
+import { evening, own } from './stored.js';
 
 const helpers = [], crew = []; // all that were called; [helper, port] of those that are up. What is posted to a helper itself waits until the page's thread has nothing to do; a port of its own does not.
 let turn = 0, open = 0;
@@ -20,7 +20,7 @@ export function call() {
   if (called) return called;
   const all = [];
   if (script) try {
-    const url = URL.createObjectURL(new Blob([own === null ? '' : `globalThis.motardMap = ${JSON.stringify(own)};`, script]));
+    const url = URL.createObjectURL(new Blob([`globalThis.motardEvening = ${evening};`, own === null ? '' : `globalThis.motardMap = ${JSON.stringify(own)};`, script]));
     for (let n = Math.min(8, Math.max(1, navigator.hardwareConcurrency - 1)); n--;) {
       const helper = new Worker(url);
       helpers.push(helper);

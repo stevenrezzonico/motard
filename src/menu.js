@@ -7,7 +7,7 @@ import { BIKE, RIDER } from './livery.js';
 import { CHOSEN, HOUSE, MAP, TROUBLE, readMap, source, writeMap } from './map.js';
 import { give as save, link, take } from './mapfile.js';
 import { clean, cleanName, cleanNumber } from './settings.js';
-import { again, draft, play } from './stored.js';
+import { again, draft, evening, light, play } from './stored.js';
 
 const PALETTE = [0x0c0d0f, 0x44474c, 0x9a9da2, 0xf2f1ec, 0xd4141c, 0xff5a14, 0xffd012, 0x8bd21c, 0x12803a, 0x12b5c9, 0x1556d6, 0x6a2bd0, 0xf0409a];
 const FIRST_REPEAT = 0.4, REPEAT = 0.13; // s, while a direction is held on the gamepad
@@ -74,7 +74,9 @@ export function createMenu(settings, change, studio, show, tricks) {
   }
 
   // ---- maps ----
-  const tell = (why) => { $('mapNote').textContent = why || (TROUBLE === null ? 'Another map starts the game again.' : `Your map could not be used: ${TROUBLE}`); };
+  $('evening').checked = evening;
+  $('evening').addEventListener('change', () => { if (!light($('evening').checked)) tell('This browser does not let the page store it.'); });
+  const tell = (why) => { $('mapNote').textContent = why || (TROUBLE === null ? 'Another map or light starts the game again.' : `Your map could not be used: ${TROUBLE}`); };
   /** What the editor is making, if one can ride it and does not do so already. */
   function drafted() { try { const { raw } = JSON.parse(draft()), text = writeMap(raw), faults = []; readMap(text, faults); return faults.length || text === source() ? [] : [[text, raw.name, 'from the editor']]; } catch { return []; } }
   function list() {

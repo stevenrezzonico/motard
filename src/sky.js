@@ -1,16 +1,17 @@
 // The sky: its colour in any direction, the same sky as light and reflections, and drawing it behind everything.
 import { BLOCKS, UNIT, program } from './gl.js';
 import { GRADE_GLSL } from './grade.js';
-import { SUN } from './look.js';
+import { GLARE, SKY_POWER, SUN } from './look.js';
 import { CLOUDS_GLSL, startClouds } from './clouds.js';
 import { startClouds as startPhotoClouds } from './photo/clouds.js';
 
 const vec = (v) => `vec3(${v.map((x) => x.toFixed(5)).join()})`;
+const DIM = SKY_POWER < 1 ? ` * ${SKY_POWER}` : ''; // what is lit by it
 const LODS = 4; // the reflections: a cube map whose mip levels 1 to 4 get blurrier
 
 // The air as two flat layers, which has a closed form, so no texture and no texels: clear air above, whose molecules scatter blue most,
 // and low haze in the colour of the fog. Optical depth straight up for red, green and blue; ozone only swallows.
-const AIR = [0.029, 0.095, 0.255], OZONE = [0.008, 0.028, 0.002], HAZE = 0.085, POWER = 15;
+const AIR = [0.029, 0.095, 0.255], OZONE = [0.008, 0.028, 0.002], HAZE = 0.085, POWER = 15 * SKY_POWER;
 const AGAIN = [0.05, 0.18, 0.45]; // light that is scattered more than once, against once
 const sunMass = 1 / (SUN.y + 0.025 * Math.exp(-11 * SUN.y)); // the air the sunlight comes through, as `mass` below
 const once = AIR.map((t, i) => POWER * 3 / (16 * Math.PI) * t * Math.exp(-(t + OZONE[i]) * sunMass));
@@ -28,7 +29,7 @@ vec3 skyColor(vec3 d, float disc) {
   vec4 cloud = clouds(d);
   c = mix(c, cloud.rgb, cloud.a);
   // round the sun: the haze scatters mostly forwards; then the glare, and the disc of half a degree
-  return c + vec3(1., .94, .76) * ((1. - clear) * 1.7 * ahead * ahead + ${photo ? '.0008 / (turn + .00006) + .012 / (turn + .03)' : '.004 / (turn + .0003)'} + disc * (1. - cloud.a) * (1. - smoothstep(1.5e-5, 3.5e-5, turn)));
+  return c + ${GLARE} * ((1. - clear) * 1.7 * ahead * ahead + ${photo ? '.0008 / (turn + .00006) + .012 / (turn + .03)' : '.004 / (turn + .0003)'} + disc * (1. - cloud.a) * (1. - smoothstep(1.5e-5, 3.5e-5, turn)));
 }`;
 /** The same for every profile but photo. */
 export const SKY_GLSL = skyOf(false);
@@ -89,9 +90,9 @@ void main() {
   vec3 waves = sin(bearing * 6.2831853 * vec3(9, 23, 41) + vec3(0, 1, 2)); // whole numbers, so that the ends meet
   float crowns = .015 + dot(waves, vec3(.005, .004, .003));
   vec3 c = min(skyColor(d, 0.), 2.)${photo ? ' * vec3(.85, .92, .98)' : ''};
-  c = mix(c, mix(vec3(.12, .14, .17), vec3(.5, .45, .38), lit), below(d.y - roof));
-  c = mix(c, mix(vec3(.06, .07, .07), vec3(.1, .12, .07), lit), below(d.y - crowns));
-  o = vec4(mix(c, asphalt, below(d.y)), 1.);
+  c = mix(c, mix(vec3(.12, .14, .17), vec3(.5, .45, .38), lit)${DIM}, below(d.y - roof));
+  c = mix(c, mix(vec3(.06, .07, .07), vec3(.1, .12, .07), lit)${DIM}, below(d.y - crowns));
+  o = vec4(mix(c, asphalt${DIM}, below(d.y)), 1.);
 }`;
 // Averages the sky over the GGX lobe seen head-on, reading blurrier mip levels where the samples lie further apart. At roughness 1 that is exactly the cosine lobe of diffuse light.
 const BLUR_FS = `#version 300 es

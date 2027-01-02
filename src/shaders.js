@@ -8,6 +8,7 @@ import { BLOCKS } from './gl.js';
 import { HUB_FRONT, HUB_REAR } from './fit.js';
 import { GRADE_GLSL } from './grade.js';
 import { GROUND_GLSL } from './ground-look.js';
+import { LAMPS_GLSL, LAMP_LIT } from './lamps.js';
 import { DETAIL, SURFACE } from './look.js';
 import { MARK_FS, MARK_VS } from './marks.js';
 import { WHEEL_RADIUS } from './physics.js';
@@ -173,7 +174,7 @@ vec3 unit(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-30)); } // normaliz
 float shine(float a, float nl, float nv, float nh) {
   float a2 = a * a, k = 1. - a2, q = 1. - nh * nh * k;
   return a2 / (q * q * 2. * PI * (nl * sqrt(a2 + k * nv * nv) + nv * sqrt(a2 + k * nl * nl)));
-}${contact(quality, cut) ? CONTACT : ''}${cut ? '' : DETAIL_GLSL + (rich(quality, plain) ? SCATTER : '')}
+}${contact(quality, cut) ? CONTACT : ''}${LAMPS_GLSL}${cut ? '' : DETAIL_GLSL + (rich(quality, plain) ? SCATTER : '')}
 
 void main() {
   float dist = 1. / gl_FragCoord.w;
@@ -241,7 +242,7 @@ ${rich(quality, plain) ? '  float fuzz = vMore.y * pow5(1. - nv); // fibres that
     float h = inversesqrt(2. + 2. * lv + 1e-6);
     nh = min((nl + nv) * h, 1.); glance = pow5(1. - (1. + lv) * h)${cut ? ' * step(.1, metal)' : ''}; // no glare on leaves: each would catch it whole
     lit += uSunColor.rgb * sun * (base * ((.96 - .96 * glance) / PI) + (f0 + (1. - f0) * glance) * again * shine(a, nl, nv, nh));
-  }${cut && rich(quality, plain) ? ` else if (metal == 0.) lit += uSunColor.rgb * base * vec3(.8, 1., .36) * (-nl * free / PI); // a leaf lets light through, yellower` : ''}
+  }${cut && rich(quality, plain) ? ` else if (metal == 0.) lit += uSunColor.rgb * base * vec3(.8, 1., .36) * (-nl * free / PI); // a leaf lets light through, yellower` : ''}${LAMP_LIT('world', 'shine(a, nLamp, nv, max(dot(n, middle), 0.))')}
 
   if (vMore.x > 0.) { // clear lacquer on top
     float gloss = max(rough * rough, min(.06 + curve, 1.)), f = vMore.x * (.04 + .96 * pow5(1. - nv));

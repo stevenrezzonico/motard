@@ -2,6 +2,7 @@
 import { HAZE_GLSL } from '../fog.js';
 import { BLOCKS } from '../gl.js';
 import { SUN } from '../look.js';
+import { evening } from '../stored.js';
 import { COVERED } from '../terrain.js';
 import { HUE } from './land.js';
 import { HEAD, LIGHT_GLSL } from './lawn.js';
@@ -82,7 +83,7 @@ void main() {
     vLight = 1. - mix(vec3(.3), vec3(.74, .7, .64), on.a) * clamp((22. - d) / 8., 0., 1.);
   } else {
     float nl = dot(n, uSun.xyz);
-    vLight = tint * (on.rgb * shade + uSunColor.rgb * (on.a * .025 * (1. - n.y)) + uSunColor.rgb * (on.a / 3.1416 * min(shade + .15, 1.)) * (max(nl, 0.) + thin * vec3(.75, .8, .4) * max(.3 - nl, .1)));
+    vLight = tint * (on.rgb * shade${evening ? ' + lampOn(world, n) * shade' : ''} + uSunColor.rgb * (on.a * .025 * (1. - n.y)) + uSunColor.rgb * (on.a / 3.1416 * min(shade + .15, 1.)) * (max(nl, 0.) + thin * vec3(.75, .8, .4) * max(.3 - nl, .1)));
     vHaze = haze(vec3(0), world - uEye.xyz, d);
     vLight *= haze(vec3(1), world - uEye.xyz, d) - vHaze;
   }

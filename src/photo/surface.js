@@ -3,6 +3,7 @@
 import { HAZE_GLSL } from '../fog.js';
 import { BLOCKS } from '../gl.js';
 import { DICE, GROUND_GLSL } from '../ground-look.js';
+import { LAMPS_GLSL, LAMP_LIT } from '../lamps.js';
 import { DETAIL, SURFACE } from '../look.js';
 import { SHADOW_GLSL } from '../shadows.js';
 import { ENV_GLSL } from '../sky.js';
@@ -95,7 +96,7 @@ vec4 scattered(Spot s, out vec3 relief) {
 }`;
 
 const LIGHT = `
-const float PI = 3.14159265;
+const float PI = 3.14159265;${LAMPS_GLSL}
 float pow5(float x) { float q = x * x; return q * q * x; }
 vec3 unit(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-30)); } // normalize() makes a hole in the picture of a vector without length
 // GGX with height-correlated visibility. a: roughness squared; h: halfway between eye and sun.
@@ -254,7 +255,7 @@ ${level ? '' : `  if (vSky.a > .5) {
     if (m.stretch > 0.) shone = brushed(a, m.stretch, m.grain, n, v, nl, nv, h); else shone = shine(a, nl, nv, n, h);
     lit += uSunColor.rgb * sun * (base * soft * (flat_ + .17 * dull * base) * ((.96 - .96 * glance) / PI) + (f0 + (1. - f0) * glance) * again * shone);
     if (m.fuzz > 0.) { float side = 1. - dot(n, h) * dot(n, h); lit += uSunColor.rgb * m.fuzzTint * (sun * m.fuzz * side * side * .08 / (nl + nv - nl * nv)); } // fibres standing on end (after Estevez and Kulla)
-  } else if (m.thin > .2) lit += uSunColor.rgb * base * m.thinTint * (-nl * free * m.thin / PI); // through leaves and cones, but no arm
+  } else if (m.thin > .2) lit += uSunColor.rgb * base * m.thinTint * (-nl * free * m.thin / PI); // through leaves and cones, but no arm${LAMP_LIT('s.world', 'shine(a, nLamp, nv, n, middle)')}
 ${level ? '  if (flood > 0.) lit = watered(lit, v, flood, free);\n' : ''}
   if (m.coat > 0.) {
     n = m.coatNormal;

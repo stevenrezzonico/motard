@@ -1,11 +1,11 @@
 // The browser keeps what parts.js took long to make, some 50 MB, and the next start only reads it. One set: for another page or map, or colours and graphics that want other meshes, new ones take its place.
-import { own } from './stored.js';
+import { evening, own } from './stored.js';
 
 /** The page's own script; there only while it runs. */
 export const script = globalThis.document?.currentScript?.textContent;
 const FLAG = 'motard-parts'; // in localStorage, which answers at once: the page and the map whose parts are kept
 const sum = (text) => { let h = 0; for (let i = 0; i < text.length; i++) h = Math.imul(h, 31) + text.charCodeAt(i) | 0; return `${text.length} ${h}`; };
-const page = script && globalThis.indexedDB ? sum(`${script}\n${own}`) : null; // not the version: who works on the game builds it many times before that goes up
+const page = script && globalThis.indexedDB ? sum(`${script}\n${evening}\n${own}`) : null; // not the version: who works on the game builds it many times before that goes up
 const flag = (value) => { try { if (value) localStorage.setItem(FLAG, value); else localStorage.removeItem(FLAG); } catch {} };
 
 /** A promise of what the request that use(store) returns finds, or of true without one; of nothing when anything goes wrong. */

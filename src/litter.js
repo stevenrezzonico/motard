@@ -5,10 +5,12 @@ import { BLOCKS, program } from './gl.js';
 import { HAZE_GLSL } from './fog.js';
 import { CRACKED, DICE, START, SWARD_GLSL, lawn } from './ground-look.js';
 import { TOP } from './detail/cover.js';
+import { LAMPS_GLSL } from './lamps.js';
 import { DETAIL, SUN } from './look.js';
 import { N, rng } from './noise.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { ENV_GLSL } from './sky.js';
+import { evening } from './stored.js';
 import { COVERED, FAR, rise } from './terrain.js';
 import { HOLES, PARK, spread } from './park.js';
 import { BARRIERS, CONTAINERS, FEATURES, LOT, STACKS } from './world.js';
@@ -99,7 +101,7 @@ ${covered}
   gl_Position = vec4(0);
 }`;
 
-const DRAW_VS = (quality) => `${HEAD}${BLOCKS}${ENV_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}
+const DRAW_VS = (quality) => `${HEAD}${BLOCKS}${ENV_GLSL}${LAMPS_GLSL}${SHADOW_GLSL(quality)}${HAZE_GLSL}
 layout(location = 0) in vec3 aCorner;
 layout(location = 1) in vec4 aAt;
 layout(location = 2) in vec4 aMore;
@@ -173,7 +175,7 @@ ${COVERED ? `  if (uKind == ${TURF}) { // no edge anywhere: towards the rim of t
   } else {
     float nl = dot(n, uSun.xyz);
     vec3 sun = uSunColor.rgb * (free / 3.1416);
-    vLight = tint * (envDiffuse(n) * (uFog.w * shade) + sun * (max(nl, 0.) * (1. - .3 * thin) + thin * vec3(.75, .9, .35) * max(.35 - .6 * nl, .12)) * min(shade + .2, 1.));
+    vLight = tint * (envDiffuse(n) * (uFog.w * shade)${evening ? ' + lampOn(world, n) * shade' : ''} + sun * (max(nl, 0.) * (1. - .3 * thin) + thin * vec3(.75, .9, .35) * max(.35 - .6 * nl, .12)) * min(shade + .2, 1.));
     vLight = haze(vLight, world - uEye.xyz, w);
   }
   gl_Position = uViewProj * vec4(world, 1.);

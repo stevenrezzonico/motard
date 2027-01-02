@@ -1,6 +1,6 @@
 // The clouds of `photo`: a field of fair-weather cumulus with flat grey bases and torn rims, and thin ice high above it, ray-marched once at the start into the same kind of map as clouds.js makes.
 import { UNIT, linear, screen } from '../gl.js';
-import { SUN, SUN_COLOR, SUN_POWER } from '../look.js';
+import { SKY_POWER, SUN, SUN_COLOR, SUN_POWER } from '../look.js';
 
 const vec = (v) => `vec3(${v.map((x) => x.toFixed(4)).join()})`;
 const MAP = 3072, TILES = 8, NOISE = 128, PLAN = 1024, LIGHT = 512, LAYERS = 40; // texels a side: of the sky, which is drawn in 8 x 8 pieces, of the noise, of the plan of the field, and of each of the layers of light in it
@@ -129,7 +129,7 @@ void main() {
     vec2 open = 10. / max(textureLod(uSpare2, vec3(into(p.xz + SUN.xz * .1), (p.y + SUN.y * .1) / ${HIGH}), 0.).rg, .003) - 10.;
     float shade = open.x + cloud(p + SUN * .012, lod, true) * .026 + cloud(p + SUN * .05, lod, false) * .06;
     vec3 light = LIGHT * (once * exp(-shade) + twice * exp(-.35 * shade) + .088 / (1. + .1 * shade))
-      + (vec3(.16, .24, .37) * (.25 + .75 / (1. + .12 * open.y)) + vec3(.17, .16, .15) * exp(-max(p.y, 0.) * 2.5)) * (.6 + .8 * textureLod(uWork, p / vec3(1.3, .7, .9), lod).g); // the underside is mottled
+      + (${vec([0.16, 0.24, 0.37].map((v) => v * SKY_POWER))} * (.25 + .75 / (1. + .12 * open.y)) + ${vec([0.17, 0.16, 0.15].map((v) => v * SKY_POWER))} * exp(-max(p.y, 0.) * 2.5)) * (.6 + .8 * textureLod(uWork, p / vec3(1.3, .7, .9), lod).g); // the underside is mottled
     light *= .75 + .25 * clamp(inner * 8., 0., 1.); // thin rims have less to scatter with
     float clear = exp(-t / 18.) * smoothstep(30., 12., t);
     share *= through; through -= share; share *= clear;
@@ -140,7 +140,7 @@ void main() {
   vec2 c = mat2(.8, .6, -.6, .8) * d.xz * 8. / max(d.y, .05), e = c + (soft(c * .019, .2).xy - .5) * 9.;
   float ice = soft(e * vec2(.06, .17), .6).y * .55 + soft(e * vec2(.16, .6), .8).z * .33 + soft(e * vec2(.5, 1.6), .1).x * .12;
   ice = smoothstep(.25, .9, ice) * smoothstep(.4, .75, soft(c * vec2(.013, .019), .9).y) * .32 * smoothstep(.05, .3, d.y) * through;
-  o = vec4(sum + (vec3(.95, .93, .92) + LIGHT * forward(toSun, .75) * .25) * ice, cover + ice);
+  o = vec4(sum + (${vec([0.95, 0.93, 0.92].map((v) => v * SKY_POWER))} + LIGHT * forward(toSun, .75) * .25) * ice, cover + ice);
 }`;
 
 /** startClouds() of clouds.js for `photo`, with the same contract. */
