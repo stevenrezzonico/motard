@@ -1,5 +1,7 @@
 // The world that stands still, sorted by place, so that a picture draws only the pieces that can be in it, the nearest first: what they hide then costs little.
-const SIDE = 20, RIM = 9; // metres a cell is wide; how many of them lie between the middle and the rim, whose cells also take all that stands further out
+import { LOT } from './map.js';
+
+const SIDE = 20, RIM = Math.ceil(LOT / SIDE) + 1; // metres a cell is wide; how many of them lie between the middle and the rim, whose cells also take all that stands further out
 const SMALL = 0.2, FAR = 40; // metres: triangles smaller than that, further away than that, are left out where only the rough shape counts
 const ROW = 2 * RIM, CELLS = ROW * ROW, FLAT = 1, CUT = 2; // layers of cells: what stands up; the plain ground, drawn last because everything else hides it; what has holes
 

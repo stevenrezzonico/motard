@@ -2,6 +2,7 @@
 // the shafts then only take away the light of the air that lies in shadow, and nothing where there is none.
 import { BLOCKS, UNIT, screen, target } from './gl.js';
 import { FOG_DENSITY } from './look.js';
+import { LOT } from './map.js';
 import { SHADOW_GLSL } from './shadows.js';
 
 /** How much air lies before a point d metres away, near the ground: far * (near + deep * far * far), far = d * FOG_DENSITY. Light behind it is dimmed by its exponential. */
@@ -16,7 +17,7 @@ float dust(float d) { return d * d / (d + 8. + d * d * .017); } // none on the n
 vec3 sunlitAir(float ahead) { float k = 1. - .7 * ahead; return uSunColor.rgb * (1.7e-4 / (k * k)); }
 vec3 haze(vec3 light, vec3 way, float distance) {
   way *= distance / dot(way, uAhead.xyz);
-  float d = length(way), ahead = dot(way, uSun.xyz) / d, far = d * ${FOG_DENSITY};
+  float d = length(way), ahead = dot(way, uSun.xyz) / d, far = d * ${FOG_DENSITY / ((LOT + 270) / 430)}; // the ridges of horizon.js, 270 m outside the lot, are as pale round a large one
   float low = exp2(-.018 * max(abs(uEye.y) + uEye.y + way.y, 0.)), glow = max(1.8 * ahead - .8, 0.); // low: for the height halfway; the eye of the mirror picture is under the ground
   float clear = exp(-low * far * (${AIR.near} + ${AIR.deep} * far * far));
   vec3 through = clear + clear * (1. - clear) * vec3(.17, 0, -.2); // blue goes first: what is dark turns blue, what is white turns warm

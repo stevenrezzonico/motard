@@ -3,11 +3,12 @@ import { Builder, Rx, Ry, Rz, Sc, Tr, aim, blend, clamp, cross, dim, len, mix, m
 import { strokes, widths } from './livery.js';
 import { mat } from './look.js';
 import { rng } from './noise.js';
+import { WIDER } from './map.js';
 import { LOT } from './world.js';
 
 const { PI, abs, cos, sin } = Math;
-/** Per side of the lot, the middle of its grandstand: beside the start of the track, and beside the pads for drifting. */
-export const STANDS = [-75, null, null, -30], STAND_LENGTH = 48;
+/** Per side of the lot, the middle of its grandstand: beside the start of the track, and beside the pads for drifting. A larger lot has none. */
+export const STANDS = WIDER > 1 ? [null, null, null, null] : [-75, null, null, -30], STAND_LENGTH = 48;
 const HALF = STAND_LENGTH / 2;
 
 const ZINC = mat('steel', 0xaab0b2), WIRE = mat('wire', 0xb4babd), FRAME = mat('wall', 0x56636a), PANEL = mat('wall', 0xd4d6d2), DARK = mat('wall', 0x2b3033), CONCRETE = mat('concrete', 0xc6c8c6);
@@ -44,7 +45,7 @@ const face = (g, ps, uvs = [[0, 0], [0, 0], [0, 0], [0, 0]]) => { const n = norm
 
 /** The fence of side k, in bays of 4 m; gate: where its two posts stand. */
 function addFence(g, rand, fine, k) {
-  const X = LOT + 1.3, bays = 80, step = 2 * X / bays, seg = fine ? 6 : 3, gate = [[27.7, 38.3], null, [-68.5, -64.5], null][k], net = [[37, 45], [19, 26], null, [62, 70]][k], some = rng(47 + k); // cloths hang at the same places in every profile
+  const X = LOT + 1.3, bays = 80 * WIDER, step = 2 * X / bays, seg = fine ? 6 : 3, gate = [[27.7, 38.3], null, [-68.5, -64.5], null][k], net = [[37, 45], [19, 26], null, [62, 70]][k], some = rng(47 + k); // cloths hang at the same places in every profile
   const mesh = (a, b, y0, y1, bulge = 0) => { // chain link between two posts, given as [foot, top]
     const at = (u, v) => { const y = mix(y0, y1, v) / 2.3; return [mix(mix(a[0][0], a[1][0], y), mix(b[0][0], b[1][0], y), u) + bulge * sin(PI * u) * sin(PI * v * 0.8), y * 2.3, mix(mix(a[0][2], a[1][2], y), mix(b[0][2], b[1][2], y), u)]; };
     const wide = Math.round((b[0][2] - a[0][2]) / 0.0707) / 96, high = Math.round((y1 - y0) / 0.0707) / 96;

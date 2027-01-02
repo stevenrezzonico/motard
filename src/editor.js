@@ -1,7 +1,7 @@
 // The page of the menu that makes a map: what to add, what is chosen and what is wrong with it, beside the lot from above, where one clicks, pulls, turns and zooms. edit.js changes the map, plan.js draws it.
 import { THINGS, WIDE, add, addSpot, copy, createEdit, culprit, dirt, dropSpot, EMPTY, find, group, home, into, inWords, listOf, move, moveSpot, remove, rename, setDirt, setShape, shapeOf, snap, spots, stand, title, turn, whole } from './edit.js';
 import { createForm, make } from './form.js';
-import { FIELDS, LOT, MAP, fieldsOf, readMap, source, writeMap } from './map.js';
+import { FIELDS, MAP, fieldsOf, readMap, source, writeMap } from './map.js';
 import { give } from './mapfile.js';
 import { frame } from './pieces.js';
 import { createPlan, figures, pick, touches } from './plan.js';
@@ -39,7 +39,7 @@ export function createEditor(box) {
     if (!single) { row.show(it.repeat ? FIELDS.repeat : { count: FIELDS.repeat.count }, it.repeat ?? ALONE, raw, chosen, 'repeat'); $('mapGroup').textContent = it.type === 'group' ? 'Open the group' : 'Make it a group'; }
     if (it?.shape) { const names = Object.keys(raw.shapes ?? {}).filter((key) => key !== 'note'), list = $('shapeName'); side.show(shapeOf(raw, it)); list.parentElement.hidden = !names.length; list.replaceChildren(...[['', 'Its own'], ...names.map((key) => [key, key])].map(([value, textContent]) => make('option', { value, textContent }))); list.value = typeof it.shape === 'string' ? it.shape : ''; }
     if (spot !== null) { $('spotName').textContent = `Place ${spot + 1} of ${places.length}`; $('spotDirt').checked = it.type === 'track' && dirt(it)[spot]; }
-    general.show(FIELDS.map, raw, raw);
+    general.show(FIELDS.map, raw, raw, '', 'map');
     for (const show of lists) show();
     picked.textContent = it ? title(it) : 'Nothing chosen';
     $('tools').hidden = !it; $('pickedHint').hidden = !!it;
@@ -57,12 +57,12 @@ export function createEditor(box) {
   const spin = (by) => { if (chosen) change((it) => turn(it, by)); };
   /** Where a new thing has room, as near to the middle of the plan as there is; what only lies on the ground does not count. */
   function room(it) {
-    const { x, z, k } = plan.view, raw = structuredClone(EMPTY), on = (v) => Math.round(v / GRID) * GRID, sight = Math.min(canvas.clientWidth - plan.view.left, canvas.clientHeight) / 2 / k;
+    const { x, z, k } = plan.view, raw = { ...structuredClone(EMPTY), size: 2 * edit.map.lot }, on = (v) => Math.round(v / GRID) * GRID, sight = Math.min(canvas.clientWidth - plan.view.left, canvas.clientHeight) / 2 / k;
     add(raw, it);
     const [one] = figures(readMap(raw, [])), taken = all.filter((f) => f.stands || (listOf(it) === 'paint' && f.whole.startsWith('paint')));
     for (let r = 0; r + one.far < sight; r += 4) for (let i = 0, n = r ? Math.ceil(r) : 1; i < n; i++) {
       const at = [on(x + r * Math.sin(i * 2 * Math.PI / n)), on(z + r * Math.cos(i * 2 * Math.PI / n))], cx = at[0] + one.x, cz = at[1] + one.z;
-      if (Math.max(Math.abs(cx), Math.abs(cz)) + one.far < LOT - 2 && !taken.some((f) => Math.hypot(f.x - cx, f.z - cz) < f.far + one.far + 1)) return at;
+      if (Math.max(Math.abs(cx), Math.abs(cz)) + one.far < edit.map.lot - 2 && !taken.some((f) => Math.hypot(f.x - cx, f.z - cz) < f.far + one.far + 1)) return at;
     }
     return [on(x), on(z)];
   }
@@ -80,7 +80,7 @@ export function createEditor(box) {
   }
   /** How the chosen thing would look after work(it): only that is laid out. */
   function preview(work) {
-    const top = whole(chosen), [list, i] = [top.split('[')[0], top.match(/\d+/)[0]], raw = { ...EMPTY, materials: edit.raw.materials ?? {}, shapes: edit.raw.shapes ?? {}, [list]: [structuredClone(find(edit.raw, top))] }, back = (where) => where.replace(/\d+/, i);
+    const top = whole(chosen), [list, i] = [top.split('[')[0], top.match(/\d+/)[0]], raw = { ...EMPTY, size: 2 * edit.map.lot, materials: edit.raw.materials ?? {}, shapes: edit.raw.shapes ?? {}, [list]: [structuredClone(find(edit.raw, top))] }, back = (where) => where.replace(/\d+/, i);
     work(find(raw, chosen.replace(/\d+/, 0)));
     return figures(readMap(raw, []), inside.replace(/\d+/, 0)).filter((f) => f.where !== 'start').map((f) => Object.assign(f, { where: back(f.where), whole: back(f.whole) })).filter((f) => f.whole === chosen);
   }
@@ -152,7 +152,7 @@ export function createEditor(box) {
     if (!held.pulls) { plan.pan(dx, dy); held.x = e.clientX; held.y = e.clientY; return; }
     if (held.it !== chosen) choose(held.it);
     const way = { x: 0, z: 0, yaw: stand(edit.raw, home(chosen)).yaw }; // of the group it is in
-    held.by = snap(find(edit.raw, chosen), ...into(way, -dx / plan.view.k, -dy / plan.view.k), e.shiftKey ? FINE : GRID);
+    held.by = snap(find(edit.raw, chosen), ...into(way, -dx / plan.view.k, -dy / plan.view.k), e.shiftKey ? FINE : GRID, edit.map.lot);
     shift = frame(way)(held.by[1], held.by[0]);
   });
   const release = (e, cancelled) => {
@@ -186,14 +186,14 @@ export function createEditor(box) {
       if (canvas.clientWidth !== plan.wide || canvas.clientHeight !== plan.high) { plan.wide = canvas.clientWidth; plan.high = canvas.clientHeight; plan.view.left = box.offsetWidth; fresh = true; }
       if (!fresh) return;
       fresh = false;
-      plan.draw({ figures: live ? all.filter((f) => f.whole !== chosen).concat(live) : all, inside, spot, ...(live ? { spots: [held.on], mids: [] } : grips()), ground: edit.raw.ground ?? 'asphalt', fence: edit.raw.fence ?? [], chosen, over, wrong, shift });
+      plan.draw({ figures: live ? all.filter((f) => f.whole !== chosen).concat(live) : all, inside, spot, ...(live ? { spots: [held.on], mids: [] } : grips()), lot: edit.map.lot, ground: edit.raw.ground ?? 'asphalt', fence: edit.raw.fence ?? [], chosen, over, wrong, shift });
     },
     /** One step to the side in a list, for a gamepad and the arrow keys. */
     step(el, by) { if (el.type !== 'select-one') return false; el.selectedIndex = (el.selectedIndex + by + el.options.length) % el.options.length; el.dispatchEvent(new Event('change')); return true; },
     key(code, e) {
       if (/^(text|number)$/.test(e.target.type)) return false;
       if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') (e.shiftKey ? edit.redo : edit.undo)(); else if (code === 'KeyY') edit.redo(); else if (code === 'KeyD') twice(); else return false; } else if (/^(select-one|range|color)$/.test(e.target.type)) return false; else if (ARROWS[code] && e.target === picked && chosen) {
-        const [x, z] = ARROWS[code], far = e.shiftKey ? FINE : GRID, by = snap(find(edit.raw, chosen), x * far, z * far, far);
+        const [x, z] = ARROWS[code], far = e.shiftKey ? FINE : GRID, by = snap(find(edit.raw, chosen), x * far, z * far, far, edit.map.lot);
         if (by[0] || by[1]) change((it) => move(it, ...by));
       } else if (code === 'KeyQ') spin(e.shiftKey ? 1 : TURN); else if (code === 'KeyE') spin(e.shiftKey ? -1 : -TURN); else if (code === 'Delete' || code === 'Backspace') drop(); else return false;
       return true;

@@ -2,13 +2,14 @@
 import { triangulate } from './builder.js';
 import { mat } from './look.js';
 import { DECK, HOLES, outline } from './park.js';
+import { LOT } from './map.js';
 import { HILLY, bends, land, rise } from './terrain.js';
 import { cloud } from './textures.js';
 
 const { max, min, round, floor, ceil, sqrt } = Math;
 
 // Grid lines of the ground in metres, the same along x and z, so nothing can crack. The land outside is in horizon.js.
-const STEP = 5, HALF = 32, GRID = Array.from({ length: 2 * HALF + 1 }, (_, i) => (i - HALF) * STEP);
+const STEP = 5, HALF = LOT / STEP, GRID = Array.from({ length: 2 * HALF + 1 }, (_, i) => (i - HALF) * STEP);
 const OFF = 0.004; // metres a flat triangle may lie beside the ground the wheels feel
 /** Into how many parts a square of the grid is cut each way: 1, 2, 4 ... 16. */
 const parts = (c, r) => { const k = bends((GRID[c - 1] + GRID[c]) / 2, (GRID[r - 1] + GRID[r]) / 2, STEP / 2 + 0.5); return min(16, 2 ** max(0, ceil(Math.log2(STEP * sqrt(k / (8 * OFF)) || 1)))); };

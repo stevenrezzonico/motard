@@ -1,16 +1,20 @@
 // Reads a map, the one file that says what stands on the lot and what is painted on it. docs/MAP.md is the standard; a file is checked against it here, because maps come from strangers.
 // Groups and repeats are laid out, angles become radians, and the names of shapes, materials and colours what they stand for: whoever uses a map finds plain lists of what is where.
+import airport from '../maps/airport.json' with { type: 'json' };
 import circuit from '../maps/circuit.json' with { type: 'json' };
 import lot from '../maps/lot.json' with { type: 'json' };
+import { AIRFIELD } from './airfield.js';
 import { hypot } from './math.js';
 import { BUILD, DECK, along, frame, inside, outline, profile, ramp, spread, waist } from './pieces.js';
-import { CELL, relief } from './relief.js';
+import { relief } from './relief.js';
 import { own, refused } from './stored.js';
 
 const { PI, abs, ceil, cos, floor, max, min, round, sin, tan } = Math, DEG = PI / 180;
-export const LOT = 160; // half size of the square lot
-const FREE = LOT - 2; // nothing stands nearer to the fence
-export const MOST = { bytes: 1e6, objects: 1000, paint: 1500, pieces: 100, tracks: 2, 'marked places': 50, 'hills, mounds and areas': 100, 'low things': 100, cones: 44, containers: 48, holes: 12, deep: 4 }; // twice as much of everything at once is too much for a common graphics card: the browser takes it away from the page. pieces: what is ridden on, ramps too; cones: as many as bones.js has room for; containers: as many as a puddle can mirror; deep: groups inside groups
+const SIZES = [320, 640, 960]; // metres a side the square lot may have
+/** Half the size of the lot a file asks for. */
+export const lotOf = (raw) => (SIZES.includes(raw?.size) ? raw.size : SIZES[0]) / 2;
+const FREE = 2; // metres from the fence in which nothing stands
+export const MOST = { bytes: 1e6, objects: 1000, paint: 1500, pieces: 100, tracks: 2, 'marked places': 50, 'hills, mounds and areas': 100, 'low things': 100, cones: 44, containers: 48, 'hangars, towers and planes': 40, holes: 12, deep: 4 }; // twice as much of everything at once is too much for a common graphics card: the browser takes it away from the page. pieces: what is ridden on, ramps too; cones: as many as bones.js has room for; containers: as many as a puddle can mirror; deep: groups inside groups
 
 // ---- checks: each takes a value, where it stands in the file, and the map so far, and gives the value back as the game wants it ----
 const bad = (where, what) => { throw new Error(`${where}: ${what}`); };
@@ -29,7 +33,9 @@ const color = (named = {}) => as({ color: named }, (v, where) => (typeof v === '
 /** One value, or a list of them that a repeated thing goes through, one copy after the other. */
 const inTurn = (check) => as({ turn: check.is }, (v, where, map) => { if (!Array.isArray(v)) return check(v, where, map); if (!v.length) bad(where, 'must not be empty'); const i = map.copy % v.length; return check(v[i], `${where}[${i}]`, map); });
 const angle = as({ number: [-360, 360], step: 1 }, (v, where) => num(-360, 360)(v, where) * DEG);
-const spot = pair(num(-LOT, LOT)); // [x, z]
+/** A place along x or z, `less` metres from the fence or more. share: of the way from the middle to the fence. */
+const reach = (less = 0, share = 1) => { const most = (lot) => share * lot - less, all = most(SIZES.at(-1) / 2); return as({ number: [-all, all] }, (v, where, map) => num(-most(map.lot), most(map.lot))(v, where)); };
+const spot = pair(reach(0, 1.5)); // [x, z]: the corners are that far away in a group that is turned; where a thing comes to stand is checked below
 
 /** table: what an object of the file may have, as key: [check, what it is if left out]. Without the second it has to be there; null: then it stays null. */
 function fields(table, raw, where, map) {
@@ -62,7 +68,7 @@ const INK = color(), MATERIAL = { surface: [one(...Object.keys(SURFACES))], colo
 export const PAINTS = { white: 0xc9c6bc, grey: 0xa9a599, yellow: 0xc79a3a, orange: 0xb8562c, red: 0x9c3527, black: 0x1c1c1d };
 const BOXES = { red: 0x9c3a2a, blue: 0x2c4f78, green: 0x3f6350, grey: 0x8d9194, sand: 0xb5813a }; // containers.js knows how each of these ages
 const PLACE = { type: [(v) => v], yaw: [angle, 0], repeat: [(v) => v, null], name: [words(40), ''] }, HERE = { ...PLACE, at: [spot] }, ANYWHERE = { ...PLACE, at: [spot, [0, 0]] };
-const REPEAT = { count: [int(1, 500)], step: [spot, [0, 0]], turn: [angle, 0] }, ONCE = { count: 1, step: [0, 0], turn: 0 };
+const REPEAT = { count: [int(1, 500)], step: [pair(reach(0, 3)), [0, 0]], turn: [angle, 0] }, ONCE = { count: 1, step: [0, 0], turn: 0 };
 const GROUP = { ...ANYWHERE, items: [(v) => v] };
 const LOOK = { deck: [find('materials'), 'concrete'], body: [one('cast', 'steel', 'timber', 'boards', 'pad'), null], boards: [pair(INK), ['#d6d2c6', '#a8402f']], number: [paintable(2), ''], wheels: [yes, false], ruler: [yes, false] };
 const width = (low, high, usual) => [num(low, high), usual], depth = num(0.05, 3), low = num(0.03, 0.31); // low: less than a wheel is high up to its axle
@@ -86,6 +92,10 @@ export const OBJECTS = {
   tyres: { width: width(1, 20, 4.8) },
   post: { height: [num(0.5, 12), 3], color: [INK, '#b5452a'] },
   block: { size: [pair(num(0.2, 20))], height: [num(0.2, 10), 1] },
+  hangar: { size: [pair(num(8, 80)), [32, 24]], height: [num(4, 20), 9], color: [INK, '#7f9099'], text: [paintable(12), ''] },
+  tower: { height: [num(10, 50), 24] },
+  plane: { size: [one('light', 'jet'), 'light'], color: [inTurn(INK), '#a8402f'] },
+  windsock: {},
   track: { width: width(5, 16, 8), points: [list(spot, 4, 100)], dirt: [list(pair(int(0, 99)), 0, 4), []], banks: [num(0, 2.5), 0] },
   grid: { width: width(5, 16, 8) },
   strip: { length: [num(20, 300), 150], width: width(3, 16, 7), box: [num(5, 40), 14] },
@@ -93,7 +103,7 @@ export const OBJECTS = {
   lane: { width: width(1, 40), text: [paintable(12), ''] },
   hill: { size: [pair(num(10, 300))], height: [num(0.2, 12)] },
   mound: { shape: [shape], width: width(2, 40) },
-  area: { size: [pair(num(2, 316))], ground: [one('asphalt', 'dirt')] },
+  area: { size: [pair(num(2, 1300))], ground: [one('asphalt', 'dirt')] },
 };
 const FRESH = [as({ range: num(0, 1).is }, (v, where, map) => (Array.isArray(v) ? pair(num(0, 1))(v, where, map) : num(0, 1)(v, where))), 0.7], INKS = [inTurn(color(PAINTS)), 'white'], THICK = width(0.05, 3, 0.12);
 export const PAINT = {
@@ -105,20 +115,20 @@ export const PAINT = {
   crosses: { count: [pair(int(1, 60))], step: [num(1, 50), 10], share: [num(0, 1), 1], fresh: FRESH },
   doughnuts: { count: [int(1, 6), 3] },
 };
-const START = { at: [pair(num(4 - LOT, LOT - 4))], yaw: [angle, 0] }, FENCE = { side: [one('north', 'east', 'south', 'west')], from: [num(-LOT, LOT)], to: [num(-LOT, LOT)] }, PUDDLE = { 2: [num(2, 20)] };
+const START = { at: [pair(reach(4))], yaw: [angle, 0] }, FENCE = { side: [one('north', 'east', 'south', 'west')], from: [reach()], to: [reach()] }, PUDDLE = { 2: [num(2, 20)] };
 const TOP = {
-  format: [one('motard-map')], version: [(v, where) => (v === 1 || v === 2 ? v : bad(where, Number.isInteger(v) && v > 2 ? 'this map was made for a newer version of the game' : 'must be 1 or 2'))],
-  name: [words(40)], author: [words(40), ''], size: [(v, where) => (v === 2 * LOT ? v : bad(where, `must be ${2 * LOT}: no other size can be built yet`)), 2 * LOT],
+  format: [one('motard-map')], version: [(v, where) => ([1, 2, 3].includes(v) ? v : bad(where, Number.isInteger(v) && v > 3 ? 'this map was made for a newer version of the game' : 'must be 1, 2 or 3'))],
+  name: [words(40)], author: [words(40), ''], size: [as({ names: SIZES }, (v, where) => (SIZES.includes(v) ? v : bad(where, `must be one of: ${SIZES.join(', ')}`))), SIZES[0]],
   start: [(v, where, map) => fields(START, v, where, map)],
   ground: [one('asphalt', 'grass'), 'asphalt'], materials: [named(material), {}], shapes: [named(parts), {}],
   objects: [(v) => v, []], paint: [(v) => v, []],
   fence: [list((v, where, map) => fields(FENCE, v, where, map), 0, 40), []],
-  puddles: [list((v, where) => list((w) => w, 3, 3)(v, where).map((w, i) => (i < 2 ? num(-LOT, LOT) : PUDDLE[2][0])(w, `${where}[${i}]`)), 0, 60), []],
+  puddles: [list((v, where, map) => list((w) => w, 3, 3)(v, where).map((w, i) => (i < 2 ? reach() : PUDDLE[2][0])(w, `${where}[${i}]`, map)), 0, 60), []],
 };
 
 const tableOf = (type, what) => { const own = (what === 'paint' ? PAINT : OBJECTS)[type]; return type === 'group' ? GROUP : { ...(own.from || own.points ? ANYWHERE : HERE), ...own }; };
 /** What the editor may change of a thing in a list of the file, of the start, and of what has no place on the lot: key: [check, what it is if left out]. */
-export const FIELDS = { start: START, puddle: PUDDLE, fence: FENCE, material: MATERIAL, map: { author: TOP.author, ground: TOP.ground }, repeat: REPEAT }, fieldsOf = (it, what) => (Array.isArray(it) ? PUDDLE : it.type ? tableOf(it.type, what) : START);
+export const FIELDS = { start: START, puddle: PUDDLE, fence: FENCE, material: MATERIAL, map: { author: TOP.author, ground: TOP.ground, size: TOP.size }, repeat: REPEAT }, fieldsOf = (it, what) => (Array.isArray(it) ? PUDDLE : it.type ? tableOf(it.type, what) : START);
 export const materials = (raw) => [...Object.keys(OWN), ...Object.keys(raw.materials ?? {}).filter((name) => name !== 'note')];
 
 /** Lays out a list of the file: each thing in its place on the lot, with x, z and yaw; groups are taken apart and repeats written out. */
@@ -160,6 +170,7 @@ const FLAT = { // one rides over these; those before the cone are only painted, 
 Object.assign(FLAT, {
   hill: (o) => { const at = frame(o); return Array.from({ length: 24 }, (_, i) => at(o.size[1] / 2 * cos(i * PI / 12), o.size[0] / 2 * sin(i * PI / 12))); }, mound: heap, area: ({ size: [w, l], ...o }) => dots(o, -l / 2, l / 2, w / 2),
 });
+for (const type in AIRFIELD) COVERS[type] = (o) => AIRFIELD[type](o).flatMap(([u, v, halfU, halfV]) => { const [x, z] = frame(o)(u, v); return dots({ ...o, x, z }, -halfU, halfU, halfV); });
 const ANYWHERE_ON_HILLS = ['cone', 'stack', 'track', 'grid', 'strip', 'circles', 'lane', 'hill', 'mound', 'area']; // what may lie or stand on a hill
 for (const type of ['log', 'kerb', 'sleepers', 'tyres']) FLAT[type] = (o) => dots(o, -0.3, 0.3, o.width / 2);
 
@@ -230,15 +241,17 @@ export function readMap(file, faults) {
     try { raw = JSON.parse(file); } catch (e) { throw new Error(`This is no map file: ${e.message}`); }
   }
   const attempt = (work) => { if (!faults) return work(); try { work(); } catch (e) { faults.push(e.message); } };
-  const map = { materials: { ...OWN }, shapes: {}, copy: 0, attempt }, top = fields(TOP, raw, '', map);
+  const map = { lot: lotOf(raw), materials: { ...OWN }, shapes: {}, copy: 0, attempt }, { lot } = map, top = fields(TOP, raw, '', map);
   for (const name of Object.keys(OWN)) if (Object.hasOwn(top.materials, name)) bad(`materials.${name}`, 'every map has this one already: choose another name');
   Object.assign(map, { materials: { ...OWN, ...top.materials }, shapes: top.shapes, objects: [], paint: [], left: 0 });
   for (const what of ['objects', 'paint']) { map.left = MOST[what]; lay(top[what], what, what, map); }
 
   const newer = map.objects.find((o) => ['hill', 'mound', 'area'].includes(o.type) || o.dirt?.length || o.banks);
   if (top.version === 1 && (newer || top.ground !== 'asphalt')) bad(newer ? newer.where : 'ground', 'needs "version": 2 at the start of the file');
+  const latest = map.objects.find((o) => Object.hasOwn(AIRFIELD, o.type));
+  if (top.version < 3 && (latest || top.size !== SIZES[0])) bad(latest ? latest.where : 'size', 'needs "version": 3 at the start of the file');
 
-  const { at: [sx, sz], yaw } = top.start, out = { name: top.name, author: top.author, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [], needs = [];
+  const { at: [sx, sz], yaw } = top.start, out = { lot, name: top.name, author: top.author, start: { x: sx, z: sz, yaw }, ramps: [], pieces: [], holes: [], posts: [], feet: [], cones: [], objects: map.objects, paint: map.paint, fence: top.fence, puddles: top.puddles }, rings = [], covers = [], needs = [];
   for (const o of map.objects) attempt(() => {
     const { type, x, z, where } = o;
     let cover = [], solid = true;
@@ -277,30 +290,30 @@ export function readMap(file, faults) {
     if (type !== 'board' && !['track', 'grid', 'strip', 'circles', 'lane', 'hill', 'area'].includes(type)) covers.push([where, cover]);
     if (!ANYWHERE_ON_HILLS.includes(type)) needs.push([where, cover]);
     for (const [px, pz] of cover) {
-      if (max(abs(px), abs(pz)) > FREE) bad(where, `reaches out to ${px.toFixed(1)}, ${pz.toFixed(1)}; everything has to stay within ${FREE} m of the middle`);
+      if (max(abs(px), abs(pz)) > lot - FREE) bad(where, `reaches out to ${px.toFixed(1)}, ${pz.toFixed(1)}; everything has to stay within ${lot - FREE} m of the middle`);
       if (solid && hypot(px - sx, pz - sz) < 2) bad('start.at', `${where} is in the way`);
     }
   });
   if (out.cones.length > MOST.cones) attempt(() => bad('objects', `has ${out.cones.length} cones with those of the circles; ${MOST.cones} are the most`));
   const of = (...types) => map.objects.filter((o) => types.includes(o.type));
-  for (const [kind, all] of [['tracks', of('track')], ['marked places', of('grid', 'strip', 'circles', 'lane')], ['hills, mounds and areas', of('hill', 'mound', 'area')], ['low things', of('log', 'kerb', 'sleepers', 'tyres')], ['containers', of('container')], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) attempt(() => bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`));
+  for (const [kind, all] of [['tracks', of('track')], ['marked places', of('grid', 'strip', 'circles', 'lane')], ['hills, mounds and areas', of('hill', 'mound', 'area')], ['low things', of('log', 'kerb', 'sleepers', 'tyres')], ['containers', of('container')], ['hangars, towers and planes', of(...Object.keys(AIRFIELD))], ['holes', out.holes], ['pieces', [...out.ramps, ...out.pieces]]]) if (all.length > MOST[kind]) attempt(() => bad('objects', `has ${all.length} ${kind}; ${MOST[kind]} are the most`));
   rings.forEach(([a, ring], i) => rings.slice(0, i).forEach(([b, other]) => { if (meet(ring, other)) attempt(() => bad(a, `runs into ${b}`)); }));
   for (const [where, cover] of covers) out.holes.forEach((h, i) => { if (rings[i][0] !== where && cover.some(([px, pz]) => inside(h, px, pz).d > 0.05)) attempt(() => bad(where, `stands over the hole of ${rings[i][0]}`)); });
 
-  out.relief = relief({ objects: faults ? map.objects.filter((o) => (o.type !== 'track' || o.line) && (o.type !== 'mound' || o.prims)) : map.objects, ground: top.ground }, LOT);
+  out.relief = relief({ objects: faults ? map.objects.filter((o) => (o.type !== 'track' || o.line) && (o.type !== 'mound' || o.prims)) : map.objects, ground: top.ground }, lot);
   if (out.relief?.height) {
-    const { height, n } = out.relief, high = ([px, pz]) => height[round((pz + LOT) / CELL) * n + round((px + LOT) / CELL)];
+    const { height, n, cell } = out.relief, high = ([px, pz]) => height[round((pz + lot) / cell) * n + round((px + lot) / cell)];
     for (const [where, cover] of needs) if (cover.some(high)) attempt(() => bad(where, 'stands on a hill or a jump of earth; it needs level ground'));
     top.puddles.forEach((p, i) => { if (dots({ x: p[0], z: p[1], yaw: 0 }, -p[2], p[2], p[2]).some(high)) attempt(() => bad(`puddles[${i}]`, 'lies on a hill or a jump of earth; it needs level ground')); });
     const wild = height.findIndex((h, k) => h > 30 || abs(height[k + 1] - h) > 0.85 || abs(height[k + n] - h) > 0.85); // 60 degrees
-    if (wild >= 0) attempt(() => bad('objects', `hills, mounds and banks together are too ${height[wild] > 30 ? 'high' : 'steep'} at ${(wild % n) * CELL - LOT}, ${floor(wild / n) * CELL - LOT}`));
+    if (wild >= 0) attempt(() => bad('objects', `hills, mounds and banks together are too ${height[wild] > 30 ? 'high' : 'steep'} at ${(wild % n) * cell - lot}, ${floor(wild / n) * cell - lot}`));
   }
 
   for (const o of map.paint) attempt(() => { // lines and curves onto the lot, too
     const at = frame(o), onto = ([x, z]) => at(z, x);
     if (o.type === 'line') { o.from = onto(o.from); o.to = onto(o.to); if (hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]) < 0.1) bad(o.where, 'is shorter than 10 cm'); }
     if (o.type === 'curve') { o.points = o.points.map(onto); o.points.forEach((p, i) => { if (i && hypot(p[0] - o.points[i - 1][0], p[1] - o.points[i - 1][1]) < 0.1) bad(`${o.where}.points[${i}]`, 'lies on the one before it'); }); }
-    for (const [px, pz] of o.from ? [o.from, o.to] : o.points ?? [[o.x, o.z]]) if (max(abs(px), abs(pz)) > LOT) bad(o.where, 'lies outside the fence');
+    for (const [px, pz] of o.from ? [o.from, o.to] : o.points ?? [[o.x, o.z]]) if (max(abs(px), abs(pz)) > lot) bad(o.where, 'lies outside the fence');
   });
   return out;
 }
@@ -318,11 +331,13 @@ export const writeMap = (map) => {
 };
 
 /** The game's own maps. The browser keeps only the name of the one that was chosen, so that a better one of a later version reaches the player. */
-export const HOUSE = { playground: lot, circuit };
+export const HOUSE = { playground: lot, circuit, airport };
 const house = Object.hasOwn(HOUSE, own ?? '') ? own : 'playground';
 let mine = null, trouble = refused;
 try { if (own !== null && own !== house) mine = readMap(own); } catch (error) { trouble = error.message; } // kept by an older or a newer game
 /** The map this page plays; its name in HOUSE, or null for the player's own; and why theirs is not played, or null. */
 export const MAP = mine ?? readMap(HOUSE[house]), CHOSEN = mine ? null : house, TROUBLE = trouble;
+/** Half the size of its square lot, m; and how many times as wide that is as the lot most things are measured for. */
+export const LOT = MAP.lot, WIDER = LOT / (SIZES[0] / 2);
 /** The text of the map in play, as a file holds it. */
 export const source = () => (mine ? own : writeMap(HOUSE[house]));

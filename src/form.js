@@ -5,12 +5,12 @@ import { materials } from './map.js';
 /** What a value is called; a list: the two of a pair after it. 'type.key' goes before 'key'. */
 const LABELS = {
   name: 'Name', author: 'Made by', at: ['Place (m)', 'to the left', 'ahead'], yaw: 'Turned (°)', width: 'Width (m)', radius: 'Radius (m)', 2: 'Radius (m)', angle: 'Goes round (°)', color: 'Colour', stripes: 'Stripes', upright: 'Straight up (m)', length: 'Length (m)', height: 'Height (m)', depth: 'Depth (m)',
-  deep: 'Deep end (m)', shallow: 'Shallow end (m)', size: ['Width, length (m)', 'width', 'length'], 'container.size': 'Size', 'word.size': 'Letters (m)', paint: 'Colour', floor: 'Stands on', text: 'Words', banks: 'Banks (m)', 'strip.box': 'Box behind it (m)', radii: ['Inner, outer (m)', 'inner', 'outer'], cones: 'Cones', gates: 'Pairs of cones',
+  deep: 'Deep end (m)', shallow: 'Shallow end (m)', size: ['Width, length (m)', 'width', 'length'], 'container.size': 'Size', 'word.size': 'Letters (m)', 'map.size': 'Lot (m a side)', 'plane.size': 'Size', paint: 'Colour', floor: 'Stands on', text: 'Words', banks: 'Banks (m)', 'strip.box': 'Box behind it (m)', radii: ['Inner, outer (m)', 'inner', 'outer'], cones: 'Cones', gates: 'Pairs of cones',
   ground: 'Ground', marks: 'Marks', look: 'Look', deck: 'Surface', surface: 'Made of', body: 'Carried by', boards: ['Boards', 'one', 'the other'], number: 'Number', wheels: 'Wheels', ruler: 'Height on its side', from: ['From (m)', 'to the left', 'ahead'], to: ['To (m)', 'to the left', 'ahead'], renewed: 'Painted twice', fresh: 'Fresh',
   'repeat.count': 'How many in a row', 'repeat.step': ['Next one (m)', 'to the left', 'ahead'], 'repeat.turn': 'Each turned (°)', 'line.width': 'Thick (m)', 'curve.width': 'Thick (m)', 'box.width': 'Thick (m)', 'crosses.count': ['How many', 'to the left', 'ahead'], 'doughnuts.count': 'Rings', step: 'Apart (m)', share: 'Still there', side: 'Side',
 };
 const WORDS = { north: 'top', east: 'left', south: 'bottom', west: 'right', 'run-up': 'lane in front', landing: 'none', scale: 'metres on top', stoppie: 'metres on the way down', cast: 'concrete', pad: 'low steel edge', plain: 'plain', '': 'usual' }; // north is up on the plan, and east to the left
-const HIDDEN = ['type', 'repeat', 'items', 'points', 'dirt', 'shape'], LAST = ['name', 'at', 'yaw'], said = (word) => { const text = WORDS[word] ?? word; return text[0].toUpperCase() + text.slice(1); };
+const HIDDEN = ['type', 'repeat', 'items', 'points', 'dirt', 'shape'], LAST = ['name', 'at', 'yaw'], said = (word) => { const text = WORDS[word] ?? `${word}`; return text[0].toUpperCase() + text.slice(1); };
 export const make = (tag, own, ...kids) => { const el = Object.assign(document.createElement(tag), own); el.append(...kids); return el; };
 
 /** Shows values in `home`. change(key, value): one was entered; undefined: it may be what it usually is. */
@@ -41,7 +41,7 @@ export function createForm(home, change) {
       return [known(el, 'change', () => (el.value === 'own' ? hex(now()) : el.value || undefined), (v) => { el.value = v === null ? '' : names.includes(v) ? v : 'own'; free.hidden = v === null; }), free];
     }
     const el = list(is.from ? materials(raw) : [...(usual === null ? [''] : []), ...is.names]);
-    return [known(el, 'change', () => el.value || undefined, (v) => { el.value = v ?? ''; })];
+    return [known(el, 'change', () => is.names?.find((name) => `${name}` === el.value) ?? (el.value || undefined), (v) => { el.value = v ?? ''; })];
   }
   function lines(table, type, get, set) {
     return Object.entries(table).sort(([a], [b]) => LAST.indexOf(a) - LAST.indexOf(b)).flatMap(([key, [{ is }, usual]]) => {

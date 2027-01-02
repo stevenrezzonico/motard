@@ -15,7 +15,7 @@ export default {
     const near = (x, z, wide, long, paint) => {
       for (let j = max(0, ceil(place(z - long))), end = min(N - 1, place(z + long)), last = min(N - 1, place(x + wide)); j <= end; j++) for (let i = max(0, ceil(place(x - wide))); i <= last; i++) paint(j * N + i, (i + 0.5) * STEP - LOT, (j + 0.5) * STEP - LOT);
     };
-    const rubber = (x, z, r, much) => near(x, z, r, r, (i, u, v) => { const d = 1 - ((u - x) * (u - x) + (v - z) * (v - z)) / (r * r); if (d > 0) t[i] = max(t[i], much * d * d); });
+    const rubber = (x, z, wide, much, r = max(wide, STEP)) => near(x, z, r, r, (i, u, v) => { const d = 1 - ((u - x) * (u - x) + (v - z) * (v - z)) / (r * r); if (d > 0) t[i] = max(t[i], much * d * d); });
     /** Dirt against the foot of a box, `far` metres wide. */
     const dirt = ({ x, z, sin: s, cos: c }, halfU, halfV, far, much) => near(x, z, abs(s) * halfU + abs(c) * halfV + far, abs(c) * halfU + abs(s) * halfV + far, (i, u, v) => {
       const a = max(abs((u - x) * s + (v - z) * c) - halfU, 0), b = max(abs((u - x) * c - (v - z) * s) - halfV, 0), d = 1 - sqrt(a * a + b * b) / far;

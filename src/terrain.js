@@ -1,9 +1,9 @@
 // How high the ground lies in the map that is played, how it slopes, and what it is made of. A map without hills or dirt answers at once: all of it is level asphalt.
 import { LOT, MAP } from './map.js';
 import { clamp } from './math.js';
-import { CELL, FAR, TILE } from './relief.js';
+import { FAR, TILE } from './relief.js';
 
-const { floor, ceil, max, abs } = Math, { n, height, flat, paved, soil } = MAP.relief ?? {}, ACROSS = height ? ceil(n / TILE) : 0;
+const { floor, ceil, max, abs } = Math, { cell: CELL, n, height, flat, paved, soil } = MAP.relief ?? {}, ACROSS = height ? ceil(n / TILE) : 0;
 /** Whether the map has any hills, jumps of earth or banked corners; and whether it has any dirt or grass. */
 export const HILLY = !!height, COVERED = !!paved;
 

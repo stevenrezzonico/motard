@@ -5,10 +5,10 @@ const DEG = 180 / Math.PI, GRACE = 0.2, SHOW_DONE = 2.2;
 const WARN = 0.5, KEEP = 0.1; // a warning shows above WARN and stays until KEEP below it
 const SPIN = { front: 150 / DEG, rear: 30 / DEG, all: 320 / DEG, gap: 0.6 }; // the 360: least turn on each wheel and in all, rad; longest time between them, s
 const WALLS = { loop: 'LOOP', corkscrew: 'CORKSCREW', bank: 'WALL RIDE', wall: 'WALL RIDE', bowl: 'BOWL', pool: 'POOL', pipe: 'FULL PIPE' }, STEEP = 0.8, ROUND = -0.9; // pieces of park.js; upward part of the wall's normal: less than that counts as a wall, and as upside down
-const seconds = (t) => `${t.toFixed(1)} s`;
+const seconds = (t) => `${t.toFixed(1)} s`, held = (s) => `${seconds(s.wheel)}${s.far >= 10 ? ` · ${Math.round(s.far)} m` : ''}`; // how long it was held, and how far it went
 
 const noSpin = () => ({ wheel: null, turned: 0, front: 0, gap: 0 });
-export const createStunts = () => ({ wheel: 0, kind: null, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, round: false, done: null, doneTime: 0 });
+export const createStunts = () => ({ wheel: 0, kind: null, far: 0, gap: 0, clutchUp: false, scrape: 0, drift: 0, air: null, spin: noSpin(), warning: null, wall: null, nose: null, round: false, done: null, doneTime: 0 });
 
 function finish(s, name, detail) {
   s.done = { name, detail, kind: 'done' };
@@ -95,14 +95,14 @@ export function updateStunts(s, bike, events, dt) {
   s.round = half > 1.9;
   if (bike.grounded) s.air = null;
 
-  if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count
+  if (events.some((e) => e.type === 'dab')) { s.kind = null; s.wheel = s.far = 0; s.spin = noSpin(); finish(s, 'FOOT DOWN', 'too slow'); } // ends the stunt, and it does not count
   const kind = bike.wheelie ? 'WHEELIE' : bike.stoppie ? 'STOPPIE' : null;
   if (kind && (!s.kind || s.kind === kind)) {
     if (!s.kind) s.clutchUp = kind === 'WHEELIE' && bike.sim.kick > 2;
-    s.kind = kind; s.wheel += dt; s.gap = 0;
+    s.kind = kind; s.wheel += dt; s.far += Math.abs(bike.speed) * dt; s.gap = 0;
   } else if (s.kind && ((s.gap += dt) > GRACE || kind)) {
-    if (s.wheel > 0.8) finish(s, s.kind, seconds(s.wheel));
-    s.kind = null; s.wheel = 0;
+    if (s.wheel > 0.8) finish(s, s.kind, held(s));
+    s.kind = null; s.wheel = s.far = 0;
   }
   if (finished360(s, bike, dt)) finish(s, '360', 'stoppie to wheelie');
   const wall = wallRide(s, bike, dt);
@@ -119,11 +119,11 @@ export function updateStunts(s, bike, events, dt) {
   if (wall) return active(...wall);
   if (drifting) return active('DRIFT', `${Math.round(Math.abs(bike.slide) * DEG)}°  ${seconds(s.drift)}`);
   if (s.air) { const a = airStunt(s.air, s.air.time); if (a) return active(...a); }
-  if (s.scrape && s.kind) return active('TAIL SCRAPE', seconds(s.wheel));
+  if (s.scrape && s.kind) return active('TAIL SCRAPE', held(s));
   if (s.kind && s.wheel > 0.35) {
     const tilt = Math.abs(bike.pitch) * DEG, balanced = s.wheel > 1 && tilt > 48 && tilt < 72;
     const name = balanced ? `${s.kind} · BALANCE POINT` : s.clutchUp && s.wheel < 1.2 ? 'CLUTCH-UP' : s.kind;
-    return active(name, seconds(s.wheel));
+    return active(name, held(s));
   }
   if (!kind && bike.wheels.rear.grounded && Math.abs(bike.speed) < 2 && bike.wheels.rear.speed > 5) return active('BURNOUT', '');
   return s.doneTime > 0 ? s.done : null;

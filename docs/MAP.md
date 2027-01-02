@@ -1,6 +1,6 @@
-# Motard maps, version 2
+# Motard maps, version 3
 
-A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own maps are such files too: [`maps/lot.json`](../maps/lot.json) and [`maps/circuit.json`](../maps/circuit.json), a race track with hills and dirt. [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. **Map editor** in the pause menu makes such files for you; this page is for writing one by hand. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
+A map is one JSON file. It says where you start, what stands on the lot and what is painted on it. The game's own maps are such files too: [`maps/lot.json`](../maps/lot.json), [`maps/circuit.json`](../maps/circuit.json), a race track with hills and dirt, and [`maps/airport.json`](../maps/airport.json), a runway on the largest lot. [`maps/small-park.json`](../maps/small-park.json) is a short one to begin with. **Map editor** in the pause menu makes such files for you; this page is for writing one by hand. Load a map in the settings of the game, or drop its file on the page; **Save** there gives you the file of the map in play. `src/map.js` checks every file against this page and says where one is wrong, for example `objects[12].width: must be a number from 1 to 40`.
 
 ## A small map
 
@@ -26,7 +26,7 @@ A map is one JSON file. It says where you start, what stands on the lot and what
 - **Units.** Metres and degrees. The ground is at height 0, but for hills and mounds.
 - **Places.** `at` is `[x, z]`. The middle of the lot is `[0, 0]`; +z is north, +x is east.
 - **Turns.** `yaw` 0 looks north, 90 east, 180 south, -90 west. It is 0 if left out.
-- **Size.** The lot is 320 by 320 m, so both numbers go from -160 to 160. All that stands on it stays within 158 m of the middle. Fence, stands, buildings and sky are the same for every map.
+- **Size.** The lot is 320 by 320 m, so both numbers go from -160 to 160. All that stands on it stays within 158 m of the middle. With `size` it can be 640 or 960 m a side; then all these numbers grow with it, and there are no stands. Its corners are further apart than its sides are long: a runway from corner to corner of the largest lot has room for 1,300 m. Fence, buildings around it and sky are the same for every map.
 - **Order.** Things are built in the order of the list. Of paint, the later lies over the earlier.
 - **Nothing unknown.** A type or a field that is not on this page is an error, so that a typing mistake shows at once.
 - **Notes.** Every `{ ... }` may have a `note`, a text for people. The game skips it.
@@ -39,10 +39,10 @@ A map is one JSON file. It says where you start, what stands on the lot and what
 | Field | What it is | If left out |
 |---|---|---|
 | `format` | always `"motard-map"` | needed |
-| `version` | `2`; `1` is enough for a map without `ground`, hills, mounds, areas and dirt | needed |
+| `version` | `3`; `2` is enough for a map of 320 m without hangars, towers, planes and windsocks, `1` if it has no `ground`, hills, mounds, areas and dirt either | needed |
 | `name` | up to 40 letters | needed |
 | `author` | up to 40 letters | empty |
-| `size` | only `320` so far | 320 |
+| `size` | metres a side: `320`, `640` or `960` | 320 |
 | `start` | `{ "at": [x, z], "yaw": 0 }` | needed |
 | `ground` | what lies where nothing else does: `asphalt` or `grass` | `asphalt` |
 | `materials` | names for materials, see below | none |
@@ -194,7 +194,7 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 
 | Field | Values | If left out |
 |---|---|---|
-| `size` | `[across, along yaw]`, 2 to 316 each | needed |
+| `size` | `[across, along yaw]`, 2 to 1300 each | needed |
 | `ground` | `asphalt` or `dirt` | needed |
 
 ### Low things to ride over
@@ -220,6 +220,17 @@ Every object has `type` and `at`, and may have `yaw`, `name`, `note` and `repeat
 | `container` | `size`: `long` (12.2 m) or `short` (6.1 m); `floor`: 0 to 3, how many containers it stands on; `color`: `red`, `blue`, `green`, `grey`, `sand` or `#rrggbb`; `text` on its sides, up to 12 letters | `long`, 0, `grey`, none |
 | `post` | `height` 0.5 to 12; `color` | 3, `"#b5452a"` |
 | `block` | of concrete. `size`: `[across, along yaw]`, 0.2 to 20 each; `height` 0.2 to 10 | needed, 1 |
+
+### Airfield
+
+`at` is the middle, and `yaw` the way the nose or the doors point.
+
+| Type | Fields | If left out |
+|---|---|---|
+| `plane` | `size`: `light`, 8 m long, or `jet`, 36 m long, with room to ride under its wings; `color` of its tail and stripe: `#rrggbb` | `light`, `"#a8402f"` |
+| `hangar` | `size`: `[across, along yaw]`, 8 to 80 each; `height` 4 to 20; `color`; `text` over its doors, up to 12 letters | `[32, 24]`, 9, `"#7f9099"`, none |
+| `tower` | a control tower. `height` 10 to 50 | 24 |
+| `windsock` | on a mast of 6.5 m | |
 
 ### Marked places
 
@@ -278,6 +289,7 @@ There are groups in `objects` and in `paint`, up to 4 inside each other.
 | paint, counting each copy, cross, letter and point of a curve | 1500 |
 | ramps and pieces to ride on (a bowl counts as 4) | 100 |
 | containers | 48 |
+| hangars, towers, planes and windsocks | 40 |
 | cones, with those of the circles | 44 |
 | holes: bowls, pools and pits | 12 |
 | tracks | 2 |
@@ -289,4 +301,4 @@ A map that takes long to draw is played with a warning: 85 full pipes of 100 m d
 
 ## Later versions
 
-A file of version 1 or 2 will work in every later game. What is on this page keeps its meaning. New types and fields come with a new version number, and an older game says that a map is too new for it instead of guessing.
+A file of version 1, 2 or 3 will work in every later game. What is on this page keeps its meaning. New types and fields come with a new version number, and an older game says that a map is too new for it instead of guessing.

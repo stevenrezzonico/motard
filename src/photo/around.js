@@ -9,7 +9,7 @@ import { ENV_GLSL } from '../sky.js';
 import { COVERED, FAR, HILLY, rise } from '../terrain.js';
 import { LOT } from '../world.js';
 
-const SIDE = LOT * 2 + 32, SHEETS = 10, ROUNDS = [32, 96], DRAWS = 4; // places a side, 1 m apart, up to behind the grandstands; heights; directions for each time the light goes on: the first shows only by way of the second; draws for one picture
+const SIDE = LOT * 2 + 32, MANY = 352, SHEETS = 10, ROUNDS = [32, 96], DRAWS = 4; // metres a side, up to behind the grandstands; places a side, 1 m apart but on a large lot; heights; directions for each time the light goes on: the first shows only by way of the second; draws for one picture
 const LOW = 0.35, WIDTH = 1.6, GROW = 2.2, GROUND = 3; // the sheets lie closest at the ground, where GROUND is the first above it
 /** Height of a sheet above the ground, m. */
 export const heightOf = (i) => LOW + WIDTH * Math.sinh((i - GROUND) / GROW);
@@ -106,7 +106,7 @@ export function createAround(gl, quality) {
   };
   const volume = () => {
     const t = smooth(gl.TEXTURE_3D, UNIT.uAround);
-    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, SIDE, SIDE, SHEETS * 4);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, MANY, MANY, SHEETS * 4);
     const sheets = Array.from({ length: SHEETS }, (_, i) => {
       const buffer = gl.createFramebuffer(), all = [0, 1, 2, 3].map((k) => gl.COLOR_ATTACHMENT0 + k);
       gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
@@ -119,12 +119,12 @@ export function createAround(gl, quality) {
   let sum, kept, at = 0, round = 0; // at: direction and sheet that are next
   function start() {
     sum = volume(); kept = volume(); // new textures are black: nothing is known yet
-    seen.resize(SIDE, SIDE);
+    seen.resize(MANY, MANY);
     if (HILLY) {
-      const high = Float32Array.from({ length: SIDE * SIDE }, (_, i) => rise(i % SIDE + 0.5 - SIDE / 2, Math.floor(i / SIDE) + 0.5 - SIDE / 2));
+      const high = Float32Array.from({ length: MANY * MANY }, (_, i) => rise((i % MANY + 0.5) * SIDE / MANY - SIDE / 2, (Math.floor(i / MANY) + 0.5) * SIDE / MANY - SIDE / 2));
       smooth(gl.TEXTURE_2D, UNIT.uRise);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, SIDE, SIDE);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RED, gl.FLOAT, high);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, MANY, MANY);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MANY, MANY, gl.RED, gl.FLOAT, high);
     }
   }
   /** What the sheet sees along direction i, first drawn into `seen`, then added to the sum. */
@@ -159,7 +159,7 @@ export function createAround(gl, quality) {
       for (let n = jump ? DRAWS * 20 : DRAWS; n-- && at < all; at++) look(at / SHEETS | 0, at % SHEETS, world); // where the picture jumps nobody sees it stand for a moment
       if (at < all) return false;
       bind(sum);
-      gl.viewport(0, 0, SIDE, SIDE);
+      gl.viewport(0, 0, MANY, MANY);
       for (let i = 0; i < SHEETS; i++) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, kept.sheets[i]);
         keep.use();

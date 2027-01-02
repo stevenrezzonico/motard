@@ -4,7 +4,7 @@ import { clamp, hypot } from './math.js';
 import { frame } from './pieces.js';
 
 const { abs, ceil, floor, max, min, sign, sqrt } = Math;
-export const CELL = 0.5; // metres from one place of the grid to the next
+const CELL = 0.5; // metres from one place of the grid to the next; on a large lot without hills as many places do as on a small one, for only straight edges lie there
 export const FAR = 4; // metres: beyond that it does not matter how far an edge is
 export const TILE = 8; // places a side of the squares that know whether they are flat
 const BANK = 0.8; // how steep the sides of a jump are: earth does not hold more
@@ -26,16 +26,16 @@ function depths(line, long) {
   return line.map((p) => { const far = min(1e3, ...ends.map((q) => { const d = abs(p.s - q.s); return min(d, long - d); })); return p.dirt ? far : -far; });
 }
 
-/** objects: laid out, jumps with their side view. ground: what lies where nothing else does. Returns { n, height, flat, paved, soil }, each of them null where the map has none of it, or null if it has nothing of the kind. */
+/** objects: laid out, jumps with their side view. ground: what lies where nothing else does. Returns { cell: metres from one place of the grid to the next, n: places a side, height, flat, paved, soil }, each of the last four null where the map has none of it, or null if it has nothing of the kind. */
 export function relief({ objects, ground }, lot) {
-  const all = (type) => objects.filter((o) => o.type === type), hills = all('hill'), mounds = all('mound'), areas = all('area'), tracks = all('track'), n = 2 * lot / CELL + 1;
-  const earthen = tracks.some(({ line }) => line.some((p) => p.dirt)), covered = ground === 'grass' || !!areas.length || !!mounds.length || earthen, raised = !!hills.length || !!mounds.length || tracks.some((t) => t.banks);
+  const all = (type) => objects.filter((o) => o.type === type), hills = all('hill'), mounds = all('mound'), areas = all('area'), tracks = all('track');
+  const earthen = tracks.some(({ line }) => line.some((p) => p.dirt)), covered = ground === 'grass' || !!areas.length || !!mounds.length || earthen, raised = !!hills.length || !!mounds.length || tracks.some((t) => t.banks), cell = raised || tracks.length ? CELL : CELL * lot / 160, n = 2 * lot / cell + 1;
   if (!covered && !raised) return null;
   const field = (v = 0) => new Float32Array(n * n).fill(v), earth = field(), paved = field(ground === 'grass' ? -FAR : FAR), soil = field(-FAR);
   /** Calls visit(place of the grid, x, z) for all within a box. */
   const over = (x0, x1, z0, z1, visit) => {
-    const first = (v) => max(0, ceil((v + lot) / CELL)), last = (v) => min(n - 1, floor((v + lot) / CELL));
-    for (let j = first(z0); j <= last(z1); j++) for (let i = first(x0); i <= last(x1); i++) visit(j * n + i, i * CELL - lot, j * CELL - lot);
+    const first = (v) => max(0, ceil((v + lot) / cell)), last = (v) => min(n - 1, floor((v + lot) / cell));
+    for (let j = first(z0); j <= last(z1); j++) for (let i = first(x0); i <= last(x1); i++) visit(j * n + i, i * cell - lot, j * cell - lot);
   };
   /** The same for all round something, with the way from it: ahead, and to its left. */
   const round = ({ x, z, yaw }, reach, visit) => { const s = Math.sin(yaw), c = Math.cos(yaw); over(x - reach, x + reach, z - reach, z + reach, (k, px, pz) => visit(k, (px - x) * s + (pz - z) * c, (px - x) * c - (pz - z) * s)); };
@@ -74,7 +74,7 @@ export function relief({ objects, ground }, lot) {
     round(o, length + wide, (k, u, v) => { if (abs(v) < wide) earth[k] = max(earth[k], profileAt({ prims: o.prims, length }, u) - max(0, abs(v) - o.width / 2) * BANK); });
   }
   earth.forEach((h, k) => { if (h > 0.02) { soil[k] = max(soil[k], min(FAR, 3 * h)); paved[k] = min(paved[k], -soil[k]); } });
-  if (!raised) return { n, height: null, flat: null, paved, soil };
+  if (!raised) return { cell, n, height: null, flat: null, paved, soil };
 
   for (const o of hills) {
     const [wide, long] = o.size;
@@ -82,5 +82,5 @@ export function relief({ objects, ground }, lot) {
   }
   const across = ceil(n / TILE), flat = new Uint8Array(across * across).fill(1); // the way terrain.js reads it, a place is felt two further on
   earth.forEach((h, k) => { if (h) { const i = k % n, j = floor(k / n); for (const a of [i - 2, i + 2]) for (const b of [j - 2, j + 2]) flat[clamp(floor(b / TILE), 0, across - 1) * across + clamp(floor(a / TILE), 0, across - 1)] = 0; } });
-  return { n, height: earth, flat, paved: covered ? paved : null, soil: covered ? soil : null };
+  return { cell, n, height: earth, flat, paved: covered ? paved : null, soil: covered ? soil : null };
 }

@@ -15,6 +15,13 @@ test('wheelie: shown while up, reported when down, and a short bounce does not e
   assert.equal(run(s, bike(), 3), null);
 });
 
+test('a wheelie says how far it went, and the next one starts again at nothing', () => {
+  const s = createStunts(), fast = bike({ wheelie: true, pitch: 0.4, speed: 20 });
+  assert.equal(run(s, { ...fast, speed: 1 }, 2).detail, '2.0 s', 'not for a few metres');
+  assert.match(run(s, fast, 2.5).detail, /^4\.5 s · 5[123] m$/); assert.match(run(s, bike(), 0.4).detail, /^4\.5 s · 5[123] m$/);
+  assert.match(run(s, fast, 2).detail, /^2\.0 s · (39|40|41) m$/);
+});
+
 test('backflip: counted once landed', () => {
   const s = createStunts(), air = { turned: 5.6, whipMax: 0 };
   assert.equal(run(s, bike({ grounded: false, air, airTime: 1.3 }), 0.2).name, 'BACKFLIP');

@@ -64,6 +64,7 @@ test('copies, takes away, and goes back and forth', () => {
 test('nothing gets off the lot, and small steps stay on their grid', () => {
   assert.deepEqual(snap({ type: 'cone', at: [150, 0] }, 40, 0.2, 0.5), [8, 0]);
   assert.deepEqual(snap({ at: [0, -60] }, 0, -400, 0.5), [0, -96]);
+  assert.deepEqual(snap({ at: [0, -60] }, 0, -900, 0.5, 480), [0, -416], 'the larger the lot, the further');
   assert.deepEqual(snap({ type: 'cone', at: [1.3, 0] }, 0.4, 0, 0.5), [0.2, 0]);
 });
 
@@ -81,7 +82,7 @@ test('what stands wrong is laid out all the same, every fault is told in words, 
 });
 
 test('with a list for the faults a right map comes out as without one, and a wrong one is refused as ever', () => {
-  for (const raw of [all, load('maps/lot'), load('maps/circuit')]) { const faults = []; assert.deepEqual(readMap(raw, faults), readMap(raw)); assert.deepEqual(faults, []); }
+  for (const raw of [all, load('maps/lot'), load('maps/circuit'), load('maps/airport')]) { const faults = []; assert.deepEqual(readMap(raw, faults), readMap(raw)); assert.deepEqual(faults, []); }
   const wrong = { ...EMPTY, objects: [{ type: 'cone', at: [0, 0], size: 1 }, { type: 'cone', at: [3, 0] }, { type: 'track', points: [[0, 0], [1, 0], [9, 9], [0, 9]] }, { type: 'mound', at: [0, 0], width: 5, shape: [{ bend: 8, angle: 20 }] }] }, faults = [];
   assert.throws(() => readMap(wrong), /^Error: objects\[0\]\.size: is not known/);
   assert.equal(readMap(wrong, faults).cones.length, 1);

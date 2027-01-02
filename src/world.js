@@ -1,8 +1,10 @@
 // The stunt playground, as the map has it, plus exact contact queries. No DOM, no rendering.
 // Metres, Y up, yaw 0 faces +Z. Ground is y = 0, but for the hills of terrain.js: all but tyres and cones stands where it is level. Ramps are 2D profiles (u forward, y up) extruded across their width.
 
+import { AIRFIELD } from './airfield.js';
 import { LOT, MAP } from './map.js';
 import { clamp, hypot } from './math.js';
+import { frame } from './pieces.js';
 import { FEET, HOLES, PARK, POSTS, inside, parkContact, parkHeight, parkWalls, spread } from './park.js';
 import { KERB, kerbed } from './relief.js';
 import { HILLY, land, rise } from './terrain.js';
@@ -68,7 +70,8 @@ export const SPAWN = MAP.start;
 // Most of the lot is bare asphalt: a 4 m square lists only what stands within REACH of it, and an empty one ends `contact` and `walls` at once.
 const CELL = 4, SIDE = 2 * LOT / CELL, REACH = 0.6, cells = new Array(SIDE * SIDE).fill(null);
 const BLOCKS = [...LOOSE.map((b) => ({ ...b, y: -Infinity, halfU: BARRIER.length / 2, halfV: BARRIER.width / 2 - 0.05, top: BARRIER.height, reach: 2.5 })), ...CONTAINERS.map((c) => (c.y ? c : { ...c, y: -Infinity })),
-  ...FEET.map(([x, z, halfV, halfU, top, yaw]) => ({ x, z, sin: sin(yaw), cos: cos(yaw), y: -Infinity, halfU, halfV, top, reach: hypot(halfU, halfV) + REACH }))];
+  ...FEET.map(([x, z, halfV, halfU, top, yaw]) => ({ x, z, sin: sin(yaw), cos: cos(yaw), y: -Infinity, halfU, halfV, top, reach: hypot(halfU, halfV) + REACH })),
+  ...all(...Object.keys(AIRFIELD)).flatMap((o) => AIRFIELD[o.type](o).map(([u, v, halfU, halfV, y, top]) => { const [x, z] = frame(o)(u, v); return { x, z, sin: sin(o.yaw), cos: cos(o.yaw), color: o.color ?? null, y: y || -Infinity, halfU, halfV, top, reach: hypot(halfU, halfV) + REACH }; }))];
 const ROUND = [...STACKS, ...POSTS.map(([x, z, high]) => ({ x, y: 0, z, n: high / TIRE.width }))]; // a post is as thick as a tire
 const ALL = { features: FEATURES, low: LOW, blocks: BLOCKS, stacks: ROUND, park: { holes: HOLES, pieces: PARK } };
 const cell = (v) => Math.floor((v + LOT) / CELL), around = (x, z) => (abs(x) < EDGE && abs(z) < EDGE ? cells[cell(x) * SIDE + cell(z)] : ALL);
@@ -205,7 +208,7 @@ export function walls(x, y, z, r, hit) {
   if (near.park) parkWalls(near.park, x, y, z, r, hit);
 }
 
-/** Whether a container, or a wall of the stunt park, stands in the way of a camera at this point. */
+/** Whether a container, a building or plane of the airfield, or a wall of the stunt park stands in the way of a camera at this point. */
 export function hidden(x, y, z) {
   const near = around(x, z);
   let behind = false;

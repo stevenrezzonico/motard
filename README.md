@@ -1,6 +1,6 @@
 # Motard
 
-A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, burnouts, slides, 360s, ramps and crashes on a 320 m playground, and a supermoto circuit with asphalt, dirt, hills and jumps.
+A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, burnouts, slides, 360s, ramps and crashes on a 320 m playground, a supermoto circuit with asphalt, dirt, hills and jumps, and an airport with a runway for long wheelies.
 
 ![The Motard 450 on the lot](docs/motard.jpg)
 
@@ -67,6 +67,12 @@ One lap of 1.6 km, a quarter of it dirt. From the start straight it goes round o
 
 The clock starts at the chequered line. Top right you see the lap you are on, the last one with its gap to the best, and the best, which the browser remembers until the game gets a new version. A short cut or a jump left out makes the lap not count. Going wide costs only time, and so does a crash: the clock runs on. **B** twice goes to the start for a new lap. The small track of the playground has the same clock.
 
+## The airport
+
+A lot of 960 m with a runway from corner to corner: 1,240 m of flat, straight asphalt, 30 m wide. You start at one end. The orange lines count the metres from `START`, one every 50 m, whichever end you come from, and there is room to turn round at both. While the front is up, the game shows how many seconds and how many metres it has been so, and again when it comes down. At 80 km/h the whole runway takes almost a minute.
+
+Beside it lie a taxiway and an apron with hangars, a control tower and planes. One can ride under the wings of the jets.
+
 ## The playground
 
 You start in the middle, with the first ramps, the slalom and a skid pad. To the right of the start lies a row of logs, kerbs, sleepers and tyres, all lower than half a wheel: ride over them at any speed, with some gas. Seen from the start:
@@ -98,7 +104,7 @@ Browsers keep a page silent until you press a key or a button; then the engine s
 
 ## How it is made
 
-The game's own maps are map files too, [`maps/lot.json`](maps/lot.json) and [`maps/circuit.json`](maps/circuit.json); `map.js` reads and checks every map.
+The game's own maps are map files too, [`maps/lot.json`](maps/lot.json), [`maps/circuit.json`](maps/circuit.json) and [`maps/airport.json`](maps/airport.json); `map.js` reads and checks every map.
 
 Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, playground, textures, sky and every sound are generated in code, and each pass draws only the pieces of the world that can be seen. The parts of the bike and their colours are one table, `BIKE` in `livery.js`, the rider's another, `RIDER`; the shapes of its plastics are the points in `styles.js`, and `test/styles.test.js` turns each from lock to lock; the cuts of the clothes are in `clothes.js`; `settings.js` puts the player's own choice into them.
 
@@ -109,7 +115,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `edit.js`, `plan.js`, `form.js`, `side.js`, `editor.js` | the map editor: changing a map, the lot from above, the values of a thing, its side view, and the page |
 | `relief.js`, `terrain.js` | hills, jumps of earth, and where there is asphalt, dirt or grass |
-| `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js` | the lot and what stands around it |
+| `playground.js`, `ground.js`, `ramps.js`, `logs.js`, `park-look.js`, `containers.js`, `barriers.js`, `cones.js`, `lines.js`, `stands.js`, `buildings.js`, `trees.js`, `horizon.js`, `airfield.js`, `airfield-look.js` | the lot and what stands around it |
 | `values.js` | inputs and state of the bike as text, for recordings |
 | `sound.js`, `rumble.js` | engine, tyres, wind and impacts, to hear and to feel in the controller |
 | `builder.js`, `bones.js`, `fit.js`, `math.js` | shapes, joints, vectors |

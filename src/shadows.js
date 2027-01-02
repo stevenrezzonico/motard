@@ -2,14 +2,15 @@
 // the others go with the bike and are drawn for every picture, a small sharp one inside a wide one. `photo` has more of both kinds, see TIGHT, and reads them for the picture in photo/sun.js; sunlight() is then only for what has no place in that pass.
 import { BLOCK, UNIT } from './gl.js';
 import { SUN } from './look.js';
+import { WIDER } from './map.js';
 import { Vector3 } from './math.js';
 
-const WORLD = 340, ASIDE = 150, BOXES = { 3: [30, WORLD, WORLD], 4: [14, 70, WORLD, WORLD] }; // metres a side, per number of cascades; the halves of the world lie 150 m to either side of its middle
+const WORLD = 340 * WIDER, ASIDE = 150 * WIDER, BOXES = { 3: [30, WORLD, WORLD], 4: [14, 70, WORLD, WORLD] }; // metres a side, per number of cascades; the halves of the world lie ASIDE to either side of its middle. shortcut: on a lot WIDER times as wide the shadows beyond 14 to 30 m are as many times coarser, one more cascade when that shows
 /** `photo`: the cascade that fits tightly round the bike and its rider, the last. */
 export const BIKE = 8;
-const TILE = 212, STEP = 207, NEXT = 2; // `photo` cuts the world into 3 x 2 smaller boxes that overlap a little, cascades 2 to 7
+const TILE = 212 * WIDER, STEP = 207 * WIDER, NEXT = 2; // `photo` cuts the world into 3 x 2 smaller boxes that overlap a little, cascades 2 to 7
 const TIGHT = [BOXES[4][0], BOXES[4][1], ...Array(BIKE - NEXT).fill(TILE), 3.2];
-const BACK = 320, RANGE = 640; // the sun's camera stands 320 m from the middle of its boxes
+const BACK = 320 * WIDER, RANGE = 2 * BACK; // the sun's camera stands so many metres from the middle of its boxes
 const right = new Vector3(0, 1, 0).cross(SUN).normalize(), up = new Vector3().crossVectors(SUN, right);
 /** n points spread over a disc of radius 1, as GLSL: x, y, distance from the middle. power: 0.5 spreads them evenly, more draws them to the middle. */
 export const disc = (n, power) => `vec3[](${Array.from({ length: n }, (_, k) => { const r = ((k + 0.5) / n) ** power, a = k * 2.39996 + 0.5; return `vec3(${[r * Math.cos(a), r * Math.sin(a), r].map((v) => v.toFixed(4))})`; })})`;

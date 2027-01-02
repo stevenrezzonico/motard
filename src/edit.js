@@ -1,9 +1,9 @@
 // Changes a map the way its file has it: what there is to add, and moving, turning, copying and taking away. Works on the data of the file alone, so that notes, names, groups and rows stay what they are. The page to it is editor.js.
-import { PAINT, materials, readMap } from './map.js';
+import { PAINT, lotOf, materials, readMap } from './map.js';
 import { along, frame, profile } from './pieces.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sin } = Math, STEPS = 200; // that one can go back
-const BIG = 158, START = 156; // metres from the middle, the furthest the place of a thing and the start may be; map.js says so
+const LEAST = 2, START = 4; // metres from the fence, the nearest the place of a thing and the start may be; map.js says so
 export const WIDE = ['hill', 'area', 'track']; // these cover much of the lot, and the plan moves them only once they are chosen
 
 /** What one can put on a map, by kind: [what it is called, the thing as the file has it]. listOf: the list of the file it belongs to. */
@@ -29,6 +29,7 @@ export const THINGS = {
   ],
   'To ride over': [['Log', { type: 'log' }], ['Kerb', { type: 'kerb' }], ['Sleepers', { type: 'sleepers' }], ['Row of tyres', { type: 'tyres' }]],
   'In the way': [['Barrier', { type: 'barrier' }], ['Cone', { type: 'cone' }], ['Stack of tyres', { type: 'stack' }], ['Container', { type: 'container' }], ['Post', { type: 'post' }], ['Concrete block', { type: 'block', size: [2, 2] }]],
+  Airport: [['Jet', { type: 'plane', size: 'jet' }], ['Light plane', { type: 'plane' }], ['Hangar', { type: 'hangar' }], ['Control tower', { type: 'tower' }], ['Windsock', { type: 'windsock' }]],
   Paint: [
     ['Line', { type: 'line', from: [0, -5], to: [0, 5] }], ['Curve', { type: 'curve', points: [[0, -10], [4, 0], [0, 10]] }], ['Words', { type: 'word', text: 'MOTARD' }], ['Arrow', { type: 'arrow' }], ['Painted box', { type: 'box', size: [4, 8] }],
     ['Crosses', { type: 'crosses', count: [3, 3] }], ['Rings of rubber', { type: 'doughnuts' }],
@@ -36,7 +37,7 @@ export const THINGS = {
   'Marked places': [['Start of a race', { type: 'grid' }], ['Wheelie strip', { type: 'strip', length: 80 }], ['Drift circles', { type: 'circles', radii: [8, 16], cones: 8 }], ['Way in', { type: 'lane', width: 4 }]],
 };
 export const listOf = (it) => (Array.isArray(it) ? 'puddles' : Object.hasOwn(PAINT, it.type) ? 'paint' : 'objects');
-const NAMES = { ramp: 'Ramp', group: 'Group', ...Object.fromEntries(Object.values(THINGS).flat().filter(([, { name }]) => !name).map(([name, { type }]) => [type, name])) };
+const NAMES = { ramp: 'Ramp', group: 'Group', ...Object.fromEntries(Object.values(THINGS).flat().filter(([, { name }]) => !name).map(([name, { type }]) => [type, name])), plane: 'Plane' };
 /** What to call a thing of the file: its own name, or that of its type. */
 export const title = (it) => (!it ? '' : Array.isArray(it) ? 'Puddle' : it.type ? (it.name ? it.name[0].toUpperCase() + it.name.slice(1) : NAMES[it.type] ?? it.type) : 'Start');
 
@@ -54,8 +55,8 @@ export const culprit = (fault, inside) => { const [where] = fault.match(/^(start
 const tidy = (v) => round(v * 1000) / 1000 || 0, within = (v, far) => max(-far, min(far, v));
 const turned = ([x, z], degrees) => { const s = sin(degrees * PI / 180), c = cos(degrees * PI / 180); return [tidy(x * c + z * s), tidy(z * c - x * s)]; };
 const spotOf = (it) => (Array.isArray(it) ? it : it.at ?? [0, 0]);
-/** How far a thing goes when it is pulled by (dx, dz) metres: to the next place on a grid. */
-export const snap = (it, dx, dz, grid) => { const far = it.type || Array.isArray(it) ? BIG : START; return [dx, dz].map((d, i) => { const v = spotOf(it)[i]; return d ? tidy(within(round((v + d) / grid) * grid, far) - v) : 0; }); };
+/** How far a thing goes when it is pulled by (dx, dz) metres: to the next place on a grid. lot: half the size of the lot. */
+export const snap = (it, dx, dz, grid, lot = lotOf()) => { const far = lot - (it.type || Array.isArray(it) ? LEAST : START); return [dx, dz].map((d, i) => { const v = spotOf(it)[i]; return d ? tidy(within(round((v + d) / grid) * grid, max(far, abs(v))) - v) : 0; }); };
 /** Where a thing stands on the lot, and the way it looks: { x, z, yaw }; '': the lot itself. In a row the first one counts. */
 export const stand = (raw, where) => {
   let o = raw, home = { x: 0, z: 0, yaw: 0 };
@@ -85,7 +86,7 @@ export function turn(it, by) {
 /** Each returns where the new one is. group: where to put it, if not on the lot. */
 export function add(raw, it, [x, z] = [0, 0], group = '') { const list = group ? `${group}.items` : listOf(it), all = group ? find(raw, group).items : raw[list] ??= [], own = structuredClone(it); if (own.points) anchor(own); if (!Array.isArray(own)) own.at = [0, 0]; move(own, x, z); all.push(own); return `${list}[${all.length - 1}]`; }
 const among = (raw, where) => { const keys = path(where), i = keys.pop(); return [keys.reduce((o, key) => o[key], raw), i]; };
-export function copy(raw, where) { const [all, i] = among(raw, where), own = structuredClone(all[i]); move(own, ...snap(own, -3, 0, 0.5)); all.splice(i + 1, 0, own); return where.replace(/\d+\]$/, `${i + 1}]`); }
+export function copy(raw, where) { const [all, i] = among(raw, where), own = structuredClone(all[i]); move(own, ...snap(own, -3, 0, 0.5, lotOf(raw))); all.splice(i + 1, 0, own); return where.replace(/\d+\]$/, `${i + 1}]`); }
 export function remove(raw, where) { const [all, i] = among(raw, where); all.splice(i, 1); }
 /** Puts a thing into a new group of its own, which more can be added to. */
 export function group(raw, where) { const [all, i] = among(raw, where), it = all[i]; if (!it.at) anchor(it); all[i] = { type: 'group', at: it.at, items: [{ ...it, at: [0, 0] }] }; }
@@ -126,7 +127,7 @@ export function rename(raw, from, to) {
   all(raw.objects ?? []);
 }
 
-export const EMPTY = { format: 'motard-map', version: 2, name: 'My map', start: { at: [0, -60], yaw: 0 }, objects: [], paint: [] };
+export const EMPTY = { format: 'motard-map', version: 3, name: 'My map', start: { at: [0, -60], yaw: 0 }, objects: [], paint: [] };
 /** Holds the map that is being made: raw, as the file has it; map, as readMap() lays it out; faults, all that is wrong with it. None of them is ever changed in place. */
 export function createEdit(changed) {
   let now = { raw: EMPTY, map: readMap(EMPTY), faults: [] }, past = [], future = [];
@@ -136,7 +137,7 @@ export function createEdit(changed) {
     get raw() { return now.raw; }, get map() { return now.map; }, get faults() { return now.faults; },
     get back() { return past.length > 0; }, get forth() { return future.length > 0; },
     /** Another map in place of this one; first: there is no way back from it. Throws if nothing can be made of it. */
-    open(raw, first) { const next = lay({ ...structuredClone(raw), version: 2 }); if (first) past = []; else past.push(now); future = []; go(next); },
+    open(raw, first) { const next = lay({ ...structuredClone(raw), version: 3 }); if (first) past = []; else past.push(now); future = []; go(next); },
     /** work(raw) changes the map and may return where to look. The change is refused, and why is returned as { refused }, if the thing at `keeps` could then not be laid out at all; what merely stands wrong is among the faults. */
     change(work, keeps) {
       const raw = structuredClone(now.raw);

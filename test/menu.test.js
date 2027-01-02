@@ -153,10 +153,10 @@ test('the maps are a list to choose from: those of the game, and what the editor
   const { elements } = page(), store = new Map(), raw = { format: 'motard-map', version: 2, name: 'Mine', start: { at: [0, 0] }, objects: [] }; let started = 0;
   Object.assign(globalThis, { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, location: { reload() { started++; } } });
   const menu = createMenu(clean(), none, studio, none), list = () => { menu.open(); elements.toMaps.click(); return elements.mapList.kids; }, name = (b) => b.kids[0];
-  assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit']);
-  store.set('motard-draft', JSON.stringify({ raw: { ...raw, objects: [{ type: 'bowl', at: [0, 0] }] } })); assert.equal(list().length, 2, 'the start lies in a bowl');
-  store.set('motard-draft', JSON.stringify({ raw })); assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Mine']);
+  assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Airport']);
+  store.set('motard-draft', JSON.stringify({ raw: { ...raw, objects: [{ type: 'bowl', at: [0, 0] }] } })); assert.equal(list().length, 3, 'the start lies in a bowl');
+  store.set('motard-draft', JSON.stringify({ raw })); assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Airport', 'Mine']);
   list()[0].click(); assert.ok(!menu.shown && !started, 'one rides it already');
-  list()[2].click(); assert.ok(started === 1 && JSON.parse(store.get('motard-map')).name === 'Mine');
+  list()[3].click(); assert.ok(started === 1 && JSON.parse(store.get('motard-map')).name === 'Mine');
   list()[1].click(); assert.ok(started === 2 && store.get('motard-map') === 'circuit');
 });

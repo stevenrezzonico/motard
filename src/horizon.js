@@ -1,17 +1,18 @@
 // The land outside the wall, out of reach: the verge with its weeds, fields, two roads, forest, and ridges up to where the haze has swallowed them.
-// sky.js covers whatever lies more than 800 m ahead of the eye, so the ridges stand nearer and lower than in life, and cover the same angle.
+// sky.js covers whatever lies more than 800 m ahead of the eye, on a large lot twice that, so the ridges stand nearer and lower than in life, and cover the same angle.
 import { Ry, Tr, circle, mm } from './builder.js';
 import { PIECES } from './detail/leaves.js';
 import { SURFACE, mat } from './look.js';
 import { rng } from './noise.js';
 import { FAR as PICTURES, SHEET, WIDE } from './photo/recipes/leaves.js';
 import { addGrass } from './photo/tree.js';
+import { WIDER } from './map.js';
 import { STANDS, STAND_LENGTH } from './stands.js';
 import { cloud } from './textures.js';
 import { uv } from './trees.js';
 import { LOT } from './world.js';
 
-const { PI, sin, cos, abs, min, max, hypot, floor, round, sqrt } = Math, UP = [0, 1, 0], NO_UV = Array(8).fill([0, 0]), BOTH = [0, 1, 2, 3, 4, 5];
+const { PI, sin, cos, abs, min, max, hypot, floor, round, sqrt } = Math, UP = [0, 1, 0], OUT = LOT - 160, NO_UV = Array(8).fill([0, 0]), BOTH = [0, 1, 2, 3, 4, 5];
 const clamp = (v) => min(1, max(0, v)), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 /** The green stuff, all of one surface; thousands of colours, so not by mat(). */
 const pack = ([r, g, b], light = 1) => min(255, r * light) << 16 | min(255, g * light) << 8 | min(255, b * light), green = (color, light) => ({ surface: SURFACE.grass, color: pack(color, light) });
@@ -22,20 +23,21 @@ const FIELDS = [[4, 42], [138, 156], [203, 250], [282, 300]].map((f) => f.map((v
 const wood = (b) => clamp(max(...FIELDS.map(([from, to]) => min(b - from, to - b))) * -30); // 1 in the forest, 0 in the fields
 const roll = (b, s) => 0.5 * sin(2 * b + s) + 0.32 * sin(5 * b + s * 1.7) + 0.18 * sin(11 * b + s * 2.9);
 
+// All distances from the middle below are for a lot of 320 m; round a larger one everything lies OUT metres further away.
 // Three ridges: distance, height of the land and of the trees on it, which shrink as if they stood 1, 2 and 4 km away.
-const RIDGES = [{ r: 430, low: 7, more: 4, tree: 8 }, { r: 492, low: 15, more: 6, tree: 6 }, { r: 556, low: 23, more: 9, tree: 4.2 }];
+const RIDGES = [{ r: 430 + OUT, low: 7, more: 4, tree: 8 }, { r: 492 + OUT, low: 15, more: 6, tree: 6 }, { r: 556 + OUT, low: 23, more: 9, tree: 4.2 }];
 const top = (k, b) => RIDGES[k].low + RIDGES[k].more * roll(b, 2.2 + k * 2.6);
-const RELIEF = [[330, () => 0], [400, (b) => top(0, b) * 0.35], [430, (b) => top(0, b)], [458, (b) => top(0, b) * 0.6 + 2], [492, (b) => top(1, b)], [524, (b) => (top(1, b) + top(2, b)) * 0.4], [556, (b) => top(2, b)], [600, (b) => top(2, b) - 14]];
+const RELIEF = [[330, () => 0], [400, (b) => top(0, b) * 0.35], [430, (b) => top(0, b)], [458, (b) => top(0, b) * 0.6 + 2], [492, (b) => top(1, b)], [524, (b) => (top(1, b) + top(2, b)) * 0.4], [556, (b) => top(2, b)], [600, (b) => top(2, b) - 14]].map(([r, high]) => [r + OUT, high]);
 function height(r, b) {
   const i = RELIEF.findIndex(([far]) => r <= far);
   if (i < 1) return 0;
   const [near, low] = RELIEF[i - 1], [far, high] = RELIEF[i], t = (r - near) / (far - near);
   return low(b) * (1 - t) + high(b) * t;
 }
-/** Rings round the lot: squares of half side q beside it, which turn into circles of radius q 430 m out. Returns the radius at a bearing. */
-const ring = (q, b) => q * max(abs(sin(b)), abs(cos(b))) ** -(clamp((430 - q) / 160) ** 1.2);
+/** Rings round the lot: squares of half side q beside it, which turn into circles of radius q at the first ridge. Returns the radius at a bearing. */
+const ring = (q, b) => q * max(abs(sin(b)), abs(cos(b))) ** -(clamp((430 + OUT - q) / 160) ** 1.2);
 
-const ROAD = 303; // the ring of the road round the estate, which ends in the woods in the south and the west
+const ROAD = 303 + OUT; // the ring of the road round the estate, which ends in the woods in the south and the west
 // Rows of the land in metres outside the lot; the third number is 1 for those that every profile has.
 const NEAR = [[-0.5, -0.03, 1], [1.5, 0], [3.6, 0], [5.1, 0], [6.8, 0, 1], [11, 0], [18, 0, 1], [28, 0], [42, 0, 1], [60, 0], [82, 0, 1], [110, 0, 1]];
 const FAR = [[84, -0.15, 1], [110, -0.02, 1], [143, 0], [170, 0, 1], [202, 0], ...RELIEF.slice(1).map(([r]) => [r - LOT, 0, 1])];
@@ -112,11 +114,12 @@ function addForest(g, fine, rand) {
       addTooth(g, q * sin(b), height(q, b) - 1, q * cos(b), size * (0.4 + rand() * 0.4) + 1, size + 1, mix(FOREST, LUSH, rand() * 0.6), rand);
     }
   });
-  for (const [q, step, whole] of fine ? [[348, 6, 0], [328, 8, 1], [321, 16, 1]] : [[336, 6, 0], [324, 17, 1]]) {
+  for (const [q0, step, whole] of fine ? [[348, 6, 0], [328, 8, 1], [321, 16, 1]] : [[336, 6, 0], [324, 17, 1]]) {
+    const q = q0 + OUT;
     for (let b = 0; b < 2 * PI; b += step / q * (0.4 + rand() * 1.2)) {
       const r = max(ring(q + 7 * roll(b, 1) + rand() * 7, b), ring(ROAD, b) + 9), x = r * sin(b), z = r * cos(b), h = (12 + rand() * 6) * (1 + 0.2 * roll(floor(b * 20), 4)), y = height(r, b) - 0.3;
       if (rand() > wood(b) + (whole ? 0.03 : 0)) continue; // a few stand alone in the fields
-      if (whole || fine) addTree(g, x, y, z, h * (q < 322 ? 0.35 + rand() * 0.6 : 1), whole && fine ? 2 : 1, rand); else addTooth(g, x, y, z, h * 0.45, h, FOREST, rand);
+      if (whole || fine) addTree(g, x, y, z, h * (q0 < 322 ? 0.35 + rand() * 0.6 : 1), whole && fine ? 2 : 1, rand); else addTooth(g, x, y, z, h * 0.45, h, FOREST, rand);
     }
   }
   g.shade(1);
@@ -133,9 +136,10 @@ function addWoods(g, rand) {
     g.shade((_, high) => 0.35 + 0.6 * clamp((high - y) / h)).set({ surface: SURFACE[kind === 'broad' ? 'leaves' : 'bark'] });
     g.emit([at(-1, 0), at(1, 0), at(1, 1), at(-1, 1)], [facing(-1, 0.3), facing(1, 0.3), facing(1, 0.9), facing(-1, 0.9)], [[-1, 380], [1, 380], [1, 4], [-1, 4]].map(([s, v]) => [across(s), (up + v) / 2048]), [0, 1, 2, 0, 2, 3], undefined, [foot, foot, top, top]);
   };
-  for (const [q, step, alone] of [[318, 14, 0.05], [324, 6, 0.03], [331, 5, 0.01], [340, 5.5, 0], [351, 6.5, 0], [364, 7, 0], [378, 7.5, 0], [393, 8, 0], [409, 8, 0]]) { // the wood from its edge to the first ridge; a few trees stand alone in the fields
+  for (const [q0, step, alone] of [[318, 14, 0.05], [324, 6, 0.03], [331, 5, 0.01], [340, 5.5, 0], [351, 6.5, 0], [364, 7, 0], [378, 7.5, 0], [393, 8, 0], [409, 8, 0]]) { // the wood from its edge to the first ridge; a few trees stand alone in the fields
+    const q = q0 + OUT;
     for (let b = 0; b < 2 * PI; b += step / q * some(0.35, 1.5)) {
-      const r = max(ring(q + 7 * roll(b, 1) + rand() * 9, b), ring(ROAD, b) + 9), edge = q < 325;
+      const r = max(ring(q + 7 * roll(b, 1) + rand() * 9, b), ring(ROAD, b) + 9), edge = q0 < 325;
       if (rand() < wood(b) + alone) plant(r, b, (edge && rand() < 0.6 ? some(3, 8) : some(9, 17)) * (1 + 0.2 * roll(floor(b * 20), 4)), 0);
     }
   }
@@ -175,7 +179,7 @@ function addWeeds(g, bunches, rand) {
     const z = (rand() - 0.5) * 2 * LOT, tall = rand() < 0.7, x = LOT + 0.3 + rand() * rand() * (tall ? 1.5 : 5), color = mix(mix(GREEN, STRAW, rand()), LUSH, tall ? 0.6 : 0), plume = [0, [214, 180, 62], 0, [118, 78, 54], [204, 188, 156]][i % 5]; // goldenrod, dock, and what has gone to seed
     g.in(Ry(i % 4 * PI / 2), () => {
       for (let k = 0; k < 6; k++) { const high = tall && k; tuft(max(LOT + 0.1, x + (rand() - 0.5) * 1.4), z + (rand() - 0.5) * 4, (high ? 1.1 : 0.35) * (0.7 + rand() * 0.5), high && plume ? 6 : 5, color, high && plume); }
-      const gap = 1.9 - 1.525 + round(rand() * 104) * 3.05 - LOT; // between two pieces of the wall
+      const gap = 1.9 - 1.525 + round(rand() * 104 * WIDER) * 3.05 - LOT; // between two pieces of the wall
       for (let k = 0; k < 2; k++) tuft(LOT - 0.74, gap + rand() * 0.4, 0.12 + rand() * 0.2, 5, mix(GREEN, STRAW, rand()));
     });
   }
@@ -183,7 +187,7 @@ function addWeeds(g, bunches, rand) {
 }
 
 const rect = (w, d) => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
-const at = (q, degrees, turn = 0) => { const b = degrees * PI / 180, r = ring(q, b); return mm(Tr(r * sin(b), height(r, b), r * cos(b)), Ry(b + turn)); };
+const at = (q, degrees, turn = 0) => { const b = degrees * PI / 180, r = ring(q + OUT, b); return mm(Tr(r * sin(b), height(r, b), r * cos(b)), Ry(b + turn)); };
 
 /** What gives the distance its scale. */
 function addLandmarks(g, rand) {
@@ -201,26 +205,26 @@ function addLandmarks(g, rand) {
 /** Cars and trailers left beside the road. In their own space they stand along z. */
 function addParked(g, rand) {
   const box = (w, d, from, to, z, color) => g.set(mat('paint', color)).in(Tr(0, 0, z), () => g.vext(rect(w, d), from, to));
-  const park = (q, degrees, turn, trailer) => g.in(at(q, degrees, turn), () => {
+  const park = (degrees, turn, trailer) => g.in(at(294, degrees, turn), () => { // beside the ROAD
     const color = [0xd9dbdc, 0x2b3038, 0x8a9096, 0x7c2420, 0x27405f, 0xc9c4b4][(rand() * 6) | 0];
     if (trailer) { box(2.5, 13, 1.15, 3.9, 0, [0xe4e4e0, 0x3d5f86, 0xb9a26a][(rand() * 3) | 0]); box(2.3, 3.6, 0.1, 1.1, -3.6, 0x1c1d1f); box(1.6, 0.4, 0, 1.1, 4, 0x33363a); return; }
     box(1.75, 4.4, 0.35, 0.85, 0, color); box(1.72, 0.7, 0, 0.6, 1.35, 0x17181a); box(1.72, 0.7, 0, 0.6, -1.35, 0x17181a); box(1.5, 2.3, 0.85, 1.36, -0.25, 0x20262c); box(1.45, 1.7, 1.36, 1.44, -0.3, color);
   });
-  for (let i = 0; i < 10; i++) park(ROAD - 9, (i < 5 ? 82.4 : 67.5) - i * 0.62 - rand() * 0.1, rand() * 0.06, false);
-  for (const [b, turn] of [[7, PI / 2], [10.5, PI / 2 + 0.03], [-14, PI / 2], [62, 0.1]]) park(ROAD - 9, b, turn, true);
+  for (let i = 0; i < 10; i++) park((i < 5 ? 82.4 : 67.5) - i * 0.62 - rand() * 0.1, rand() * 0.06, false);
+  for (const [b, turn] of [[7, PI / 2], [10.5, PI / 2 + 0.03], [-14, PI / 2], [62, 0.1]]) park(b, turn, true);
 }
 
 export function addHorizon(g, { fine }) {
   const rand = rng(41), some = (rows) => rows.filter((row) => fine || row[2]), stood = ([x, z], k) => STANDS[k] !== null && x > LOT && abs(z - STANDS[k]) < STAND_LENGTH / 2 + 5;
   const dry = (x, z) => (x > LOT && abs(z - 33) < 6) || [[x, z], [-z, x], [-x, -z], [z, -x]].some(stood);
-  addLand(g, some(NEAR), fine ? 160 : 64, dry);
-  addLand(g, some(FAR), fine ? 80 : 48, dry);
+  addLand(g, some(NEAR), (fine ? 160 : 64) * WIDER, dry);
+  addLand(g, some(FAR), (fine ? 80 : 48) * WIDER, dry);
   if (fine > 1) addWoods(g, rng(43)); else addForest(g, fine, rand);
   addLandmarks(g, rand);
-  if (fine > 1) addVerge(g, rng(44)); else addWeeds(g, [0, 69][fine], rand);
+  if (fine > 1) addVerge(g, rng(44)); else addWeeds(g, [0, 69][fine] * WIDER, rand);
   const asphalt = mat('asphalt', 0xdedad2), gravel = mat('asphalt', 0xfff6e6), slope = green(DRY), bed = (w, up, foot) => [[-w - foot, -0.3], [-w - 0.6, up, slope], [-w, up, gravel], [w, up, asphalt], [w + 0.6, up, gravel], [w + foot, -0.3, slope]];
   const steps = fine ? 96 : 36, round = Array.from({ length: steps + 1 }, (_, i) => { const b = (i / steps * 256 - 98) * PI / 180, r = ring(ROAD, b); return [r * sin(b), height(r, b), r * cos(b)]; });
   addRoad(g, round, bed(3.4, 0.5, 2.6));
-  addRoad(g, [[160.5, 0, 33], [200, 0, 33], [240, 0, 29.5], [285, 0, 29.5], [297, 0.36, 29.5], [301, 0.36, 29.5]], bed(2.8, 0.1, 1.2)); // to the lot, between two warehouses
+  addRoad(g, [[160.5, 0, 33], [200, 0, 33], [240, 0, 29.5], [285, 0, 29.5], [297, 0.36, 29.5], [301, 0.36, 29.5]].map(([x, y, z]) => [x + OUT, y, z]), bed(2.8, 0.1, 1.2)); // to the lot, between two warehouses
   if (fine) addParked(g, rand);
 }

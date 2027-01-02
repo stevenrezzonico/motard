@@ -1,4 +1,5 @@
 // The cameras: where each one stands, how it follows the bike, and the matrix the renderer draws with.
+import { WIDER } from './map.js';
 import { LOT, contact, heightAt, hidden, walls } from './world.js';
 import { Vector3, Quaternion, Matrix4, clamp, lerp, smoothstep } from './math.js';
 
@@ -40,7 +41,7 @@ function limitCustom(c) {
 function createLens() {
   const x = new Vector3(), y = new Vector3(), z = new Vector3(), m = new Matrix4();
   return {
-    position: new Vector3(), quaternion: new Quaternion(), fov: 60, aspect: 1, near: 0.12, far: 900, // fov: vertical, degrees
+    position: new Vector3(), quaternion: new Quaternion(), fov: 60, aspect: 1, near: 0.12, far: 900 * WIDER, // fov: vertical, degrees
     viewProj: new Matrix4(), forward: new Vector3(0, 0, -1),
     lookAt(target, up = Y) {
       z.subVectors(this.position, target).normalize();

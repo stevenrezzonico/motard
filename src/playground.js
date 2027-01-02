@@ -1,4 +1,5 @@
 // The world that never moves, one part after the other. Each part has a file of its own.
+import { addAirfield } from './airfield-look.js';
 import { BONE } from './bones.js';
 import { addBarriers } from './barriers.js';
 import { addBuildings } from './buildings.js';
@@ -11,7 +12,7 @@ import { addRamps } from './ramps.js';
 import { addStands } from './stands.js';
 import { addTrees } from './trees.js';
 
-const PARTS = [addGround, addHorizon, addBuildings, addTrees, addStands, addRamps, addPark, addLogs, addBarriers, addContainers];
+const PARTS = [addGround, addHorizon, addBuildings, addTrees, addStands, addRamps, addPark, addLogs, addBarriers, addContainers, addAirfield];
 
 /** quality: a row of quality.js; its `fine` says how much small stuff is worth building. from, to: only these parts. */
 export function addPlayground(g, quality, from = 0, to = PARTS.length) {

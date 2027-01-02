@@ -1,11 +1,12 @@
 // The lot from above for the map editor: every thing of a map as an outline to draw and to click on. Up is the way the start looks at yaw 0, +z, and +x lies to the left, as for a rider who looks that way.
 import { curve } from './builder.js';
 import { css } from './livery.js';
+import { AIRFIELD } from './airfield.js';
 import { LOT } from './map.js';
 import { BUILD, DECK, along, frame, outline, ramp, spread } from './pieces.js';
 import { whole } from './edit.js';
 
-const { PI, abs, ceil, cos, hypot, max, min, sin } = Math, TAU = 2 * PI;
+const { PI, abs, ceil, cos, floor, hypot, max, min, sin } = Math, TAU = 2 * PI;
 const GROUND = { asphalt: '#5b5e62', grass: '#566b3c', dirt: '#8d6c49' }, CONCRETE = '#b4b3ac', STEEL = '#7d858c', WHITE = '#e4e1d8', ORANGE = '#d9742f', DARK = '#1d1f22';
 const DECKS = { slab: CONCRETE, wood: '#bd9561', film: '#70503c' }, PAINTED = { plain: CONCRETE, red: '#b03b2c', white: WHITE, orange: ORANGE };
 
@@ -57,6 +58,7 @@ const LOOKS = {
   barrier: (o) => ({ faces: [[box(o, -1.5, 1.5, 0.3), PAINTED[o.paint]]] }),
   stack: (o) => ({ faces: [[oval(o, 0.31), DARK]] }), cone: (o) => ({ faces: [[oval(o, 0.25), ORANGE]] }), post: (o) => ({ faces: [[oval(o, 0.31), css(o.color)]] }),
   container(o) { const half = o.size === 'long' ? 6.1 : 3.05; return { faces: [[box(o, -half, half, 1.22), css(o.color)]], bands: [-0.5, 0.5].map((k) => { const at = frame(o); return [[at(-half, k), at(half, k)], 0.08, 'rgba(0, 0, 0, .25)']; }), words: o.text && [o.text, o.x, o.z, o.yaw + PI / 2, 1, WHITE] }; },
+  hangar: ({ size: [w, l], color, text, ...o }) => ({ faces: [[box(o, -l / 2, l / 2, w / 2), css(color)]], bands: [[[frame(o)(-l / 2, 0), frame(o)(l / 2, 0)], 0.2, 'rgba(0, 0, 0, .25)']], arrows: up(o, 12), words: text && [text, o.x, o.z, o.yaw, 3, WHITE] }),
   block: ({ size: [w, l], ...o }) => ({ faces: [[box(o, -l / 2, l / 2, w / 2), CONCRETE]] }),
   // paint
   line: ({ from, to, width, color }) => ({ bands: [[[from, to], width, css(color)]] }),
@@ -67,6 +69,7 @@ const LOOKS = {
   crosses(o) { const at = frame(o), [w, l] = o.count, r = 0.36; return { bands: Array.from({ length: w * l }, (_, i) => at((i % l) * o.step, Math.floor(i / l) * o.step)).flatMap(([x, z]) => [[[[x - r, z], [x + r, z]], 0.1, WHITE], [[[x, z - r], [x, z + r]], 0.1, WHITE]]) }; },
   doughnuts: (o) => ({ bands: [1.2, 1.9, 2.5].slice(0, o.count).map((r) => [oval(o, r), 0.14, DARK, true]) }),
 };
+for (const type of ['tower', 'plane', 'windsock']) LOOKS[type] = (o) => ({ faces: AIRFIELD[type](o).map(([u, v, halfU, halfV]) => { const [x, z] = frame(o)(u, v); return [box({ ...o, x, z }, -halfU, halfU, halfV), type === 'tower' ? CONCRETE : type === 'plane' ? WHITE : ORANGE]; }), arrows: type === 'plane' ? up(o, 10) : [] });
 const ORDER = ['area', 'track', 'hill', 'mound', 'grid', 'strip', 'circles', 'lane', 'paint', 'puddle', 'bowl', 'pool', 'pit']; // from below; all others stand on top of these
 
 /** All that can be seen and clicked on a map of readMap(), from below to above: { where: in the file, whole: what moves with it while the group `inside` is open, stands: there is no room for another, faces, bands, arrows, words, far: half its size, x, z: its middle }. */
@@ -102,9 +105,10 @@ export const pick = (all, x, z, reach) => all.findLast((f) => touches(f, x, z, r
 
 /** The picture. view: { x, z: the place in its middle, k: pixels a metre, left: pixels that something else covers }. */
 export function createPlan(canvas) {
+  let lot = LOT; // half the size of the one in the picture
   const view = { x: 0, z: 0, k: 3, left: 0 };
   let ctx;
-  const middle = () => [(canvas.clientWidth + view.left) / 2, canvas.clientHeight / 2];
+  const least = () => 240 / lot, middle = () => [(canvas.clientWidth + view.left) / 2, canvas.clientHeight / 2];
   const at = (px, py) => { const [mx, my] = middle(); return [view.x - (px - mx) / view.k, view.z - (py - my) / view.k]; };
   const trace = (points, closed) => { ctx.beginPath(); for (const [x, z] of points) ctx.lineTo(x, z); if (closed) ctx.closePath(); };
   function write([text, x, z, yaw, size, color]) { ctx.save(); ctx.translate(x, z); ctx.rotate(PI - yaw); ctx.scale(size / 72, size / 72); ctx.fillStyle = color; ctx.fillText(text, 0, 0); ctx.restore(); }
@@ -127,8 +131,8 @@ export function createPlan(canvas) {
   return {
     view, at,
     /** Zooms by a factor about a point of the page. */
-    zoom(by, px, py) { const [x, z] = at(px, py); view.k = max(1.5, min(60, view.k * by)); const [nx, nz] = at(px, py); view.x += x - nx; view.z += z - nz; },
-    pan(dx, dy) { view.x = max(-LOT, min(LOT, view.x + dx / view.k)); view.z = max(-LOT, min(LOT, view.z + dy / view.k)); },
+    zoom(by, px, py) { const [x, z] = at(px, py); view.k = max(least(), min(60, view.k * by)); const [nx, nz] = at(px, py); view.x += x - nx; view.z += z - nz; },
+    pan(dx, dy) { view.x = max(-lot, min(lot, view.x + dx / view.k)); view.z = max(-lot, min(lot, view.z + dy / view.k)); },
     /** Brings a figure into the picture. */
     show({ x, z }) { const [px, py] = [middle()[0] - (x - view.x) * view.k, middle()[1] - (z - view.z) * view.k]; if (px < view.left + 20 || px > canvas.clientWidth - 20 || py < 20 || py > canvas.clientHeight - 20) { view.x = x; view.z = z; } },
     /** Which of the places of a thing is under the pointer: { k, mid: true for a new one behind it }, or undefined. */
@@ -138,19 +142,20 @@ export function createPlan(canvas) {
       const mid = mids.findIndex(near(8)); return mid < 0 ? undefined : { k: mid, mid: true };
     },
     /** The whole lot. */
-    fit() { view.x = view.z = 0; view.k = max(1.5, min((canvas.clientWidth - view.left) / 340, canvas.clientHeight / 340)); },
-    /** state: { figures, ground, fence, chosen, over: under the pointer, wrong: a Set of what stands wrong, shift: [x, z] the chosen one is pulled by, inside: an open group, spots, mids: places [x, z] of the chosen one that can be pulled, and between them, spot: the number of the chosen one }. */
+    fit(half = lot) { lot = half; view.x = view.z = 0; view.k = max(least(), min((canvas.clientWidth - view.left) / (2 * lot + 20), canvas.clientHeight / (2 * lot + 20))); },
+    /** state: { figures, lot: half its size, ground, fence, chosen, over: under the pointer, wrong: a Set of what stands wrong, shift: [x, z] the chosen one is pulled by, inside: an open group, spots, mids: places [x, z] of the chosen one that can be pulled, and between them, spot: the number of the chosen one }. */
     draw(state) {
+      if (state.lot !== lot) this.fit(state.lot);
       const { clientWidth: w, clientHeight: h } = canvas, d = devicePixelRatio || 1, { k, x, z } = view, [mx, my] = middle(), px = 1 / k;
       if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
       ctx ??= canvas.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#23282a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(-k * d, 0, 0, -k * d, (mx + x * k) * d, (my + z * k) * d); // half a turn: nothing is mirrored
       ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 92px Bahnschrift, "Roboto Condensed", sans-serif'; // its capitals are 72 px high
-      ctx.fillStyle = GROUND[state.ground]; ctx.fillRect(-LOT, -LOT, 2 * LOT, 2 * LOT);
-      for (const [step, color] of [[10, 'rgba(255, 255, 255, .06)'], [50, 'rgba(255, 255, 255, .13)']]) for (let v = -150; v <= 150; v += step) { ctx.fillStyle = color; ctx.fillRect(v - px / 2, -LOT, px, 2 * LOT); ctx.fillRect(-LOT, v - px / 2, 2 * LOT, px); }
-      ctx.strokeStyle = CONCRETE; ctx.lineWidth = max(1, 3 * px); ctx.strokeRect(-LOT, -LOT, 2 * LOT, 2 * LOT);
-      for (const { side, from, to } of state.fence) { const e = side === 'north' || side === 'east' ? LOT : -LOT, along = side === 'north' || side === 'south'; trace(along ? [[from, e], [to, e]] : [[e, from], [e, to]]); ctx.strokeStyle = PAINTED.red; ctx.stroke(); ctx.setLineDash([3, 3]); ctx.strokeStyle = WHITE; ctx.stroke(); ctx.setLineDash([]); }
+      ctx.fillStyle = GROUND[state.ground]; ctx.fillRect(-lot, -lot, 2 * lot, 2 * lot);
+      for (const [step, color] of [[10, 'rgba(255, 255, 255, .06)'], [50, 'rgba(255, 255, 255, .13)']]) for (let v = -floor((lot - 1) / step) * step; v < lot; v += step) { ctx.fillStyle = color; ctx.fillRect(v - px / 2, -lot, px, 2 * lot); ctx.fillRect(-lot, v - px / 2, 2 * lot, px); }
+      ctx.strokeStyle = CONCRETE; ctx.lineWidth = max(1, 3 * px); ctx.strokeRect(-lot, -lot, 2 * lot, 2 * lot);
+      for (const { side, from, to } of state.fence) { const e = side === 'north' || side === 'east' ? lot : -lot, along = side === 'north' || side === 'south'; trace(along ? [[from, e], [to, e]] : [[e, from], [e, to]]); ctx.strokeStyle = PAINTED.red; ctx.stroke(); ctx.setLineDash([3, 3]); ctx.strokeStyle = WHITE; ctx.stroke(); ctx.setLineDash([]); }
       const pulled = state.shift && (abs(state.shift[0]) || abs(state.shift[1])), last = [];
       for (const f of state.figures) if (f.whole === state.chosen) last.push(f); else { ctx.globalAlpha = state.inside && !f.where.startsWith(`${state.inside}.`) ? 0.3 : 1; paint(f, state); }
       ctx.globalAlpha = 1;

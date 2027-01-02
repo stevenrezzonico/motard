@@ -37,7 +37,7 @@ if (!isMainThread) {
   const { default: test } = await import('node:test'), { default: assert } = await import('node:assert/strict'), { OBJECTS, PAINT } = await import('../src/map.js'), { readFileSync } = await import('node:fs');
   /** The world of a map; at: from where to feel it. */
   const world = (objects, at = { x: 0, z: 0, yaw: 0 }, profiles = ['fast'], more = {}) => new Promise((done, fail) => {
-    const map = JSON.stringify({ format: 'motard-map', version: 2, name: 'Test', start: { at: [-150, -150] }, ...more, objects });
+    const map = JSON.stringify({ format: 'motard-map', version: 3, name: 'Test', start: { at: [-150, -150] }, ...more, objects });
     new Worker(new URL(import.meta.url), { workerData: { map, at, profiles } }).once('message', done).once('error', fail);
   });
   const bend = [{ bend: 5, angle: 60 }], table = [{ bend: 9, angle: 30 }, { flat: 4 }, { down: 5 }], NEEDS = { // what they need besides a place
@@ -49,6 +49,12 @@ if (!isMainThread) {
   test('a lot with nothing on it', { concurrency: true }, async () => {
     const { wrong, area } = await world([], undefined, ['fast', 'high', 'ultra']);
     assert.deepEqual(wrong, []); assert.ok(abs(area - 320 ** 2) < 0.1);
+  });
+  test('the larger lots, flat with a runway across and with hills', { concurrency: true }, async () => {
+    const hill = { type: 'hill', at: [60, 20], size: [90, 90], height: 6 }, [flat, hills] = await Promise.all([
+      world([{ type: 'area', at: [0, 0], yaw: 45, size: [30, 1240], ground: 'asphalt' }, { type: 'plane', at: [-200, 200] }], undefined, ['fast', 'high', 'ultra'], { size: 960, ground: 'grass' }),
+      world([hill, { type: 'mound', at: [-250, 250], ...NEEDS.mound }, { type: 'container', at: [-300, -300] }], undefined, ['fast', 'high'], { size: 640 })]);
+    assert.deepEqual([...flat.wrong, ...hills.wrong], []); assert.ok(abs(flat.area - 960 ** 2) < 1);
   });
   test('a map with everything in it, at odd angles', { concurrency: true }, async () => {
     const map = JSON.parse(readFileSync(new URL('everything.json', import.meta.url), 'utf8')), all = JSON.stringify(map);
