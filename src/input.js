@@ -93,8 +93,8 @@ function findPad() {
   return toStandard(pad);
 }
 
-/** busy(): true while the keys belong to something else, the menu, in which the gamepad's buttons do what they usually do. binds(): { keys, pad, swap }, which key and button does what, and whether the sticks change places. The state also has `button`, the number of the one that was just pressed, or -1, and `motors`, what shakes the gamepad, unless the keys were used last: then it lies on the table. */
-export function createInput(busy = () => false, binds = () => USUAL) {
+/** busy(): true while the keys belong to something else, the menu, in which the gamepad's buttons do what they usually do. binds(): { keys, pad, swap }, which key and button does what, and whether the sticks change places. The state also has `button`, the number of the one that was just pressed, or -1, and `motors`, what shakes the gamepad, unless the keys were used last: then it lies on the table. touch: of touch.js, the fingers on the screen, which stand in for a gamepad until a key or a real one is used. */
+export function createInput(busy = () => false, binds = () => USUAL, touch = null) {
   const down = new Set(), tapped = new Set(), memory = createInputState();
   let typed = false, fresh = false; // typed: the keys were used last; whether A was up since the menu opened: letting go of a clutch pulled before that chooses nothing
   let was = false, held = []; // whether the menu had the keys; the buttons that were pressed
@@ -111,7 +111,10 @@ export function createInput(busy = () => false, binds = () => USUAL) {
   return (dt) => {
     const keys = new Set([...down, ...tapped]); // a press shorter than one frame still counts
     tapped.clear();
-    const pad = findPad(), menu = !!busy(), now = menu ? USUAL : binds();
+    const real = findPad(), menu = !!busy();
+    if (keys.size || (real && used(real))) touch?.hide();
+    if (menu !== was) touch?.clear();
+    const pad = touch?.on ? touch.pad : real, now = menu ? USUAL : touch?.on ? { ...binds(), pad: PAD, swap: false } : binds();
     if (menu !== was) { const { tap } = memory; mapInput(keys, pad, memory, 0, now); memory.tap = tap; } // what is still held from before means nothing under another name
     was = menu;
     const state = mapInput(keys, pad, memory, dt, now), buttons = [...pad?.buttons ?? []].map(pressed);

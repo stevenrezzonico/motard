@@ -4,7 +4,7 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 
 ![The Motard 450 on the lot](docs/motard.jpg)
 
-**Play:** download [`index.html`](index.html) and open it in a current browser. No server, no downloads, no network. An Xbox controller is best; the keyboard works too.
+**Play:** download [`index.html`](index.html) and open it in a current browser. No server, no downloads, no network. An Xbox controller is best; the keyboard works too, and so do two thumbs on a phone.
 
 | | Controller | Keyboard |
 |---|---|---|
@@ -20,6 +20,14 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Custom camera | D-pad, RB + D-pad | I J K L, U O |
 | Sound on or off | View | M |
 | Pause, settings | Menu | Esc |
+
+**On a phone or a tablet** the controls are on the screen; they also come when you touch the screen of a laptop, and go when you use a key or a controller. Hold it sideways.
+
+- **Left thumb:** a stick wherever it comes down. Sideways steers, up and down moves the body forward and back.
+- **Right thumb:** the pedals, higher is more. The foot of the gas pedal is the rear brake, so one thumb balances a wheelie. The strip between the pedals is front brake and gas at once, for a burnout. Slide sideways on a pedal to lean the body.
+- **Clutch** is on the left above the stick; full screen, next camera, reset and pause are at the top right. Drag in the middle of the screen for a camera of your own; two fingers zoom.
+
+On an iPhone, add the page to the home screen to get it without the bars of the browser.
 
 After a fall the bike stands up again by itself, as soon as bike and rider lie still: where you last rode upright on open ground. **B** does it at once.
 
@@ -112,7 +120,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js`, `keys.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls and the player's own keys |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js`, `keys.js`, `touch.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls and the player's own keys |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `edit.js`, `plan.js`, `form.js`, `side.js`, `editor.js` | the map editor: changing a map, the lot from above, the values of a thing, its side view, and the page |

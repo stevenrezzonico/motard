@@ -4,6 +4,7 @@ import { createBike, resetBike, stepBike, stepCones } from './physics.js';
 import { bare, createCones, walls, SPAWN } from './world.js';
 import { cover, land, rise } from './terrain.js';
 import { createInput } from './input.js';
+import { createTouch } from './touch.js';
 import { createStunts, updateStunts } from './stunts.js';
 import { clock, createLaps, gapText } from './laps.js';
 import { createScene } from './scene.js';
@@ -23,7 +24,7 @@ import { readout } from './values.js';
 const DEG = 180 / Math.PI, $ = (id) => document.getElementById(id);
 const HEAVY = 1.5e6; // for scene.weight: the game's own map has 0.5 million, and one of 3 million takes more than twice as long to draw
 const BALANCE = [52, 68]; // degrees, the marked part of the pitch gauge
-const SOUND = { on: '', muted: 'Muted (M or View)', blocked: 'Press a key or click for sound' };
+const SOUND = { on: '', muted: 'Muted (M or View)', blocked: 'Tap, click or press a key for sound' };
 
 function createHud() {
   const cache = new Map();
@@ -111,9 +112,9 @@ function start() {
   let binds = settings; // which key and button does what
   const help = () => $('help').replaceChildren(...guide(binds).map((row) => { const tr = document.createElement('tr'); tr.append(...row.map((textContent) => Object.assign(document.createElement('td'), { textContent }))); return tr; }));
   wear(settings); help(); layout?.then(help); // again with what is printed on this keyboard
-  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown, () => binds), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
+  const bike = createBike(), cones = createCones(), touch = createTouch(), input = createInput(() => menu.shown, () => binds, touch), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const values = $('values'), label = createLabel(() => { const [, pad, keys] = guide(binds).find(([what]) => what === 'Custom camera'); return `Move and zoom it with ${pad}, or ${keys}`; }), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
+  const values = $('values'), label = createLabel(() => { if (touch.on) return 'Drag in the middle of the screen; two fingers zoom'; const [, pad, keys] = guide(binds).find(([what]) => what === 'Custom camera'); return `Move and zoom it with ${pad}, or ${keys}`; }), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false, time = 0, landing = null; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;

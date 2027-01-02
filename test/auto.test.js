@@ -12,7 +12,7 @@ test('the first guess fits the graphics card and the screen', () => {
     ['normal', '', 'Apple GPU', 'Mozilla', angle('AMD, AMD Radeon(TM) Graphics (0x00001638)'), 'Radeon R9 200 Series, or similar'],
     ['fast', angle('Intel, Intel(R) UHD Graphics 620 (0x00005917)'), angle('Intel, Intel(R) HD Graphics 4000 (0x00000166)'), 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'llvmpipe (LLVM 15.0.7, 256 bits)', angle('Microsoft, Microsoft Basic Render Driver (0x0000008C)')],
   ]) for (const card of cards) assert.equal(guess(card, HD, 1), profile, card);
-  for (const card of ['Adreno (TM) 740', 'Mali-G78']) assert.equal(guess(card, 915 * 412, 2.6), 'normal', `${card}, a phone`);
+  for (const card of ['Adreno (TM) 740', 'Mali-G78']) assert.equal(guess(card, 915 * 412, 2.6), 'fast', `${card}, a phone`);
   assert.equal(guess('Adreno (TM) 740', 1280 * 800, 2), 'fast', 'a tablet');
   assert.equal(guess(XE, 1920 * 1200, 2), 'normal', 'four times the pixels');
   assert.equal(guess('ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', 1440 * 900, 2), 'high', 'a laptop with a fine screen');

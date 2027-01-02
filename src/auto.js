@@ -13,7 +13,8 @@ const FAMILIES = [
   [/RTX|RX [6-9]\d{3}|Apple M\d+ Pro|Arc.* [AB][57]\d0/, 4.5],
   [/GTX|RX \d|Radeon Pro|\bArc\b|Apple M\d/, 1.5],
   [/Iris.*Xe/, 1],
-  [/Intel|Mali|Adreno|PowerVR/, 0.3],
+  [/Intel/, 0.3],
+  [/Mali|Adreno|PowerVR/, 0.2], // phones, from very slow to as fast as a laptop: they start low, and the test at the first start finds the fast ones
 ];
 const COST = { fast: 1.8, normal: 3.8, high: 4.9, ultra: 24 }; // ms Iris Xe needs for a million pixels, measured at the track of the playground, its slowest place; the circuit, with grass all over, takes up to 1.6 times as much, which shows when the speed is measured
 /** Milliseconds a picture takes Iris Xe. area: CSS pixels, density: pixels per CSS pixel. The 0.65 million on top are the work that does not depend on the size. */

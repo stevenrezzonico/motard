@@ -107,6 +107,7 @@ export function createMenu(settings, change, studio, show) {
   $('usualControls').addEventListener('click', () => { const { keys, pad, swap, rumble } = clean(); apply({ ...settings, keys, pad, swap, rumble }); fill(); });
   $('defaults').addEventListener('click', () => { const { shapes, colors, keys, pad, swap, rumble } = settings; apply({ ...clean(), shapes, colors, keys, pad, swap, rumble }); fill(); }); // the bike, the rider and the controls have buttons of their own
   box.addEventListener('cancel', (e) => { e.preventDefault(); back(); }); // the browser's own Escape, when nothing on the page has the focus
+  addEventListener('touchmove', (e) => { if (e.target === box && e.cancelable) e.preventDefault(); }, { passive: false }); // a finger beside the page turns the bike or moves the map, and does not scroll the page; the window listens, or the browser would not ask there
   box.addEventListener('close', () => { listen(null); $('plan').hidden = true; show(''); });
   box.addEventListener('keydown', (e) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], line = { ArrowUp: -1, ArrowDown: 1 }[e.key];

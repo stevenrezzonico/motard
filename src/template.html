@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Motard</title>
 <link rel="icon" href="data:,">
 <style>
   :root { --ink: #fff; --dim: rgba(255, 255, 255, .8); --hot: #ff6a2b; --line: rgba(255, 255, 255, .28); }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; overflow: hidden; background: #a9b6c0; }
-  body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; color: var(--ink); user-select: none; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #a9b6c0; }
+  body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   canvas[hidden] { display: none; }
   .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 12px rgba(0, 0, 0, .6), 0 0 3px rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
@@ -57,14 +59,35 @@
   #help.off { opacity: 0; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 28px; text-shadow: 0 1px 12px rgba(0, 0, 0, .6); }
   #loading[hidden] { display: none; }
-  body:has(#loading:not([hidden])) .hud { visibility: hidden; }
+  body:has(#loading:not([hidden])) :is(.hud, #touch) { visibility: hidden; }
+  #touch { --side: max(16px, env(safe-area-inset-left)); --other: max(14px, env(safe-area-inset-right)); --foot: max(14px, env(safe-area-inset-bottom)); position: fixed; inset: 0; touch-action: none; -webkit-touch-callout: none; font-size: 13px; text-shadow: 0 0 4px rgba(0, 0, 0, .8); }
+  #touch[hidden], #touch [hidden], body:has(#touch:not([hidden])) :is(#pad, #help, .keys), body:has(#touch[hidden]) .fingers { display: none; }
+  #touch button, #pedals div, #stick { position: relative; padding: 0; font: inherit; color: inherit; text-shadow: inherit; background: rgba(10, 12, 14, .24); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  #touch .on { background: rgba(10, 12, 14, .45); border-color: var(--ink); }
+  #touch span { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+  #touch #stick { position: absolute; left: calc(var(--side) + 66px); top: calc(100% - var(--foot) - 66px); width: 132px; height: 132px; margin: -66px; border-radius: 50%; pointer-events: none; }
+  #stick i { position: absolute; inset: 38px; border-radius: 50%; background: rgba(255, 255, 255, .4); }
+  #stick span:nth-child(2) { top: 6px; }
+  #touch #stick span:nth-child(3) { top: 57px; left: 88px; }
+  #touch [data-on=clutch] { position: absolute; left: var(--side); bottom: calc(var(--foot) + 148px); width: 104px; height: 48px; }
+  #pedals { position: absolute; right: var(--other); bottom: var(--foot); display: flex; gap: 6px; height: min(58%, 240px); }
+  #pedals div { width: 66px; }
+  #pedals [data-on=both] { width: 32px; }
+  #pedals [data-on=gas] { width: 78px; background: linear-gradient(transparent 70%, var(--line) 70%, var(--line) calc(70% + 1px), rgba(10, 12, 14, .3) 70%), rgba(10, 12, 14, .24); }
+  #pedals span { bottom: 8px; }
+  #pedals [data-on=gas] span:nth-child(2) { bottom: calc(30% + 8px); }
+  #pedals [data-on=gas] span:nth-child(4) { top: 8px; bottom: auto; }
+  #pedals .on i { position: absolute; left: 0; right: 0; height: 3px; margin-bottom: -1px; background: var(--hot); }
+  #taps { position: absolute; right: var(--other); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; }
+  #taps button { width: 44px; height: 44px; }
+  #taps svg { width: 24px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
   #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
   #error button { padding: 8px 20px; font: inherit; }
-  #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; scroll-padding: 76px 0 24px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
+  #menu { position: fixed; inset: 0 auto 0 0; width: min(390px + env(safe-area-inset-left), 100vw); border: 0 solid #14171b; border-left-width: env(safe-area-inset-left); height: 100%; max-height: none; padding: 22px 34px 18px; scroll-padding: 76px 0 24px; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
   #menu::backdrop { background: rgba(10, 12, 14, .25); }
   #menu:has(#paused[hidden])::backdrop { background: none; }
   #menu:has(.editor:not([hidden]))::backdrop { cursor: grab; }
-  body:has(#menu[open]) .hud { visibility: hidden; }
+  body:has(#menu[open]) :is(.hud, #touch) { visibility: hidden; }
   #menu h2 { font-size: 32px; font-weight: 600; margin-bottom: 14px; }
   #menu header { position: sticky; top: -22px; z-index: 1; display: flex; align-items: center; gap: 12px; margin: -22px -34px 8px; padding: 18px 34px 8px; background: #14171b; }
   #menu header h2 { margin: 0; }
@@ -132,6 +155,14 @@
   @media (max-height: 800px) { #values { font-size: 11px; } }
   @media (max-width: 900px) { #help { display: none; } #cluster { gap: 14px; } #body { margin-left: 14px; } #speed b { font-size: 56px; } #speed { min-width: 104px; } #stunt b { font-size: 24px; } }
   @media (max-width: 540px) { #cluster { gap: 8px; } #body { left: auto; right: 26px; bottom: 100%; margin: 0 0 12px; } } /* an upright phone has no room beside the pitch gauge */
+  body:has(#touch:not([hidden])) #cluster { left: calc(50% - 22px); bottom: 12px; gap: 14px; transform: translateX(-50%) scale(.6); transform-origin: bottom; }
+  body:has(#touch:not([hidden])) #body { position: static; margin: 0; }
+  body:has(#touch:not([hidden])) #lap { right: max(14px, env(safe-area-inset-right)); top: 60px; font-size: 14px; }
+  body:has(#touch:not([hidden])) #lap b { font-size: 24px; }
+  body:has(#touch:not([hidden])) #sound { right: auto; left: max(24px, env(safe-area-inset-left)); top: 72px; }
+  body:has(#touch:not([hidden])) #camera { left: max(24px, env(safe-area-inset-left)); }
+  @media (min-width: 1000px) and (min-height: 600px) { body:has(#touch:not([hidden])) #cluster { transform: translateX(-50%); } }
+  @media (orientation: portrait) { body:has(#touch:not([hidden])) #cluster { left: 50%; bottom: 276px; transform: translateX(-50%) scale(.8); } body:has(#touch:not([hidden])) #stunt { top: 15%; } body:has(#touch:not([hidden])) #camera { top: 64px; } body:has(#touch:not([hidden])) #sound { top: 112px; } }
 </style>
 </head>
 <body>
@@ -160,6 +191,21 @@
 <div class="hud" id="lap"><b></b><span></span><span></span></div>
 <pre class="hud" id="values" hidden></pre>
 <table class="hud" id="help"></table>
+<div id="touch" hidden>
+  <div id="stick"><i></i><span>body</span><span>steer</span></div>
+  <button type="button" tabindex="-1" data-on="clutch"><i></i>Clutch</button>
+  <div id="pedals">
+    <div data-on="brake"><i></i><span>Front brake</span></div>
+    <div data-on="both"><i></i><span>Both</span></div>
+    <div data-on="gas"><i></i><span>Gas</span><span>Rear brake</span><span>‹ body ›</span></div>
+  </div>
+  <div id="taps">
+    <button type="button" tabindex="-1" id="wide" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button type="button" tabindex="-1" data-on="camera" aria-label="Next camera"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 11l7-4v10l-7-4"/></svg></button>
+    <button type="button" tabindex="-1" data-on="reset" aria-label="Reset, twice: back to the start"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.5-5.300M5 4v4h4"/></svg></button>
+    <button type="button" tabindex="-1" data-on="pause" aria-label="Pause"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+</div>
 <dialog id="menu" aria-label="Pause menu">
   <section id="paused">
     <h2>Paused</h2>
@@ -170,7 +216,7 @@
     <button type="button" id="toWardrobe">Rider</button>
     <button type="button" id="toControls">Controls</button>
     <button type="button" id="toSettings">Settings</button>
-    <p>Arrow keys or the D-pad move, Enter or A chooses, Esc or B goes back.</p>
+    <p class="keys">Arrow keys or the D-pad move, Enter or A chooses, Esc or B goes back.</p>
     <p>Version <!--VERSION--></p>
   </section>
   <section id="maps" hidden>
@@ -183,6 +229,7 @@
   </section>
   <section id="controls" hidden>
     <header><button type="button" id="controlsDone" aria-label="Back">‹</button><h2>Controls</h2></header>
+    <p class="fingers">The left thumb steers; up and down it moves the body forward and back. The right thumb has the pedals: higher is more, the foot of the gas is the rear brake, and the strip between them is front brake and gas at once, for a burnout. Slide it sideways on a pedal to lean the body. A camera of your own: drag in the middle of the screen, two fingers zoom. Below is what a gamepad or a keyboard does.</p>
     <div class="binds"><span></span><span>Gamepad</span><span>Keyboard</span></div>
     <p id="bindsNote" role="status"></p>
     <div id="binds" class="binds"></div>
