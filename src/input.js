@@ -1,4 +1,5 @@
 // Gamepad (standard mapping) and keyboard, merged into one InputState per frame.
+import { KEYS, PAD, trigger } from './keys.js';
 import { clamp } from './math.js';
 
 const STEER_DEADZONE = 0.12, STEER_CURVE = 1.4;
@@ -6,8 +7,7 @@ const BODY_DEADZONE = 0.15, BODY_CURVE = 1.3; // right stick: the rider's body
 const BODY_GUARD = 0.27; // tan 15°: a thumb pushing straight drifts sideways by up to this much
 const TRIGGER_DEADZONE = 0.04, THROTTLE_CURVE = 1.5, BRAKE_CURVE = 1.4;
 const CLUTCH_TAP = 0.14; // s; a quick tap still builds some revs
-const PAD = { clutch: 0, reset: 1, camera: 3, rearBrake: 4, clutchOrZoom: 5, frontBrake: 6, throttle: 7, mute: 8, pause: 9, up: 12, down: 13, left: 14, right: 15 };
-const KEYS = { throttle: 'KeyW', frontBrake: 'KeyS', rearBrake: 'Space', clutch: 'ShiftLeft', reset: 'KeyR', camera: 'KeyC', mute: 'KeyM', pause: 'Escape', up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' };
+const A = 0, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, USUAL = { keys: KEYS, pad: PAD, swap: false }; // A and the D-pad: what moves in the menu, whatever else they do
 // Units per second [press, release]. Buttons and keys are on/off, so ramps make them progressive.
 const RAMP = { steer: [3.5, 7], weight: [5, 7], sway: [5, 7], throttle: [2.2, 7], frontBrake: [1.5, 8], rearBrake: [3, 10] };
 
@@ -31,34 +31,37 @@ function bodyStick(x, y) {
 
 export const createInputState = () => ({ ramp: { steer: 0, weight: 0, sway: 0, throttle: 0, frontBrake: 0, rearBrake: 0 }, held: {}, tap: 0 });
 
-/** Pure: pressed key codes + gamepad (or null) + memory -> InputState. `reset`, `camera`, `mute` and `pause` are true for one call per press. `nav` and `ok` are the gamepad in the menu; `ok` comes when A is let go, so that A does not pull the clutch right after it. */
-export function mapInput(keys, pad, memory, dt) {
-  const { ramp, held } = memory, on = (name) => keys.has(KEYS[name]) || !!pad?.buttons[PAD[name]]?.pressed;
+const pressed = (button) => !!button && (button.pressed || button.value > 0.5);
+/** Pure: pressed key codes + gamepad (or null) + memory + which key and button does what -> InputState. `reset`, `camera`, `mute` and `pause` are true for one call per press. `nav` and `ok` are the gamepad in the menu; `ok` comes when A is let go, so that A does not pull the clutch right after it. */
+export function mapInput(keys, pad, memory, dt, binds = USUAL) {
+  const { ramp, held } = memory, key = (name) => keys.has(binds.keys[name]), button = (name) => pad?.buttons[binds.pad[name]], on = (name) => key(name) || pressed(button(name)), down = (i) => pressed(pad?.buttons[i]);
+  const full = (name) => +(key(name) || (!trigger(binds.pad[name]) && pressed(button(name)))), [side, across, along] = binds.swap ? [2, 0, 1] : [0, 2, 3];
   const digital = {
-    steer: keys.has('KeyD') - keys.has('KeyA'), weight: keys.has('ArrowUp') - keys.has('ArrowDown'), sway: keys.has('ArrowRight') - keys.has('ArrowLeft'),
-    throttle: +keys.has(KEYS.throttle), frontBrake: +keys.has(KEYS.frontBrake), rearBrake: +on('rearBrake'),
+    steer: key('steerRight') - key('steerLeft'), weight: key('forward') - key('back'), sway: key('bodyRight') - key('bodyLeft'),
+    throttle: full('throttle'), frontBrake: full('frontBrake'), rearBrake: full('rearBrake'),
   };
   for (const k in ramp) ramp[k] = approach(ramp[k], digital[k], RAMP[k], dt);
-  const [sway, weight] = bodyStick(pad?.axes[2] ?? 0, -(pad?.axes[3] ?? 0)); // browsers report stick up as negative
-  const trigger = (name, power) => clamp(deadzone(pad?.buttons[PAD[name]]?.value ?? 0, TRIGGER_DEADZONE), 0, 1) ** power;
+  const [sway, weight] = bodyStick(pad?.axes[across] ?? 0, -(pad?.axes[along] ?? 0)); // browsers report stick up as negative
+  const pulled = (name, power) => (trigger(binds.pad[name]) ? clamp(deadzone(button(name)?.value ?? 0, TRIGGER_DEADZONE), 0, 1) ** power : 0);
   // With the D-pad, RB turns up/down into zoom. It stays out of the clutch until released, or letting go of the D-pad first would kick the clutch.
-  const vertical = on('up') - on('down'), sideways = on('right') - on('left'), ok = !!pad?.buttons[PAD.clutch]?.pressed, rb = on('clutchOrZoom'), zooming = rb && (held.zooming || ['up', 'down', 'left', 'right'].some(on));
+  const vertical = on('up') - on('down'), sideways = on('right') - on('left'), ok = down(A), rb = on('clutchOrZoom'), zooming = rb && (held.zooming || ['up', 'down', 'left', 'right'].some(on));
   const clutch = on('clutch') || (rb && !zooming);
   if (zooming && !held.zooming) memory.tap = 0;
   memory.tap = clutch && !held.clutch ? CLUTCH_TAP : Math.max(0, memory.tap - dt);
+  const pause = on('pause') || keys.has('Escape');
   const state = {
-    steer: larger(ramp.steer, curve(deadzone(pad?.axes[0] ?? 0, STEER_DEADZONE), STEER_CURVE)),
+    steer: larger(ramp.steer, curve(deadzone(pad?.axes[side] ?? 0, STEER_DEADZONE), STEER_CURVE)),
     weight: larger(ramp.weight, weight), sway: larger(ramp.sway, sway),
-    throttle: Math.max(ramp.throttle, trigger('throttle', THROTTLE_CURVE)),
-    frontBrake: Math.max(ramp.frontBrake, trigger('frontBrake', BRAKE_CURVE)),
-    rearBrake: ramp.rearBrake,
+    throttle: Math.max(ramp.throttle, pulled('throttle', THROTTLE_CURVE)),
+    frontBrake: Math.max(ramp.frontBrake, pulled('frontBrake', BRAKE_CURVE)),
+    rearBrake: Math.max(ramp.rearBrake, pulled('rearBrake', BRAKE_CURVE)),
     clutch: clutch || memory.tap > 0 ? 1 : 0,
-    reset: on('reset') && !held.reset, camera: on('camera') && !held.camera, mute: on('mute') && !held.mute, pause: on('pause') && !held.pause,
-    nav: { x: sideways || Math.round(pad?.axes[0] ?? 0), y: vertical || -Math.round(pad?.axes[1] ?? 0) }, ok: !!held.ok && !ok && !!pad,
-    view: { x: sideways, y: zooming ? 0 : vertical, zoom: (zooming ? vertical : 0) + keys.has('KeyU') - keys.has('KeyO') }, // moves the custom camera
+    reset: on('reset') && !held.reset, camera: on('camera') && !held.camera, mute: on('mute') && !held.mute, pause: pause && !held.pause,
+    nav: { x: down(RIGHT) - down(LEFT) || Math.round(pad?.axes[0] ?? 0), y: down(UP) - down(DOWN) || -Math.round(pad?.axes[1] ?? 0) }, ok: !!held.ok && !ok && !!pad,
+    view: { x: sideways, y: zooming ? 0 : vertical, zoom: (zooming ? vertical : 0) + key('nearer') - key('further') }, // moves the custom camera
     connected: !!pad,
   };
-  Object.assign(held, { clutch, zooming, reset: on('reset'), camera: on('camera'), mute: on('mute'), pause: on('pause'), ok });
+  Object.assign(held, { clutch, zooming, reset: on('reset'), camera: on('camera'), mute: on('mute'), pause, ok });
   return state;
 }
 
@@ -72,7 +75,7 @@ export function toStandard(pad) {
   if (pad.buttons.length < 15 || !/xbox|045e/i.test(pad.id)) return { axes: pad.axes.slice(0, 2), buttons: pad.buttons, vibrationActuator: pad.vibrationActuator };
   const { axes, buttons: raw } = pad, buttons = [];
   const trigger = (v = 0) => ({ value: v === 0 ? 0 : (v + 1) / 2 }); // exactly 0 means nothing reported yet
-  for (const [standard, hid] of [[PAD.clutch, 0], [PAD.reset, 1], [PAD.camera, 4], [PAD.rearBrake, 6], [PAD.clutchOrZoom, 7], [PAD.mute, 10], [PAD.pause, 11]]) buttons[standard] = raw[hid];
+  for (const [standard, hid] of [[PAD.clutch, 0], [PAD.reset, 1], [PAD.camera, 4], [PAD.rearBrake, 6], [PAD.clutchOrZoom, 7], [PAD.mute, 10], [PAD.pause, 11], [2, 3], [10, 13], [11, 14]]) buttons[standard] = raw[hid]; // the last three: X and the sticks pressed down
   buttons[PAD.frontBrake] = trigger(axes[3]);
   buttons[PAD.throttle] = trigger(axes[4]);
   // The D-pad axis turns clockwise from -1 (up) in eight steps; released it lies outside -1..1.
@@ -90,15 +93,16 @@ function findPad() {
   return toStandard(pad);
 }
 
-/** busy(): true while the keys belong to something else, the menu. The state also has `motors`, what shakes the gamepad, unless the keys were used last: then it lies on the table. */
-export function createInput(busy = () => false) {
+/** busy(): true while the keys belong to something else, the menu, in which the gamepad's buttons do what they usually do. binds(): { keys, pad, swap }, which key and button does what, and whether the sticks change places. The state also has `button`, the number of the one that was just pressed, or -1, and `motors`, what shakes the gamepad, unless the keys were used last: then it lies on the table. */
+export function createInput(busy = () => false, binds = () => USUAL) {
   const down = new Set(), tapped = new Set(), memory = createInputState();
   let typed = false, fresh = false; // typed: the keys were used last; whether A was up since the menu opened: letting go of a clutch pulled before that chooses nothing
-  const known = new Set([...Object.values(KEYS), 'KeyA', 'KeyD', 'KeyU', 'KeyO', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  let was = false, held = []; // whether the menu had the keys; the buttons that were pressed
+  const known = (code) => code === 'Escape' || Object.values(binds().keys).includes(code);
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code) || busy()) return; // leave browser shortcuts and the menu alone
+    if (e.ctrlKey || e.metaKey || e.altKey || !known(e.code) || busy()) return; // leave browser shortcuts and the menu alone
     e.preventDefault();
-    if (e.repeat && e.code === KEYS.pause) return; // still held from closing the menu, which it would open again
+    if (e.repeat && e.code === 'Escape') return; // still held from closing the menu, which it would open again
     down.add(e.code);
     if (!e.repeat) tapped.add(e.code);
   });
@@ -107,7 +111,11 @@ export function createInput(busy = () => false) {
   return (dt) => {
     const keys = new Set([...down, ...tapped]); // a press shorter than one frame still counts
     tapped.clear();
-    const pad = findPad(), state = mapInput(keys, pad, memory, dt), menu = busy();
+    const pad = findPad(), menu = !!busy(), now = menu ? USUAL : binds();
+    if (menu !== was) { const { tap } = memory; mapInput(keys, pad, memory, 0, now); memory.tap = tap; } // what is still held from before means nothing under another name
+    was = menu;
+    const state = mapInput(keys, pad, memory, dt, now), buttons = [...pad?.buttons ?? []].map(pressed);
+    state.button = buttons.findIndex((on, i) => on && !held[i]); held = buttons;
     if (keys.size) typed = true; else if (pad && used(pad)) typed = false;
     state.motors = typed ? null : pad?.vibrationActuator;
     if (menu) memory.tap = 0; // a quick A that closes the menu must not go on as a tap of the clutch

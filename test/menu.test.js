@@ -9,7 +9,7 @@ const studio = { looked: [], look(parts) { this.looked.push(parts); }, flash() {
 /** Just enough of a page for the menu: its elements by id, and what listens to the window. */
 function page() {
   const game = {}, elements = {};
-  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { const first = this.on[type]; this.on[type] = first ? (e) => { first(e); f(e); } : f; }, append(...kids) { (this.kids ??= []).push(...kids); }, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
+  const element = () => ({ on: {}, options: [], hidden: true, style: {}, classList: { add() {}, remove() {} }, addEventListener(type, f) { const first = this.on[type]; this.on[type] = first ? (e) => { first(e); f(e); } : f; }, append(...kids) { (this.kids ??= []).push(...kids); }, replaceChildren(...kids) { this.kids = kids; }, focus() { document.activeElement = this; this.on.focus?.(); }, click() { this.on.click?.(); }, close() { this.open = false; }, showModal() { this.open = true; } });
   Object.assign(globalThis, { document: { getElementById: (id) => (elements[id] ??= element()), createElement: element }, addEventListener: (type, f) => { game[type] = f; } });
   return { game, elements };
 }
@@ -131,4 +131,32 @@ test("the bike's page paints one part, a whole group and what was clicked on the
   elements.garageOwnAll.on.click(); assert.deepEqual([now.colors, now.shapes], [{ boots: 5 }, {}]);
   elements.garageDone.on.click(); assert.ok(!shown && !elements.paused.hidden);
   wear(clean());
+});
+
+test('a key and a button are changed in the menu, by keyboard and by gamepad', () => {
+  const { elements } = page(); let now = clean();
+  const menu = createMenu(now, (chosen) => { now = chosen; }, studio, none), cells = elements.binds.kids.filter((k) => k.dataset), cell = (kind, name) => cells.find((c) => c.dataset.kind === kind && c.dataset.name === name), press = (code, more) => elements.menu.on.keydown({ key: code, code, target: {}, preventDefault() {}, stopPropagation() {}, ...more });
+  const frame = (more) => menu.update({ nav: { x: 0, y: 0 }, button: -1, ...more }, 1 / 60), note = () => elements.bindsNote.textContent, gas = cell('keys', 'throttle'), pull = cell('pad', 'throttle');
+  menu.open(); elements.toControls.click(); assert.equal(elements.controls.hidden, false); assert.deepEqual([gas.textContent, pull.textContent], ['W', 'RT']);
+  gas.click(); assert.equal(gas.textContent, 'Press...'); press('Enter', { repeat: true }); press('F5'); assert.match(note(), /browser/); press('KeyS');
+  assert.deepEqual([now.keys.throttle, now.keys.frontBrake, gas.textContent, note()], ['KeyS', 'KeyW', 'S', 'S was front brake before, which is W now.']);
+  gas.click(); press('Escape'); assert.deepEqual([now.keys.throttle, gas.textContent, elements.controls.hidden], ['KeyS', 'S', false], 'Escape only leaves it');
+  document.activeElement = pull; frame({ ok: true }); assert.equal(pull.textContent, 'Press...'); frame({ button: 0, nav: { x: 0, y: 0 } }); assert.deepEqual([now.pad.throttle, now.pad.clutch, pull.textContent], [0, 7, 'A']);
+  frame({ ok: true }); assert.equal(pull.textContent, 'A', 'letting go of A does not ask again'); frame({ ok: true }); assert.equal(pull.textContent, 'Press...');
+  for (let i = 0; i < 400; i++) frame(); assert.equal(pull.textContent, 'A', 'it does not wait for ever');
+  frame({ nav: { x: 1, y: 0 } }); assert.equal(document.activeElement, gas); frame({ reset: true }); assert.ok(elements.controls.hidden && !elements.paused.hidden);
+  elements.defaults.click(); assert.equal(now.pad.throttle, 0, 'the settings leave the controls alone');
+  elements.usualControls.click(); assert.deepEqual([now.keys, now.pad], [clean().keys, clean().pad]);
+});
+
+test('the maps are a list to choose from: those of the game, and what the editor is making once one can ride it', () => {
+  const { elements } = page(), store = new Map(), raw = { format: 'motard-map', version: 2, name: 'Mine', start: { at: [0, 0] }, objects: [] }; let started = 0;
+  Object.assign(globalThis, { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, location: { reload() { started++; } } });
+  const menu = createMenu(clean(), none, studio, none), list = () => { menu.open(); elements.toMaps.click(); return elements.mapList.kids; }, name = (b) => b.kids[0];
+  assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit']);
+  store.set('motard-draft', JSON.stringify({ raw: { ...raw, objects: [{ type: 'bowl', at: [0, 0] }] } })); assert.equal(list().length, 2, 'the start lies in a bowl');
+  store.set('motard-draft', JSON.stringify({ raw })); assert.deepEqual(list().map(name), ['Playground', 'Supermoto circuit', 'Mine']);
+  list()[0].click(); assert.ok(!menu.shown && !started, 'one rides it already');
+  list()[2].click(); assert.ok(started === 1 && JSON.parse(store.get('motard-map')).name === 'Mine');
+  list()[1].click(); assert.ok(started === 2 && store.get('motard-map') === 'circuit');
 });

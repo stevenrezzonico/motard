@@ -21,6 +21,8 @@ A 3D supermoto stunt game in one HTML file: wheelies, tail scrapes, stoppies, bu
 | Sound on or off | View | M |
 | Pause, settings | Menu | Esc |
 
+Pause and choose **Controls** to give any of them another key or button: choose it, then press the one you want. If something else had it, the two change places. The sticks can change places, too.
+
 The rider's body matters as much as the bars: weight back lifts the front at walking pace, weight forward and then quickly back lifts it at any speed once the bike rolls, the slower the faster you go, weight forward saves a wheelie or starts a stoppie, thrown quickly from all the way back to all the way forward with the rear brake on, in a wheelie at walking pace, it makes the bike hop, and moving to the side holds a slide or a crooked wheelie. In a turn, the body to the inside tips the bike further in and tightens the circle; to the outside it stands the bike up and the circle gets wider. It also brings a burnout round on the front brake: steering alone turns that slowly, the body into the turn makes it spin, and to the outside it stops it. Hanging fully into a turn at full lean, the throttle sets the slide: it starts with the trigger a little more than half pulled, and beyond about 85 % the bike goes down. Shut the gas in a fast slide and the rear tyre grips again and pushes the bike upright: give gas again at once, or ease it off instead of shutting it, or it throws you over the top. A tyre starts to howl just before it lets go, and hisses when it is wet. The controller shakes with them, with rough ground, landings and the rev limiter; where the browser can, the front tyre is felt in the left trigger and the rear one in the right. With the gas shut the engine brakes: a lot in 1st and 2nd gear, little in 5th, and not at all with the clutch pulled.
 
 A slow wheelie in small circles: roll at walking pace, pop the clutch with the weight back, and slow down on the balance point with the rear brake. Then lean the body into the turn, steer the same way, and bring the body back before the bike leans too far. Too much lean and it falls over. Too slow, shut the gas and bring the front down: the rider puts a foot on the ground. That holds the bike at walking pace, but it stops you and ends the stunt. On the gas, or on one wheel, no foot helps.
@@ -39,7 +41,7 @@ A landing pushes the suspension in, and keeps it there for up to half a second. 
 
 Pause and choose **Bike**. Every part of it, from the front fender to the bolts, takes a colour of its own: click it on the bike or choose it in the list, then pick one of the colours, or mix your own. "All of these" paints a whole group. The plastics come in several styles, from sharp to round: take a whole set, or mix fender, number plate, shrouds, side panels and tail as you like. Two masks with a headlight can stand in for the number plate. Front and rear wheel come in five shapes each, and there are six exhausts: single, megaphone, dual, under the tail, two under the tail, and low. All of it changes the look, not the ride. Drag beside the list to turn the bike and use the wheel to zoom; on the controller, the right stick and the triggers. **Rider** in the same menu does the same for whoever rides it: four helmets (motocross, road, enduro, open with goggles and a scarf), race suit, T-shirt or hoodie, race suit, shorts or jeans, race gloves, light ones or bare hands, cross boots, high sneakers or skate shoes. Every piece goes with every other, "Whole outfit" puts on one from head to toe, and bare skin takes a tone of its own.
 
-The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, whether the controller vibrates, and the graphics: Fast, Normal, High or Ultra. **Show inputs and values** puts what you press and what the bike does on the screen, so that a recording tells what happened. Auto picks one by the graphics card and by how fluid the game runs. **Map** chooses between the playground and the circuit. The browser remembers them.
+The settings change the number and the name on bike and rider, the volume, whether the camera swings to the side in wheelies and stoppies, and the graphics: Fast, Normal, High or Ultra. **Show inputs and values** puts what you press and what the bike does on the screen, so that a recording tells what happened. Auto picks one by the graphics card and by how fluid the game runs. **Maps** in the pause menu chooses between the playground, the circuit and the map you are making. The browser remembers it all.
 
 ## Your own maps
 
@@ -47,11 +49,11 @@ The settings change the number and the name on bike and rider, the volume, wheth
 
 A map is one text file: where you start, what stands on the lot and what is painted on it. Ramps, loops, bowls, pools, pits, banks, containers, cones, tracks, hills and jumps of earth may stand anywhere, at any angle.
 
-1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save** under "World" in the settings: that gives you the file of the map you are riding on.
+1. Get a map to start from: [`maps/small-park.json`](maps/small-park.json) is a short example. Or press **Save this one** under **Maps** in the pause menu: that gives you the file of the map you are riding on.
 2. Change it in any text editor. [`docs/MAP.md`](docs/MAP.md) lists all pieces, shapes, materials and paints, with their limits.
-3. Press **Load** and choose the file, or drop it on the game. The game starts again with it, and the browser remembers it.
+3. Press **Open a map** there and choose the file, or drop it on the game. The game starts again with it, and the browser remembers it.
 
-If something in the file is wrong, the game says where, for example `objects[0].width: must be a number from 1 to 40`, and keeps the map you had. **Map** in the settings goes back to the game's own. To share a map, send its file.
+If something in the file is wrong, the game says where, for example `objects[0].width: must be a number from 1 to 40`, and keeps the map you had. **Maps** goes back to the game's own. To share a map, send its file.
 
 ## The circuit
 
@@ -102,7 +104,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 
 | `src/` | |
 |---|---|
-| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls |
+| `physics.js`, `world.js`, `park.js`, `stunts.js`, `laps.js`, `input.js`, `keys.js` | the ride: tyres, suspension, balance, crashes, the names of the stunts, lap times, controls and the player's own keys |
 | `motard-body.js`, `motard-parts.js`, `motard-rolling.js`, `motard-wheels.js`, `styles.js`, `chain.js`, `bike.js`, `rider.js`, `rider-shape.js`, `rider-skin.js`, `rider-body.js`, `rider-helmet.js`, `rider-helmets.js`, `rider-limbs.js`, `rider-clothes.js`, `rider-shoes.js`, `clothes.js` | the Motard 450, its rider and how they move |
 | `map.js`, `pieces.js`, `mapfile.js`, `stored.js` | maps: reading and checking them, the shapes of their pieces, loading and saving |
 | `edit.js`, `plan.js`, `form.js`, `side.js`, `editor.js` | the map editor: changing a map, the lot from above, the values of a thing, its side view, and the page |
@@ -118,7 +120,7 @@ Plain JavaScript and WebGL 2, without an engine or any library. Bike, rider, pla
 | `litter.js` | blades of grass from `normal` graphics on; weeds, leaves and stones on the lot in `ultra` |
 | `parts.js`, `crew.js`, `kept.js` | the start: helpers on other cores make the meshes and the textures while the page compiles the shaders; the browser keeps them for the next start |
 | `scene.js`, `camera.js`, `main.js`, `template.html` | the page and the frame loop |
-| `menu.js`, `garage.js`, `studio.js`, `settings.js` | the pause menu, its pages for the bike and the rider and what is on show there, and what the player chose |
+| `menu.js`, `garage.js`, `studio.js`, `settings.js` | the pause menu, its pages for maps, controls, the bike and the rider, what is on show there, and what the player chose |
 | `quality.js`, `auto.js` | the graphics profiles, and which one fits this computer |
 
 ```

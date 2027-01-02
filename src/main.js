@@ -8,6 +8,7 @@ import { createStunts, updateStunts } from './stunts.js';
 import { clock, createLaps, gapText } from './laps.js';
 import { createScene } from './scene.js';
 import { cardName, createGraphics } from './auto.js';
+import { guide } from './keys.js';
 import { createMenu } from './menu.js';
 import { load, save, wear } from './settings.js';
 import { CHOSEN, MAP, TROUBLE } from './map.js';
@@ -63,15 +64,15 @@ function createHud() {
   };
 }
 
-/** Names the camera for a moment after it changes, and the map when the game starts. */
-function createLabel() {
+/** Names the camera for a moment after it changes, and the map when the game starts. custom(): how to move one's own camera. */
+function createLabel(custom) {
   const box = $('camera'), [title, hint] = box.children;
   let left = 0;
   const say = (text, more = '', seconds = 1.8) => { title.textContent = text; hint.textContent = more; left = seconds; };
   return {
     say,
     camera(name, dt) {
-      if (name === 'custom') say('Custom camera', 'D-pad moves it, RB + up/down zooms (keys: I J K L, U O)', 5); else if (name) say(`${name[0].toUpperCase()}${name.slice(1)} camera`);
+      if (name === 'custom') say('Custom camera', custom(), 5); else if (name) say(`${name[0].toUpperCase()}${name.slice(1)} camera`);
       left -= dt;
       box.classList.toggle('on', left > 0);
     },
@@ -101,13 +102,16 @@ function createRespawn() {
 
 function start() {
   const settings = load();
-  wear(settings);
-  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
+  let binds = settings; // which key and button does what
+  const help = () => $('help').replaceChildren(...guide(binds).map((row) => { const tr = document.createElement('tr'); tr.append(...row.map((textContent) => Object.assign(document.createElement('td'), { textContent }))); return tr; }));
+  wear(settings); help();
+  const bike = createBike(), cones = createCones(), input = createInput(() => menu.shown, () => binds), hud = createHud(), respawn = createRespawn(), laps = createLaps(MAP);
   const model = createBikeModel(), scene = createScene($('view'), cones, model);
-  const values = $('values'), label = createLabel(), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
+  const values = $('values'), label = createLabel(() => { const [, pad, keys] = guide(binds).find(([what]) => what === 'Custom camera'); return `Move and zoom it with ${pad}, or ${keys}`; }), sound = createSound(), rumble = createRumble(), studio = createStudio(scene, model);
   let stunts = createStunts(), last = performance.now(), turned = 0, repaint = 0, waiting = false, volume = settings.volume, hear = 0, chosenGraphics = settings.graphics, lastGraphics = chosenGraphics, browsed = false, time = 0, landing = null; // browsed: the D-pad is still held from the menu; hear: seconds the engine still runs in the menu
   const menu = createMenu(settings, (chosen) => {
     const dressed = wear(chosen), other = chosen.graphics !== chosenGraphics;
+    if (chosen.keys !== binds.keys || chosen.pad !== binds.pad || chosen.swap !== binds.swap) { binds = chosen; help(); }
     save(chosen); scene.setSwing(chosen.swing); rumble.set(chosen.rumble); setVolume(chosen.volume); values.hidden = !chosen.values;
     if (!dressed && chosen.graphics === lastGraphics) return; // nothing to see; what waits below still comes
     lastGraphics = chosen.graphics;

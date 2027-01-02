@@ -60,12 +60,22 @@
   body:has(#loading:not([hidden])) .hud { visibility: hidden; }
   #error { inset: 0; display: none; place-items: center; padding: 10vw; font-size: 20px; line-height: 1.5; text-align: center; background: #22262b; pointer-events: auto; user-select: text; }
   #error button { padding: 8px 20px; font: inherit; }
-  #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
+  #menu { position: fixed; inset: 0 auto 0 0; width: min(390px, 100vw); height: 100%; max-height: none; padding: 22px 34px 18px; scroll-padding: 76px 0 24px; border: 0; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; color: var(--ink); background: rgba(20, 23, 27, .9); font: inherit; user-select: none; }
   #menu::backdrop { background: rgba(10, 12, 14, .25); }
   #menu:has(#paused[hidden])::backdrop { background: none; }
   #menu:has(.editor:not([hidden]))::backdrop { cursor: grab; }
   body:has(#menu[open]) .hud { visibility: hidden; }
   #menu h2 { font-size: 32px; font-weight: 600; margin-bottom: 14px; }
+  #menu header { position: sticky; top: -22px; z-index: 1; display: flex; align-items: center; gap: 12px; margin: -22px -34px 8px; padding: 18px 34px 8px; background: #14171b; }
+  #menu header h2 { margin: 0; }
+  #menu header button { flex: none; width: 38px; height: 38px; margin: 0; padding: 0 0 4px; font-size: 28px; line-height: 1; text-align: center; }
+  #menu button small { float: right; font-size: 14px; line-height: 24px; color: var(--dim); }
+  #menu .here { box-shadow: inset 3px 0 var(--hot); }
+  .binds { display: grid; grid-template-columns: 1fr 88px 88px; gap: 4px 6px; align-items: center; font-size: 16px; }
+  .binds:not(#binds) { font-size: 14px; color: var(--dim); text-align: center; }
+  #menu #binds button { height: 28px; margin: 0; padding: 0 4px; font-size: 15px; text-align: center; white-space: nowrap; }
+  #menu #bindsNote { min-height: 42px; margin: 2px 0 4px; }
+  #binds span:not(:nth-child(3n + 1)) { text-align: center; color: var(--dim); }
   #menu h3 { font-size: 14px; font-weight: 400; color: var(--dim); margin: 12px 0 2px; }
   #menu label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; font-size: 18px; }
   .parts div { display: grid; grid: auto / 1fr 1fr; column-gap: 16px; padding: 0 0 8px; }
@@ -149,55 +159,55 @@
 <div class="hud" id="sound" role="status"></div>
 <div class="hud" id="lap"><b></b><span></span><span></span></div>
 <pre class="hud" id="values" hidden></pre>
-<table class="hud" id="help">
-  <tr><td>Throttle</td><td>RT</td><td>W</td></tr>
-  <tr><td>Front brake</td><td>LT</td><td>S</td></tr>
-  <tr><td>Rear brake</td><td>LB</td><td>Space</td></tr>
-  <tr><td>Steer</td><td>Left stick</td><td>A D</td></tr>
-  <tr><td>Body (air: flip, whip)</td><td>Right stick</td><td>↑ ↓ ← →</td></tr>
-  <tr><td>Clutch pop</td><td>A or RB, release</td><td>Left Shift</td></tr>
-  <tr><td>Walk backwards</td><td>Stand, LT again</td><td>S again</td></tr>
-  <tr><td>Reset (twice: start)</td><td>B</td><td>R</td></tr>
-  <tr><td>Next camera</td><td>Y</td><td>C</td></tr>
-  <tr><td>Custom camera</td><td>D-pad, RB + D-pad</td><td>I J K L, U O</td></tr>
-  <tr><td>Sound on or off</td><td>View</td><td>M</td></tr>
-  <tr><td>Pause, settings</td><td>Menu</td><td>Esc</td></tr>
-</table>
+<table class="hud" id="help"></table>
 <dialog id="menu" aria-label="Pause menu">
   <section id="paused">
     <h2>Paused</h2>
     <button type="button" id="resume">Resume</button>
+    <button type="button" id="toMaps">Maps<small id="mapNow"></small></button>
+    <button type="button" id="toMapper">Map editor</button>
     <button type="button" id="toGarage">Bike</button>
     <button type="button" id="toWardrobe">Rider</button>
-    <button type="button" id="toMapper">Map editor</button>
+    <button type="button" id="toControls">Controls</button>
     <button type="button" id="toSettings">Settings</button>
+    <p>Arrow keys or the D-pad move, Enter or A chooses, Esc or B goes back.</p>
     <p>Version <!--VERSION--></p>
   </section>
+  <section id="maps" hidden>
+    <header><button type="button" id="mapsDone" aria-label="Back">‹</button><h2>Maps</h2></header>
+    <div id="mapList"></div>
+    <p id="mapNote" role="status"></p>
+    <h3>Files</h3>
+    <div class="row"><button type="button" id="loadMap">Open a map</button><button type="button" id="saveMap">Save this one</button><button type="button" id="sameMap">Try again</button></div>
+    <input type="file" id="mapFile" accept=".json" hidden>
+  </section>
+  <section id="controls" hidden>
+    <header><button type="button" id="controlsDone" aria-label="Back">‹</button><h2>Controls</h2></header>
+    <div class="binds"><span></span><span>Gamepad</span><span>Keyboard</span></div>
+    <p id="bindsNote" role="status"></p>
+    <div id="binds" class="binds"></div>
+    <p>Choose a key or a button to change it. With a camera button, "Clutch, or zoom" zooms. The sticks steer and move the body.</p>
+    <label>Swap the sticks<input type="checkbox" id="swap"></label>
+    <label>Vibration<input type="checkbox" id="rumble"></label>
+    <button type="button" id="usualControls">Reset the controls</button>
+  </section>
   <section id="settings" hidden>
-    <h2>Settings</h2>
+    <header><button type="button" id="back" aria-label="Back">‹</button><h2>Settings</h2></header>
+    <h3>Rider</h3>
     <label>Name<input type="text" id="name" maxlength="12" autocomplete="off" spellcheck="false"></label>
     <label>Number<input type="text" id="number" maxlength="3" inputmode="numeric" autocomplete="off"></label>
-    <h3>Camera</h3>
-    <label>Side view in wheelies and stoppies<input type="checkbox" id="swing"></label>
-    <h3>Controller</h3>
-    <label>Vibration<input type="checkbox" id="rumble"></label>
     <h3>Sound</h3>
     <label>Volume<input type="range" id="volume" min="0" max="100" step="5"></label>
     <h3>Picture</h3>
     <label>Graphics<select id="graphics"><option value="auto">Auto</option><option value="fast">Fast</option><option value="normal">Normal</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
     <p id="graphicsNote" role="status"></p>
+    <label>Side view in wheelies and stoppies<input type="checkbox" id="swing"></label>
     <label>Show inputs and values<input type="checkbox" id="showValues"></label>
-    <h3>World</h3>
-    <label>Map<select id="map"></select></label>
-    <div class="row"><button type="button" id="loadMap">Load</button><button type="button" id="saveMap">Save</button><button type="button" id="sameMap">Try again</button></div>
-    <input type="file" id="mapFile" accept=".json" hidden>
-    <p id="mapNote" role="status"></p>
-    <button type="button" id="defaults">Reset to defaults</button>
-    <button type="button" id="back">Done</button>
-    <p>Left and right change the volume, the graphics, the map or, on the gamepad, the number. The name needs a keyboard, loading a map a mouse or a keyboard.</p>
+    <button type="button" id="defaults">Reset the settings</button>
+    <p>Left and right change the volume, the graphics or, on the gamepad, the number. The name needs a keyboard.</p>
   </section>
   <section id="garage" class="editor" hidden>
-    <h2>Bike</h2>
+    <header><button type="button" id="garageDone" aria-label="Back">‹</button><h2>Bike</h2></header>
     <div id="garageParts" class="parts"></div>
     <div id="garagePaintbox" class="paintbox" hidden>
       <h3 id="garagePartName" role="status"></h3>
@@ -205,11 +215,10 @@
       <button type="button" id="garageOwnPart">Reset this part</button>
     </div>
     <button type="button" id="garageOwnAll">Reset the bike</button>
-    <button type="button" id="garageDone">Done</button>
     <p>Click a part on the bike, or choose it here. Left and right change a shape or a colour; click the colour to mix your own. Drag beside this page to turn the bike and use the wheel to zoom; on the gamepad the right stick and the triggers, on the keyboard J L I K and U O.</p>
   </section>
   <section id="wardrobe" class="editor" hidden>
-    <h2>Rider</h2>
+    <header><button type="button" id="wardrobeDone" aria-label="Back">‹</button><h2>Rider</h2></header>
     <div id="wardrobeParts" class="parts"></div>
     <div id="wardrobePaintbox" class="paintbox" hidden>
       <h3 id="wardrobePartName" role="status"></h3>
@@ -217,11 +226,10 @@
       <button type="button" id="wardrobeOwnPart">Reset this part</button>
     </div>
     <button type="button" id="wardrobeOwnAll">Reset the rider</button>
-    <button type="button" id="wardrobeDone">Done</button>
     <p>Click a part on the rider, or choose it here. Left and right change a shape or a colour; click the colour to mix your own. Drag beside this page to turn the rider and use the wheel to zoom; on the gamepad the right stick and the triggers, on the keyboard J L I K and U O. The name and the number are in the settings.</p>
   </section>
   <section id="mapper" class="editor" hidden>
-    <h2>Map editor</h2>
+    <header><button type="button" id="mapperDone" aria-label="Back">‹</button><h2>Map editor</h2></header>
     <label>Name<input type="text" id="mapName" maxlength="40" autocomplete="off" spellcheck="false"></label>
     <div class="row"><button type="button" id="mapPlay">Play</button><button type="button" id="mapUndo">Undo</button><button type="button" id="mapRedo">Redo</button></div>
     <div role="status"><button type="button" id="mapperNote"></button></div>
@@ -247,7 +255,6 @@
     <div class="row"><button type="button" id="mapSave">Save</button><button type="button" id="mapOpen">Open</button></div>
     <div class="row"><button type="button" id="mapEmpty">Empty lot</button><button type="button" id="mapTake">Copy the one I ride</button></div>
     <input type="file" id="mapperFile" accept=".json" hidden>
-    <button type="button" id="mapperDone">Done</button>
     <p>Drag a thing to move it, drag the ground or use the right button to look elsewhere, and zoom with the wheel. Hills, tracks and patches of ground move once they are chosen. Double-click a group to get at what is in it. Arrow keys move what is chosen, Q and E turn it, Ctrl+D copies, Delete takes it away, Ctrl+Z goes back; hold Shift for small steps. It needs a mouse and a keyboard.</p>
   </section>
 </dialog>
