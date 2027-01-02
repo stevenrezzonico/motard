@@ -101,7 +101,7 @@ export const TUNING = {
   airHold: 6, // how firmly the rider steadies the bike in the air, 1/s
   airTrim: 1.1, // hands off, or with the body on the side that helps, the rider keeps the nose on the flight path with so much spin at most, rad/s
   landAhead: 0.2, noseMost: 1.2, noseFrom: 4, // flip or not, the bike is judged by where its nose would be this many s after it touches down, rad up or down: beyond that nothing brings it back, unless it touches down slower than this, m/s
-  legs: 8.8, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
+  legs: 12, arms: 1.6, stance: 0.1, legTime: 0.2, // what is left of a landing when the suspension bottoms out goes into the rider's legs: the most they take, m/s, how much more it counts on the front wheel alone, which only the arms hold, the share of the legs lost with the body all the way forward or back, and s in which they are ready again
   crooked: 7, twitch: 0.6, // the hardest crooked landing the rider can hold, m/s across the bike, and how much one less hard throws it over, rad/s per m/s
   whipAngle: 1.05, // rad
   whipSpeed: 2.2, whipReturn: 1.1, // how fast a full throw of the body whips the bike out, and how much of that comes back without help, 1/s

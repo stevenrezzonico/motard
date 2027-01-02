@@ -636,15 +636,15 @@ test('a big landing uses all of the suspension, long enough to see it, and beyon
     }
     return { crashed: bike.crashed, deep, down, most, end: wheels[1].compression };
   };
-  for (const [height, pitch] of [[3, 0], [4, 0], [5, 0], [6.5, 0], [7, 0.35]]) {
+  for (const [height, pitch] of [[3, 0], [5, 0], [8, 0], [11, 0], [11, 0.35]]) {
     const { crashed, deep, most, end } = drop(height, pitch);
     assert.ok(crashed === null && most > 0.98 && deep > 0.08 && deep < 0.5 && Math.abs(end - TUNING.suspensionSag) < 0.02, `${height} m: ${JSON.stringify({ crashed, deep, most, end })}`);
   }
   const [hop, small, large] = [0.2, 1, 2].map((height) => drop(height).down); assert.ok(hop < 0.25 && small > 0.35 && large > 0.45 && large < 0.7, `the higher, the longer it stays down: ${hop}, ${small}, ${large} s`);
-  for (const [height, pitch] of [[7.5, 0], [10, 0.75], [5.5, -0.75]]) { const { crashed, most } = drop(height, pitch); assert.ok(crashed === 'hard landing' && most > 0.95, `${height} m: ${crashed} at ${most}`); }
+  for (const [height, pitch] of [[12.5, 0], [15, 0.75], [10.5, -0.75]]) { const { crashed, most } = drop(height, pitch); assert.ok(crashed === 'hard landing' && most > 0.95, `${height} m: ${crashed} at ${most}`); }
 });
 
-test('flat ground takes a drop of 6 m, a little more on the rear wheel, less on the front one', () => {
+test('flat ground takes a drop of 11 m, a little more on the rear wheel, less on the front one', () => {
   const drop = (height, pitch) => {
     const bike = createBike();
     bike.quat.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -pitch);
@@ -653,9 +653,9 @@ test('flat ground takes a drop of 6 m, a little more on the rear wheel, less on 
     for (let t = 0; t < 1.5 && !bike.crashed; t += DT) stepBike(bike, { throttle: 0.1 }, DT);
     return bike.crashed;
   };
-  for (const height of [2, 4, 6]) for (const pitch of [-0.3, 0, 0.3]) assert.equal(drop(height, pitch), null, `${height} m, pitch ${pitch}`);
-  assert.deepEqual([drop(8, 0.6), drop(7.5, 0), drop(4.5, -0.75), drop(5.5, -0.75), drop(10, 0.6)], [null, 'hard landing', null, 'hard landing', 'hard landing']);
-  for (const [speed, end] of [[12, null], [15, null], [17, null], [19, null], [24, 'hard landing'], [28, 'hard landing']]) assert.equal(ride(5, (b) => ({ throttle: b.grounded ? 0.3 : 0 }), { speed, at: KICKER }).bike.crashed, end, `off the kicker at ${speed} m/s, hands off`);
+  for (const height of [2, 4, 6, 8.5]) for (const pitch of [-0.3, 0, 0.3]) assert.equal(drop(height, pitch), null, `${height} m, pitch ${pitch}`);
+  assert.deepEqual([drop(11, 0), drop(12.5, 0), drop(12, 0.6), drop(14.5, 0.6), drop(7, -0.75), drop(10.5, -0.75)], [null, 'hard landing', null, 'hard landing', null, 'hard landing']);
+  for (const speed of [12, 15, 17, 19, 24, 28]) assert.equal(ride(5, (b) => ({ throttle: b.grounded ? 0.3 : 0 }), { speed, at: KICKER }).bike.crashed, null, `off the kicker at ${speed} m/s, hands off`);
 });
 
 test('a crooked landing is judged by how fast the bike goes sideways, not by its angle alone', () => {
